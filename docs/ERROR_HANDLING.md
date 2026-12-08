@@ -487,6 +487,18 @@ stops with the reason `device-revoked` or `device-unknown`. See
 store, or re-registers a device, on an account that has a device. A recovery
 never throws this error.
 
+The Relay can refuse a registration with the code `RECOVERY_FENCED` and
+`retryable` false. Then the Relay cannot complete that operation ID, for
+example because its action history holds the ID with no local record of it.
+`createHostedSignalProtocolClient`
+throws `HostedSignalProtocolRelayHttpError` with that code, status 400, and
+`retryable` false. The Relay registered no device. The SDK sends no other
+request in that call. It replaces the stored registration with a new
+operation ID that has the same identity, device key, and signed prekeys, and
+new one-time prekeys. To start the registration again, call
+`createHostedSignalProtocolClient` again. When `retryable` is true, the next
+call sends the same operation again.
+
 To re-register, create the client again with `assertionPurpose: 'reregister'`.
 It keeps the stored identity and device key, and it asks for a `register`
 assertion. It throws before any assertion when the store holds no identity or
@@ -503,8 +515,18 @@ A re-registration has these effects:
   registration holds. An account has five device IDs. When devices and
   earlier registrations hold all five, the registration fails with the code
   `CONFLICT`.
-- When the account itself was deleted, the re-registration makes a new account
-  address. Contacts of the old address do not reach the new one.
+- When a deletion removed the account, the Relay refuses the re-registration.
+  The SDK throws `HostedSignalProtocolRelayHttpError` with the code
+  `AUTHORITY_DENIED`. The Relay refuses each registration with an identity of
+  a deleted account. When the SDK submitted the deletion request from this
+  store, the call does not send a request. It throws
+  `HostedSignalProtocolRelayAccountDeletionError` with the code
+  `DELETION_ALREADY_REQUESTED`.
+- With application-bound identity, the Relay refuses the same subject after
+  the deletion. A new registration needs a cleared store and a different
+  subject that has no account. To register the person again with a new
+  account, see
+  [`deleteHostedSignalProtocolRelayAccount`](./api/functions/deleteHostedSignalProtocolRelayAccount.md).
 
 <!-- doc-snippet:skip requires-existing-client -->
 ```typescript

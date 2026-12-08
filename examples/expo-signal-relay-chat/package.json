@@ -1,0 +1,30 @@
+{
+  "name": "open-e2ee-expo-signal-relay-chat",
+  "private": true,
+  "version": "1.0.0",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@open-e2ee/signal-protocol-sdk": "15.0.0",
+    "expo": "~58.0.23",
+    "expo-file-system": "~58.0.13",
+    "expo-secure-store": "~58.0.2",
+    "expo-sqlite": "~58.0.15",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-get-random-values": "2.0.0"
+  },
+  "overrides": {
+    "glob": "^14.0.2",
+    "minimatch": "^11.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

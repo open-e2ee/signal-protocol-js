@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "OpenE2EE Chat",
+    "slug": "open-e2ee-signal-relay-chat",
+    "version": "1.0.0",
+    "ios": { "bundleIdentifier": "com.example.opene2eechat" },
+    "android": { "package": "com.example.opene2eechat" },
+    "plugins": [["expo-sqlite", { "useSQLCipher": true }], "expo-secure-store"]
+  }
+}

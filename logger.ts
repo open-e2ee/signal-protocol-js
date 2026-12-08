@@ -58,8 +58,8 @@ export const defaultSignalProtocolLogger: Required<Logger> = {
   warn: (message: string, data?: unknown): void => {
     baseDefaultLogger.warn?.(message, data);
   },
-  error: (message: string, errorOrData?: Error | unknown, data?: unknown): void => {
-    baseDefaultLogger.error?.(message, errorOrData, data);
+  error: (...args): void => {
+    baseDefaultLogger.error?.(...args);
   },
   breadcrumb: (message: string, data?: unknown): void => {
     baseDefaultLogger.breadcrumb?.(message, data);

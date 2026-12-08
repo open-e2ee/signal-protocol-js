@@ -16,16 +16,16 @@ Private testing also exists in other open-source projects. [SQLite publishes som
 
 Engineering CI runs the default automated checks on pull requests that are ready for review and on changes to the main branch. Release preparation requires a passing run.
 
-Most recent full run on 2026-11-23:
+Most recent full run on 2026-12-08:
 
 | | |
 |---|---|
-| Test modules | 648 |
-| Test cases | 14,106 |
-| Passed | 14,102 |
+| Test modules | 652 |
+| Test cases | 14,090 |
+| Passed | 14,086 |
 | Skipped | 4 |
 | Failed | 0 |
-| Wall time | 689 s |
+| Wall time | 1455 s |
 
 The total counts test cases. One test case can contain several assertions. Separate commands run the longer performance and endurance checks.
 
@@ -45,7 +45,7 @@ Release tooling generates this table from a completed run. It refuses results fr
 - **React Native hosts:** add the packed package to React Native and Expo projects without an override of peer conflicts. The projects cover React Native 0.83, 0.85, 0.86, and 0.87. They also cover the Expo SDK 55, 56, 57, and 58 lines. Build the Expo example's Hermes bundle on Expo SDK 55 and 58.
 - **Errors:** check construction sites for exported error classes and codes. Reject unresolved code forwarding.
 
-The browser storage job also runs 2,000 open, write, read, and close cycles of the IndexedDB store. It also runs a soak of the web SQLite store. Each checks for upward memory and latency drift.
+Each night, a browser soak job runs 2,000 open, write, read, and close cycles of the IndexedDB store in Chromium. It also runs a soak of the web SQLite store in Chromium. Each checks for upward memory and latency drift. A pull request runs this job only when it changes a soak.
 
 In Chromium, the browser storage job also builds an app with the Vite version of the browser example and the packed package. The entry module of the app completes an exchange in each direction with a top-level await. The job fails when the exchange does not finish in 30 seconds, or when a chunk of the build imports the entry chunk. A default automated check also fails when the SDK loads a module with a dynamic import and that module imports another module. Other bundlers are not checked.
 
@@ -57,18 +57,18 @@ The device link envelope checks seal fixed known-answer values and open them. Th
 
 Four package entries keep device-local state in a SQLite database: `./local/store/node`, `./local/store/expo`, `./local/store/react-native`, and `./local/store/web-sqlite`. A Tauri app uses `./local/store/web-sqlite`. Each row gives one runtime claim and the check that proves it. Rows that do not name public CI run in the project's engineering CI. A check runs on each change to the main branch and on each pull request that is ready for review, unless its row says otherwise.
 
-On a pull request, a job on macOS or Windows runs only when a maintainer requests it. Without that request, the Node store job uses only Linux and Node 22 on a pull request. The default automated checks run its tests on Linux with Node 26.
+On a pull request, a job on macOS or Windows runs only when a maintainer requests it. Without that request, the Node store job uses only Linux and Node 22 on a pull request. The default automated checks run its tests on Linux with Node 26, so the Node store job has no Linux leg with Node 26.
 
 ### Node and the Electron main process: `./local/store/node`
 
 | Claim | Check | What the check runs |
 |---|---|---|
 | The store passes the shared storage contract on an encrypted file. | Default automated checks: Linux, Node 26 | The storage contract on `nodeStore` and the `better-sqlite3-multiple-ciphers` binding. |
-| The driver writes SQLCipher 4 files. An encrypted file has no SQLite header, and a wrong key fails with a typed error. | Node store job: Linux, macOS, and Windows, each with Node 22 and Node 26 | Real files on the prebuilt binding. |
-| Without `encryptionAtRest: false`, the store refuses a binding that has no cipher. The store refuses a file that has the other encryption setting. | Node store job: the same six runners | Real files on the prebuilt binding. |
-| The store writes its key to the vault before it creates the file. A file without a key fails as a lost key and does not change. | Node store job: the same six runners | Real files and a vault. |
-| One process at a time owns a store. After the owner process is killed, the next open succeeds and reads the committed data. | Node store job: the same six runners | A child process holds the store. The parent process tries to open it, then kills the child and opens it. |
-| Every part of the store interface survives a close and a new open of the directory. | Node store job: the same six runners | Real files on the prebuilt binding. |
+| The driver writes SQLCipher 4 files. An encrypted file has no SQLite header, and a wrong key fails with a typed error. | Node store job: Linux, macOS, and Windows, each with Node 22 and Node 26. The default automated checks give the Linux run with Node 26. | Real files on the prebuilt binding. |
+| Without `encryptionAtRest: false`, the store refuses a binding that has no cipher. The store refuses a file that has the other encryption setting. | The same six runners | Real files on the prebuilt binding. |
+| The store writes its key to the vault before it creates the file. A file without a key fails as a lost key and does not change. | The same six runners | Real files and a vault. |
+| One process at a time owns a store. After the owner process is killed, the next open succeeds and reads the committed data. | The same six runners | A child process holds the store. The parent process tries to open it, then kills the child and opens it. |
+| Every part of the store interface survives a close and a new open of the directory. | The same six runners | Real files on the prebuilt binding. |
 | An encrypted open with `convertPlaintext: true` converts a plaintext file to an encrypted one. It keeps every row, the row counters, and the schema version, and the file then has no SQLite header. The conversion refuses an application table, a BLOB value, an unsafe integer, and a file with no SDK schema, and the refusal changes nothing. | Default automated checks: Linux, Node 26 | Real files on the `better-sqlite3-multiple-ciphers` binding, with a fault injected at each step of the conversion and each recovery. |
 | A process killed at a step of a conversion leaves a store that the next encrypted open finishes or starts again, with every row. A kill between the end of the copy and the commit point leaves the plaintext file beside a complete encrypted copy. The next open then fails with `INVALID_STATE` and keeps the copy, and it finishes after the plaintext file is deleted. A directory move after the commit point makes the open fail with `INVALID_STATE`, and it changes no file and no vault entry. | Default automated checks: Linux, Node 26 | A child process converts 2,000 rows inside the owner lock and stops at one step. The parent kills it and opens the store again. |
 | In the Electron main process, the store passes the shared storage contract with its key in the real `safeStorage`. The file has no SQLite header, and the vault file keeps only a ciphertext of the key. | Electron store job: Electron 44 on Linux, macOS, and Windows, and Electron 42 on Linux | Electron from its npm package, with the GNOME keyring through libsecret on Linux, the Keychain on macOS, and DPAPI on Windows. A push to the main branch or a pull request runs this job only when it changes the store, the vault, the storage contract, the job, or a dependency. |

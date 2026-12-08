@@ -5,9 +5,30 @@
   "projectTitle": "OpenE2EE Signal Protocol SDK",
   "description": "OpenE2EE Signal Protocol SDK is an end-to-end encryption SDK for TypeScript applications running in Expo, React Native, browsers, and Node.js with post-quantum PQXDH and Double Ratchet support.",
   "branch": "main",
-  "folders": [],
+  "folders": [
+    "docs",
+    "blocking",
+    "client",
+    "device",
+    "encoding",
+    "files",
+    "groups",
+    "hooks",
+    "keys",
+    "local/store",
+    "local/vault",
+    "media",
+    "profile",
+    "remote",
+    "safety",
+    "sealed-sender",
+    "types",
+    "username",
+    "zk"
+  ],
   "excludeFolders": [
     "archive",
+    "examples",
     "archived",
     "old",
     "docs/old",
@@ -38,7 +59,13 @@
     "zh-tw",
     "zh-hk",
     "zh-mo",
-    "zh-sg"
+    "zh-sg",
+    "benchmark",
+    "benchmarks",
+    "benches",
+    "docs/api",
+    "docs/assets",
+    "local/store/sqlite/web/sqlite3mc"
   ],
   "excludeFiles": [
     "CHANGELOG.md",
@@ -49,7 +76,10 @@
     "license.md",
     "CODE_OF_CONDUCT.md",
     "code_of_conduct.md",
-    "NEWS.md"
+    "NEWS.md",
+    "ASSURANCE.md",
+    "DEVIATIONS.md",
+    "DOCUMENTATION_STANDARDS.md"
   ],
   "rules": [
     "Use Node 22.12 or newer. The package declares engines.node >= 22.12.0 and is ESM-only."

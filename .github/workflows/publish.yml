@@ -119,6 +119,164 @@ jobs:
         # workflow's id-token permission and the npm-publish environment, which
         # must both match the trusted-publisher configuration on npmjs.com.
 
+  # Context7 indexes the default branch of this repository for coding agents.
+  # After each publish, this job adds the library if Context7 does not have it,
+  # or starts a refresh, and then waits for the new index. The npm package is
+  # already published, so a Context7 failure gives a warning and never fails
+  # the run. The key is a Context7 API key with Write access, and it reaches
+  # only its own teamspace, which owns the claim. Context7 refuses a refresh
+  # of a public index above one million tokens; context7.json keeps the index
+  # below that limit.
+  context7:
+    name: Refresh the Context7 index
+    needs: publish
+    if: ${{ github.repository == 'open-e2ee/signal-protocol-js' && !inputs.dry-run }}
+    runs-on: ubuntu-24.04
+    # The script stops polling after 10 minutes. Its longest request takes
+    # 60 seconds.
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Add or refresh the library and wait for the index
+        id: refresh
+        continue-on-error: true
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          from datetime import datetime
+          from urllib.error import HTTPError, URLError
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          from uuid import UUID
+
+          LIBRARY = "/open-e2ee/signal-protocol-js"
+          TEAMSPACES = "https://context7.com/api/v2/teamspaces"
+          TOKEN_LIMIT = 1_000_000
+
+          token = os.environ.get("CONTEXT7_API_KEY", "")
+          if not token:
+              raise SystemExit("The CONTEXT7_API_KEY secret is not set")
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = build_opener(NoRedirect())
+
+          class Unavailable(Exception):
+              """A read failed in a way that a later read can recover from."""
+
+          def call(url, payload=None, timeout=20, allow_missing=False):
+              method = "GET" if payload is None else "POST"
+              req = Request(url, method=method, headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+              }, data=None if payload is None else json.dumps(payload).encode())
+              try:
+                  with opener.open(req, timeout=timeout) as response:
+                      if response.status != 200:
+                          raise SystemExit(f"Context7 answered HTTP {response.status} to {method}")
+                      return json.load(response)
+              except HTTPError as error:
+                  if allow_missing and error.code == 404:
+                      return None
+                  if method == "GET" and error.code >= 500:
+                      raise Unavailable(f"HTTP {error.code}") from None
+                  retry = error.headers.get("Retry-After", "") if error.headers else ""
+                  hint = f" (Retry-After: {retry} seconds)" if retry.isdecimal() else ""
+                  raise SystemExit(f"Context7 answered HTTP {error.code} to {method}{hint}") from None
+              except (URLError, TimeoutError) as error:
+                  # A write is never sent again: its result is unknown.
+                  if method == "GET":
+                      raise Unavailable(type(error).__name__) from None
+                  raise SystemExit(f"Context7 did not answer the {method}: {type(error).__name__}") from None
+
+          deadline = time.monotonic() + 600
+
+          def read(url, allow_missing=False):
+              while True:
+                  try:
+                      return call(url, allow_missing=allow_missing)
+                  except Unavailable as error:
+                      if time.monotonic() >= deadline:
+                          raise SystemExit(f"Context7 stayed unavailable: {error}") from None
+                      print(f"Context7 read failed ({error}); trying again")
+                      time.sleep(10)
+
+          teamspaces = read(TEAMSPACES)["teamspaces"]
+          if len(teamspaces) != 1:
+              raise SystemExit(f"The key sees {len(teamspaces)} teamspaces; it must see 1")
+          libraries = f"{TEAMSPACES}/{UUID(teamspaces[0]['id'])}/libraries"
+
+          def details(allow_missing=False):
+              result = read(libraries + LIBRARY, allow_missing=allow_missing)
+              if result is not None and result.get("id") != LIBRARY:
+                  raise SystemExit("Context7 returned a different library")
+              return result
+
+          def timestamp(result, field):
+              value = result.get(field)
+              return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() if value else 0
+
+          before = details(allow_missing=True)
+          if before is None:
+              added = call(libraries, {
+                  "source": "github",
+                  "docsRepoUrl": "https://github.com" + LIBRARY,
+              }, timeout=60)
+              if added.get("libraryName") != LIBRARY:
+                  raise SystemExit("Context7 did not accept the expected library")
+              print("Context7 accepted the library")
+              if added.get("alreadyAvailable"):
+                  before = details()
+
+          baseline = 0
+          last_run = 0
+          if before is not None:
+              while before.get("task") or before["state"] in ("processing", "finalizing"):
+                  if time.monotonic() >= deadline:
+                      raise SystemExit("Context7 was still processing an earlier parse")
+                  time.sleep(10)
+                  before = details()
+              if (before.get("totalTokens") or 0) > TOKEN_LIMIT:
+                  raise SystemExit(
+                      f"The index has {before['totalTokens']} tokens; Context7 refuses a refresh "
+                      f"above {TOKEN_LIMIT}. Ask Upstash to parse it again."
+                  )
+              baseline = timestamp(before, "lastUpdateDate")
+              last_run = timestamp(before, "lastRunDate")
+              if not call(libraries + LIBRARY + "/refresh", {}).get("message"):
+                  raise SystemExit("Context7 did not acknowledge the refresh")
+              print(f"Context7 started a refresh; the last update was {before.get('lastUpdateDate')}")
+
+          while time.monotonic() < deadline:
+              current = details(allow_missing=before is None)
+              if current:
+                  if current["state"] == "error" and timestamp(current, "lastRunDate") > last_run:
+                      raise SystemExit(f"Context7 reported a failed parse: {json.dumps(current.get('issues'))}")
+                  if (current["state"] == "complete" and current.get("task") is None
+                          and timestamp(current, "lastUpdateDate") > baseline):
+                      count = current.get("totalTokens")
+                      if not isinstance(count, int) or not 0 < count <= TOKEN_LIMIT:
+                          raise SystemExit(f"Context7 returned an out-of-range token count: {count}")
+                      print(f"Context7 updated the index at {current['lastUpdateDate']}: {count} tokens")
+                      print("Claimed by the teamspace:", current.get("owned"))
+                      break
+              time.sleep(10)
+          else:
+              raise SystemExit("Context7 did not confirm a new index in 10 minutes")
+          PY
+
+      - name: Report an incomplete Context7 update
+        if: ${{ always() && steps.refresh.outcome == 'failure' }}
+        run: |
+          echo "::warning title=Context7 index::The npm package is published. Context7 did not confirm an index update. The refresh step gives the cause."
+          echo "The npm package is published. Context7 did not confirm an index update. The refresh step gives the cause." >> "$GITHUB_STEP_SUMMARY"
+
   sbom:
     name: Attach SBOM to the release
     needs: publish
