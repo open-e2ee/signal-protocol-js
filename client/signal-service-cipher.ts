@@ -32,6 +32,7 @@ import type {
 } from '../types';
 import type { SenderKeyHandoffDevice } from '../types/api';
 import { EncryptionError, EncryptionErrorCode } from '../types';
+import type { PreKeyBundle } from '../keys';
 import { SealedSenderAuthError } from '../types/errors';
 import { base64ToBytes } from '../internal/crypto';
 import type { DecryptedEnvelope } from './event-hooks';
@@ -989,6 +990,31 @@ export type StaleSessionRefresher = (
 export interface SendSessionCallbacks {
   establishSessions: SessionEstablisher;
   refreshStaleSession: StaleSessionRefresher;
+  replaceExpiredSession: ExpiredSessionReplacer;
+}
+
+/**
+ * Callbacks for replacing a session that Sesame refuses for a send because it
+ * is unacknowledged and older than the send limit (SESAME §4.2, MAXSEND).
+ * The send fetches each bundle that it needs before it starts the first
+ * session, so a failed fetch changes no session.
+ */
+export interface ExpiredSessionReplacer {
+  /**
+   * Fetch a fresh prekey bundle of the device. Resolves to null when the
+   * Relay has none. Writes nothing.
+   */
+  fetchBundle(recipientUserId: string, recipientDeviceId: number): Promise<PreKeyBundle | null>;
+  /**
+   * Start a new session from the bundle. The session start archives the old
+   * session and stores the new one in one record write, so a late reply on
+   * the old session still decrypts.
+   */
+  startSession(
+    recipientUserId: string,
+    recipientDeviceId: number,
+    bundle: PreKeyBundle
+  ): Promise<void>;
 }
 
 /**
@@ -3328,6 +3354,75 @@ export class SignalProtocolServiceCipher {
     return false;
   }
 
+  /**
+   * Replace each current session with a recipient device that Sesame refuses
+   * for a send: an unacknowledged session older than the send limit
+   * (SESAME §4.2, MAXSEND). Sesame owns the age rule. A session that the peer
+   * acknowledged has no send age limit and is kept. Without session
+   * callbacks, nothing is replaced.
+   *
+   * Each refused device gets one bundle fetch, and all fetches end before the
+   * first session start. So a failed fetch changes no session. A device with
+   * no bundle keeps its record, current and archived sessions included, and
+   * Sesame refuses it in the send. Directly before each session start, the
+   * send checks again that the current session is the refused one (same base
+   * key) and that Sesame still refuses it. Otherwise the peer acknowledged it
+   * or another caller replaced it during the fetch, and the bundle is
+   * dropped. A decrypt between that check and the session lock of the start
+   * still loses its session to the archive; a late message on it decrypts.
+   *
+   * @throws {EncryptionError} SESSION_ESTABLISHMENT_FAILED with the cause
+   *   when a fetch or a session start fails. The send does not try again.
+   */
+  private async replaceExpiredSessions(
+    recipientUserId: string,
+    sessions: SendSessionCallbacks | undefined
+  ): Promise<void> {
+    if (!sessions) return;
+    const refused: { deviceId: number; baseKey: string }[] = [];
+    const userRecord = await this.sesameManager.getUserRecord(recipientUserId);
+    for (const [deviceId, device] of userRecord?.devices ?? []) {
+      const current = device.session?.currentSession;
+      if (isRemovedDevice(device) || !current) continue;
+      if (await this.sesameManager.canSendOnSession(ProtocolAddress.toString(current.remoteAddress))) {
+        continue;
+      }
+      refused.push({ deviceId, baseKey: current.baseKey });
+    }
+    if (refused.length === 0) return;
+    const failed = (deviceId: number, error: unknown): EncryptionError => {
+      rethrowSignalProtocolRelayWorkStopped(error);
+      return new EncryptionError(
+        `Failed to replace the expired session with device ${deviceId} of ${recipientUserId}`,
+        EncryptionErrorCode.SESSION_ESTABLISHMENT_FAILED,
+        { originalError: error as Error, recipientUserId }
+      );
+    };
+    const fetched = await Promise.allSettled(
+      refused.map(({ deviceId }) => sessions.replaceExpiredSession.fetchBundle(recipientUserId, deviceId))
+    );
+    fetched.forEach((result, index) => {
+      if (result.status === 'rejected') throw failed(refused[index]!.deviceId, result.reason);
+    });
+    for (const [index, { deviceId, baseKey }] of refused.entries()) {
+      const bundle = (fetched[index] as PromiseFulfilledResult<PreKeyBundle | null>).value;
+      if (!bundle || !(await this.isRefusedSession(recipientUserId, deviceId, baseKey))) continue;
+      try {
+        await sessions.replaceExpiredSession.startSession(recipientUserId, deviceId, bundle);
+      } catch (error) {
+        throw failed(deviceId, error);
+      }
+    }
+  }
+
+  /** True when Sesame refuses the current session with the device, and it has this base key. */
+  private async isRefusedSession(userId: string, deviceId: number, baseKey: string): Promise<boolean> {
+    const current = (await this.sesameManager.getUserRecord(userId))?.devices.get(deviceId)?.session
+      ?.currentSession;
+    if (current?.baseKey !== baseKey) return false;
+    return !(await this.sesameManager.canSendOnSession(ProtocolAddress.toString(current.remoteAddress)));
+  }
+
   private async hasActiveSession(recipientUserId: string): Promise<boolean> {
     const userRecord = await this.sesameManager.getUserRecord(recipientUserId);
     return (
@@ -3679,6 +3774,7 @@ export class SignalProtocolServiceCipher {
     // and the read of a later pass would address the own devices again.
     const ownAccount = recipientUserId === this.userId;
     const sendFirst = await this.ensureSessionsForUser(recipientUserId, sessions, !ownAccount);
+    if (!ownAccount) await this.replaceExpiredSessions(recipientUserId, sessions);
     const sealedSender = this.signalProtocolRelay ? await this.resolveSealedSenderContext(recipientUserId) : null;
     const directSealedSender =
       sealedSender && this.signalProtocolRelay?.sendMultiRecipientUnidentified ? sealedSender : null;

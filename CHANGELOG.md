@@ -1,5 +1,44 @@
 # Changelog
 
+## 15.0.1
+
+### Fixed
+
+- The default error logger prints only supplied arguments, which removes the
+  trailing `undefined` from startup diagnostics.
+- The npm package omits `sealed-sender/README.md` and `utils/README.md`.
+  Both files are available in the public repository.
+- **The text for `deleteHostedSignalProtocolRelayAccount` states how a person
+  registers again after an account deletion.** The API reference and
+  `docs/ERROR_HANDLING.md` give the order for a device-owned identity. They
+  also state that a new registration with an application-bound identity needs
+  a different subject. One sentence in `docs/ERROR_HANDLING.md` was wrong, and
+  this release corrects it. No SDK behavior changes.
+- **A registration can start again after a `RECOVERY_FENCED` refusal that is
+  not retryable.** Before this release, the store kept the refused operation,
+  so each later call of `createHostedSignalProtocolClient` sent the same
+  operation ID and got the same refusal. Now the call throws the same
+  `HostedSignalProtocolRelayHttpError` and replaces the stored operation. The
+  next call sends a new operation ID with the same identity, device key, and
+  signed prekeys, and new one-time prekeys. A retryable refusal still sends
+  the same operation again. See `docs/ERROR_HANDLING.md`.
+- **A hosted `send()` replaces a session that the recipient did not answer
+  for 30 days.** Before this release, a direct send to a device failed on
+  each call with `ENCRYPTION_FAILED` when its session was older than 30 days
+  and had no received message. One such device also failed the send to the
+  other devices of the recipient. Now the client fetches a new prekey bundle
+  for that device, starts a new session, and sends the message in the same
+  call. The old session is archived, so a late reply on it still decrypts. A
+  session that the recipient answered is not replaced, at any age. If the
+  bundle fetch fails, the send throws `EncryptionError` with
+  `SESSION_ESTABLISHMENT_FAILED` and changes no session. On an earlier
+  version, call `deleteSession(address)` and then `send()` again.
+
+### Changed
+
+- The npm package omits JavaScript and TypeScript declaration source maps.
+  Debuggers and editors that use the package no longer get these maps.
+
 ## 15.0.0
 
 ### Breaking

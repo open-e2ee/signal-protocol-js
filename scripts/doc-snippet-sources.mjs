@@ -1,16 +1,17 @@
 /*
- * The Markdown files whose code snippets `run-doc-snippets.mjs` runs and
- * checks: each Markdown file that the package ships, and the internal
- * documents below. `scripts/docs-only-paths.json` names a subset of them as
- * snippet documents.
+ * The snippet runner checks Markdown files listed in the package manifest
+ * and the repository documents listed below.
+ * `scripts/docs-only-paths.json` lists the files that can skip other checks.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const INTERNAL_MARKDOWN_SOURCES = [
+const REPOSITORY_MARKDOWN_SOURCES = [
   'docs/DEVICE_LIFECYCLE.md',
   'docs/PREKEY_ARCHITECTURE.md',
   'docs/SIGNAL_RELAY_CONNECTION.md',
+  'sealed-sender/README.md',
+  'utils/README.md',
 ];
 
 /** The repository-relative paths of the snippet sources that exist below `root`. */
@@ -19,7 +20,7 @@ export function docSnippetSources(root) {
   return [
     ...new Set([
       ...packageJson.files.filter((path) => path.endsWith('.md')),
-      ...INTERNAL_MARKDOWN_SOURCES,
+      ...REPOSITORY_MARKDOWN_SOURCES,
     ]),
   ].filter((path) => existsSync(join(root, path)));
 }

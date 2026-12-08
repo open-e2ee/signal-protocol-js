@@ -1,0 +1,21 @@
+{
+  "name": "open-e2ee-electron-safe-storage",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "tsc && electron .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@open-e2ee/signal-protocol-sdk": "15.0.0",
+    "better-sqlite3-multiple-ciphers": "13.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "electron": "44.9.3",
+    "typescript": "7.0.2"
+  }
+}

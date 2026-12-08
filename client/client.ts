@@ -1638,6 +1638,21 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
           stopSignal,
           ...(listedDevices && { listedDevices }),
         }),
+      // A session past the send limit is replaced in two steps: the send
+      // fetches each bundle first, then each session start archives the old
+      // session in one record write. No bundle changes nothing.
+      replaceExpiredSession: {
+        fetchBundle: (recipientUserId, recipientDeviceId) =>
+          this.fanOut.request(
+            () => signalProtocolRelay.fetchPreKeyBundle(recipientUserId, recipientDeviceId),
+            stopSignal
+          ),
+        startSession: async (recipientUserId, recipientDeviceId, bundle) => {
+          const address = ProtocolAddress.create(recipientUserId, recipientDeviceId);
+          await establishSession(address, bundle);
+          await callHook(context().hooks, 'onSessionArchived', ProtocolAddress.toString(address));
+        },
+      },
       // Stale-device recovery archives the old session, fetches a fresh bundle,
       // and establishes a replacement.
       // Per SESAME §3.2: session is archived (not deleted) to handle delayed messages

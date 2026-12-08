@@ -710,6 +710,22 @@ export async function getOrCreateRegistrationSnapshot(
 }
 
 /**
+ * Replaces the stored registration snapshot after the Relay refused its
+ * operation ID for good. The new snapshot keeps the identity and the signed
+ * prekeys and adds a fresh one-time batch, so its operation ID is new.
+ */
+async function replaceRefusedRegistrationSnapshot(
+  storage: SignalProtocolLocalStore,
+  publishableKey: string,
+  identity: CompositeIdentityV1,
+  identityKeyPair: StoredIdentityKeyPair,
+): Promise<void> {
+  const { registrationId } = identityKeyPair;
+  const key = await registrationSnapshotMetadataKey(REGISTRATION_SNAPSHOT_METADATA_PREFIX, publishableKey, identity, registrationId);
+  await storeRegistrationSnapshot(storage, key, identity, registrationId, await createReregistrationPreKeys(storage, identityKeyPair));
+}
+
+/**
  * The snapshot of a re-registration. It keeps the signed prekeys and adds a
  * fresh one-time batch of each type, so its operation ID is new. The Relay
  * then cannot answer it with an earlier registration of this identity.
@@ -1451,6 +1467,14 @@ export async function createHostedSignalProtocolClient(
     operationId,
     registrationPreKeys,
     deviceAuthentication,
+  }).catch(async (error: unknown) => {
+    // A RECOVERY_FENCED refusal that is not retryable refuses this operation ID for good. The
+    // next call registers the same identity and device key under a new ID. This call sends nothing more.
+    if (!reregister && assertionPurpose === 'register' && error instanceof HostedSignalProtocolRelayHttpError
+      && error.code === 'RECOVERY_FENCED' && !error.retryable) {
+      await replaceRefusedRegistrationSnapshot(storage, publishableKey, signalIdentity, identity);
+    }
+    throw error;
   });
   await snapshot.promote?.();
   const client = await createClientFromHostedResult(

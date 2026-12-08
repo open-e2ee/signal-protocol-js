@@ -2165,15 +2165,17 @@ export class DefaultSesameManager implements SesameManager {
   }
 
   /**
-   * Extract the creation timestamp from a SessionRecord.
+   * Extract the creation timestamp of the current session from a SessionRecord.
    *
-   * Prefers SessionRecordMetadata.createdAt (set by SESAME registerSession),
-   * then falls back to SessionState.createdAt (set by Double Ratchet init).
-   * Returns 0 only if neither is available (fail closed, treats session as
-   * expired at Unix epoch).
+   * Prefers SessionState.createdAt (set by Double Ratchet init), the time that
+   * the protocol cipher also uses for the send limit. A replacement session in
+   * an existing record keeps the record's SessionRecordMetadata.createdAt, so
+   * that time is only the fallback for a state without one. Returns 0 only if
+   * neither is available (fail closed, treats session as expired at Unix
+   * epoch).
    */
   private getSessionCreatedAt(session: SessionRecord): number {
-    return session.metadata?.createdAt ?? session.currentSession?.createdAt ?? 0;
+    return session.currentSession?.createdAt ?? session.metadata?.createdAt ?? 0;
   }
 
   /**

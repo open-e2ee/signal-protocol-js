@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenE2EE Signal Protocol SDK: browser example</title>
+  </head>
+  <body>
+    <main>
+      <h1>Send an encrypted message</h1>
+      <p>
+        Alice and Bob are two identities in this page. Alice encrypts a message,
+        a Sandbox environment of the OpenE2EE Signal Protocol Relay delivers the
+        ciphertext, and Bob decrypts it.
+      </p>
+      <button id="send" type="button" disabled>Send a message from Alice to Bob</button>
+      <pre id="output" role="status"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
