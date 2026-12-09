@@ -43,6 +43,7 @@
  */
 
 import { initializeManagerFromRetainedIdentities } from '../internal/manager/manager';
+import { runWipe } from '../internal/session/wipe-epoch';
 import type { RetainedIdentities } from '../internal/manager/retained-identity';
 import { ClientStartupCleanupError } from './startup-cleanup';
 import { utf8Decode } from '../internal/platform';
@@ -154,6 +155,7 @@ import {
   type SendSessionCallbacks,
 } from './signal-service-cipher';
 import { establishMultiDeviceSessions } from '../internal/sesame/device-registry';
+import { isSessionLockContention } from '../internal/session/session-trust';
 import { isPartialCommitKyberPreKeyUse, isRetryableDecryptionError } from './retry-utils';
 import {
   envelopeTypeForContent,
@@ -1633,7 +1635,12 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
       establishSessions: (recipientUserId, listedDevices) =>
         establishMultiDeviceSessions(this, signalProtocolRelay, recipientUserId, {
           establishSession,
-          rethrowFatal: rethrowSignalProtocolRelayWorkStopped,
+          // A start that cannot lock the own sessions ends the setup, so the
+          // send fails before it posts and the copy is not lost.
+          rethrowFatal: (error) => {
+            rethrowSignalProtocolRelayWorkStopped(error);
+            if (isSessionLockContention(error)) throw error;
+          },
           fanOut: this.fanOut,
           stopSignal,
           ...(listedDevices && { listedDevices }),
@@ -5027,7 +5034,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
    * Use only for local development or when resetting the app.
    */
   async clearAllData(): Promise<void> {
-    await this._storage.clearAllKeys();
+    await runWipe(this._storage, () => this._storage.clearAllKeys());
     this.logger.warn('All encryption data cleared', {
       category: 'E2EE',
       data: { userId: this.userId },

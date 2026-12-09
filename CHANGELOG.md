@@ -1,5 +1,61 @@
 # Changelog
 
+## 15.1.0
+
+### Added
+
+- **`EncryptionErrorCode.SESSION_LOCK_CONTENTION` is a new transient error
+  code.** A session start, a send, or a receive gets this code when the
+  repair of a stale identity pin of an own device cannot take the session
+  lock of each own device in time. The first item of "Fixed" gives the
+  conditions and the state that the failed operation leaves. An application
+  that handles each `EncryptionErrorCode` value by name adds this value. No
+  other public name changes, and no stored format changes.
+
+### Fixed
+
+- **A logger of the application that throws does not stop an SDK operation.**
+  Before this change, an error that a `logger` method threw went up through the
+  log call and could stop the SDK operation that made the call.
+  The SDK now calls each method of the supplied logger inside a guard and
+  drops an error that the method throws. The guard covers an error that the
+  method throws before it returns. It does not cover a promise that the method
+  returns and that rejects later.
+- **The repair of a stale identity pin of an own device does not lose a
+  session delete to a send or a receive with another own device.** Before
+  this change, the repair deleted the sessions of all own devices, but it
+  held only the session lock of the device that it committed. A writer that
+  held the session lock of another own device could store that session again
+  after the delete. Now the repair takes the session lock of each own device,
+  and then the user lock. When a lock wait times out or the sessions change
+  during the wait, the session start, the send, or the receive fails with the
+  new transient code `EncryptionErrorCode.SESSION_LOCK_CONTENTION`. The
+  repair then leaves the own pin, the sessions of the own devices, and the
+  envelope state unchanged. A send that fails with this code stores no
+  outgoing intent and posts no message, so the application can send it
+  again. An earlier encryption in the same send can advance a session and
+  keep a retry record. A hosted receive keeps the message pending
+  and sends no resend request, and a later receive processes it. The repair keeps the
+  archived sessions of the device that it commits, so a late reply on an
+  archived session still decrypts.
+- **A send, a receive, a session start, or a key cleanup that runs during a
+  store wipe does not write back what the wipe deleted.** Before this change,
+  such an operation could read a session before `clearAllData`,
+  `forceCompleteKeyReset`, or `resetRemovedHostedSignalProtocolRelayDevice`
+  and store that session, or the device record of its peer, after the wipe
+  returned. Now a wipe first waits for each session write that already
+  started. A write whose operation read before or during the wipe then
+  writes nothing. Such an `encryptMessage` fails with `ENCRYPTION_FAILED`
+  that wraps `SESSION_NOT_FOUND`. Such a `decryptMessage` of a message on a
+  current session fails with `SESSION_NOT_FOUND`. Such an `establishSession`
+  resolves, and such a `cleanupExpiredKeys` resolves with `true`. A step of
+  `cleanupExpiredSesameSessions` that already started completes before the
+  wipe deletes. This covers one client and one store object. A second store object on the same
+  database is not covered.
+
+API addition: `EncryptionErrorCode.SESSION_LOCK_CONTENTION`. No other API
+changes.
+
 ## 15.0.2
 
 ### Fixed

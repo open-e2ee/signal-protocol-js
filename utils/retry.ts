@@ -54,6 +54,9 @@ const SIGNAL_RETRY_CONFIG = {
  *   cannot become true between two attempts 500 ms apart.
  * - PREKEY_FETCH_RATE_LIMITED is the server defending against prekey drainage.
  *   Retrying into it is the one response guaranteed to make it worse.
+ * - SESSION_LOCK_CONTENTION means that another writer holds an own session
+ *   lock. Each attempt waits up to the lock timeout for that writer, so the
+ *   caller decides when to try again.
  */
 const NON_RETRYABLE_ERROR_CODES = new Set([
   EncryptionErrorCode.INVALID_PREKEY_BUNDLE,
@@ -65,6 +68,7 @@ const NON_RETRYABLE_ERROR_CODES = new Set([
   EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED,
   EncryptionErrorCode.RECIPIENT_NOT_REGISTERED,
   EncryptionErrorCode.PREKEY_FETCH_RATE_LIMITED,
+  EncryptionErrorCode.SESSION_LOCK_CONTENTION,
 ]);
 
 function sleep(ms: number): Promise<void> {

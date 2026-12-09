@@ -75,6 +75,7 @@ holds each member to a production construction site.
 | `RECIPIENT_NOT_REGISTERED` | The recipient has no published prekey bundle. | Wait for recipient registration, then retry. |
 | `PREKEY_FETCH_RATE_LIMITED` | The relay refused another prekey fetch. | Wait for the relay limit, then retry. |
 | `SESSION_ESTABLISHMENT_FAILED` | Session setup failed after retries. | Inspect `originalError`, then retry after its cause is fixed. |
+| `SESSION_LOCK_CONTENTION` | A session start, a send, or a receive that replaces a stale identity of an own device could not take the session lock of each own device in time. The repair leaves the own pin, the sessions of the own devices, and the envelope state unchanged. A send that fails with this code stores no outgoing intent and posts no message. An earlier encryption in the same send can advance a session and keep a retry record. A receive keeps the message pending. | Try the start or the send again later. A later receive processes the message. |
 
 ### Message Errors
 

@@ -21,9 +21,11 @@
  * identity: an earlier release pinned the identity that a Relay served for
  * an own device, or the local identity changed after the pin. That pin
  * would refuse every commit with a real own device. So before it commits a
- * session with an own device, `commit` replaces such a pin with the local
- * identity. The store replaces it in one write, and the same write deletes
- * the sessions with the own devices, which used the replaced identity.
+ * session with an own device, `completeDeferred` replaces such a pin with
+ * the local identity. The store replaces it in one write, and the same write
+ * deletes the sessions with the own devices, which used the replaced
+ * identity. The replacement holds the session lock of each of these
+ * sessions, so it runs after the caller released its own session lock.
  *
  * The reference clients make an own-address check in their identity stores
  * too. The protocol library leaves the trust decision to the identity store
@@ -39,10 +41,48 @@
 
 import type { CompositeIdentityV1, IdentityType } from '../../keys';
 import { compositeIdentitiesEqual, createCompositeIdentityV1 } from '../../keys/identity';
+import { serializeSessionRecord } from '../../local/store/session-codec';
 import type { SessionTrustCommit, SignalProtocolLocalStore, TrustDirection } from '../../types';
 import type { ProtocolAddress } from '../../types/address';
+import { EncryptionError, EncryptionErrorCode } from '../../types/errors';
 import type { SessionRecord } from '../../types/session';
-import { withUserRecordLock } from './record-locks';
+import { withSessionLocksOfUser, withUserRecordLock } from './record-locks';
+import { commitUnlessWiped } from './wipe-epoch';
+
+/**
+ * What a session writer read before its commit. `snapshot` is the serialized
+ * record of the commit address at the first read of the caller, or null when
+ * the address had no record or is not an own device. `epoch` is the wipe
+ * epoch of the store before that read.
+ */
+export interface SessionRead {
+  readonly snapshot: string | null;
+  readonly epoch: number;
+}
+
+/** A session commit with an own device that waits for the repair of a stale own pin. */
+export interface DeferredOwnCommit extends SessionRead {
+  readonly commit: SessionTrustCommit;
+}
+
+/** The number of times a repair lists and locks the own sessions. */
+const OWN_REPAIR_LOCK_ATTEMPTS = 3;
+
+/**
+ * True for the SESSION_LOCK_CONTENTION error of `completeDeferred`. A caller
+ * passes it on unchanged: the repair changed no pin and no session, and a
+ * later attempt can succeed.
+ */
+export function isSessionLockContention(error: unknown): error is EncryptionError {
+  return (
+    error instanceof EncryptionError && error.code === EncryptionErrorCode.SESSION_LOCK_CONTENTION
+  );
+}
+
+/** The serialized record, or null for no record. */
+function recordSnapshot(record: SessionRecord | null): string | null {
+  return record === null ? null : serializeSessionRecord(record);
+}
 
 export class SessionTrust {
   /**
@@ -77,47 +117,144 @@ export class SessionTrust {
   }
 
   /**
+   * The snapshot of `record` for a later `commit` of `address`: the
+   * serialized record for an own device, or null for no record. Only a
+   * commit with an own device can be deferred, so another address gets null
+   * and the call serializes nothing.
+   *
+   * The caller takes the snapshot at its first read of the record under its
+   * session lock, before it changes the record. A writer that takes no
+   * session lock, such as a key reset, can then change the record before the
+   * deferral, and `completeDeferred` sees that change.
+   *
+   * @param epoch - The `wipeEpoch` of the store, read before the record. A
+   *   commit after a wipe that started after this read writes nothing.
+   */
+  readSnapshot(address: ProtocolAddress, record: SessionRecord | null, epoch: number): SessionRead {
+    return {
+      snapshot: this.isOwnAddress(address) ? recordSnapshot(record) : null,
+      epoch,
+    };
+  }
+
+  /**
    * Store a session and its trust pin in one commit of the store.
    *
+   * The caller holds the session lock of `commit.address` and asked
+   * `isTrusted` before, so the commit of an own device with another identity
+   * changes no pin, and the store refuses it. A first session of the
+   * address runs under the user lock, after the session lock of the caller.
+   * An identity rotation lists the sessions of the user again under the user
+   * lock, so a session that a rotation did not lock cannot appear before its
+   * write. The store compares the pin and writes the session in one commit,
+   * under that lock.
+   *
    * For an own device with the local identity, an own pin with another
-   * identity is replaced with the local identity first. The replacement
-   * deletes the sessions with the own devices. The caller holds the session
-   * lock of `commit.address`, and the commit then stores its session again.
-   * The caller asked `isTrusted` before, so the commit of an own device with
-   * another identity changes no pin, and the store refuses it.
+   * identity must be replaced with the local identity first. The
+   * replacement deletes the sessions with every own device, and it must hold
+   * the session lock of each. The caller holds only one, so the commit then
+   * writes nothing and returns a deferred commit. The caller releases its
+   * session lock and gives the deferred commit to `completeDeferred`. The
+   * caller decrypted the message or verified the bundle before it asked for
+   * the commit, so the replacement occurs only after that check.
    *
-   * A first session of the address, and a commit after a replacement, run
-   * under the user lock, after the session lock of the caller. An identity
-   * rotation lists the sessions of the user again under the user lock, so a
-   * session that a rotation did not lock cannot appear before its write.
-   * The store compares the pin and writes the session in one commit, under
-   * that lock.
+   * A wipe of the store after the read of the caller refuses the commit,
+   * and the store write then does not start.
    *
+   * @param read - The `readSnapshot` of the record that the caller read
+   *   first under its session lock. A deferred commit keeps it.
    * @param storedRecord - The record of `commit.address` that the caller read
    *   under its session lock, when it has one. The commit of a contact then
    *   decides from it whether the session is the first one, and it does not
    *   read the record again.
+   * @returns Null when the commit is stored, or the deferred commit.
+   * @throws {SessionWipedError} When a wipe started after the read.
    */
-  async commit(commit: SessionTrustCommit, storedRecord?: SessionRecord | null): Promise<void> {
+  async commit(
+    commit: SessionTrustCommit,
+    read: SessionRead,
+    storedRecord?: SessionRecord | null
+  ): Promise<DeferredOwnCommit | null> {
     const { address } = commit;
-    const ownPinIsStale =
+    if (
       this.isOwnAddress(address) &&
-      (await this.staleOwnPin(address, commit.contactIdentity, commit.contactIdentityType)) !==
-        null;
-    if (!ownPinIsStale && !(await this.isFirstSession(address, storedRecord))) {
-      await this.keyStorage.commitSessionTrust(commit);
-      return;
+      (await this.staleOwnPin(address, commit.contactIdentity, commit.contactIdentityType)) !== null
+    ) {
+      return { commit, ...read };
     }
-    await withUserRecordLock(this.keyStorage, address.userId, async () => {
-      if (ownPinIsStale) {
-        await this.replaceStaleOwnPinLocked(
-          address,
-          commit.contactIdentity,
-          commit.contactIdentityType
-        );
+    const write = () =>
+      commitUnlessWiped(this.keyStorage, read.epoch, () =>
+        this.keyStorage.commitSessionTrust(commit)
+      );
+    if (!(await this.isFirstSession(address, storedRecord))) {
+      await write();
+      return null;
+    }
+    await withUserRecordLock(this.keyStorage, address.userId, write);
+    return null;
+  }
+
+  /**
+   * Replace the stale own pin of each deferred commit, and then store each
+   * commit, in the order of `deferred`.
+   *
+   * The call takes the session lock of each own session and of each commit
+   * address, in the lexical order of their keys, and then the user lock. A
+   * writer that holds one of these session locks thus writes before the
+   * replacement deletes its record, or after the commits. The call compares
+   * the record of each commit address with the record at the first read of
+   * the caller. A change means that another writer stored or deleted the
+   * session in between, and the deferred commit then does not apply.
+   *
+   * The caller holds no session lock and no user lock. Each deferred commit
+   * names an own device of the one local user.
+   *
+   * @throws {EncryptionError} SESSION_LOCK_CONTENTION when a session lock
+   *   wait times out or is refused, when the sessions of the user change in
+   *   each attempt, or when a record changed. The call then changed no pin
+   *   and no session. The session list that finds the lock set can delete a
+   *   session row that the store cannot read, as each session list of the
+   *   store does.
+   * @throws {SessionWipedError} When a wipe started after the read of a
+   *   deferred commit. The call then changed no pin and no session.
+   */
+  async completeDeferred(deferred: readonly DeferredOwnCommit[]): Promise<void> {
+    const first = deferred[0];
+    if (first === undefined) return;
+    const contention = (detail: string, originalError?: unknown): EncryptionError =>
+      new EncryptionError(
+        `The own sessions could not be locked for an own identity repair: ${detail}`,
+        EncryptionErrorCode.SESSION_LOCK_CONTENTION,
+        originalError instanceof Error ? { originalError } : undefined
+      );
+    const completed = await withSessionLocksOfUser(
+      this.keyStorage,
+      first.commit.address.userId,
+      deferred.map(({ commit }) => commit.address),
+      OWN_REPAIR_LOCK_ATTEMPTS,
+      (error) => contention('a session lock wait failed', error),
+      async () => {
+        for (const { commit, snapshot } of deferred) {
+          if (recordSnapshot(await this.keyStorage.getSessionRecord(commit.address)) !== snapshot) {
+            throw contention('a session changed during the wait');
+          }
+        }
+        // All deferred commits come from one read of one caller.
+        await commitUnlessWiped(this.keyStorage, first.epoch, async () => {
+          for (const { commit } of deferred) {
+            await this.replaceStaleOwnPinLocked(
+              commit.address,
+              commit.contactIdentity,
+              commit.contactIdentityType
+            );
+          }
+          for (const { commit } of deferred) {
+            await this.keyStorage.commitSessionTrust(commit);
+          }
+        });
       }
-      await this.keyStorage.commitSessionTrust(commit);
-    });
+    );
+    if (completed === null) throw contention('the sessions changed in each attempt');
   }
 
   /**
@@ -180,9 +317,10 @@ export class SessionTrust {
    * Replace the own pin of `identityType` with the local identity when the
    * pin is still stale.
    *
-   * The caller holds the session lock of `address` and then the user lock.
-   * The user lock orders the replacements of one store, so a second commit
-   * reads the replaced pin and does not delete the sessions again.
+   * The caller holds the session lock of each own session and of `address`,
+   * and then the user lock. The user lock orders the replacements of one
+   * store, so a second commit reads the replaced pin and does not delete the
+   * sessions again.
    */
   private async replaceStaleOwnPinLocked(
     address: ProtocolAddress,

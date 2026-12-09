@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@open-e2ee/signal-protocol-sdk": "15.0.0",
+    "@open-e2ee/signal-protocol-sdk": "15.1.0",
     "better-sqlite3-multiple-ciphers": "13.0.3"
   },
   "devDependencies": {

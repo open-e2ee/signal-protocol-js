@@ -56,6 +56,7 @@ import {
   type SenderKeyHandoffTarget,
 } from '../internal/protocol/sender-keys/handoff-ledger';
 import { isGroupId, extractGroupId } from '../internal/groups';
+import { isSessionLockContention } from '../internal/session/session-trust';
 import type { EndorsementManager } from './endorsement-manager';
 import {
   GroupReceiveRefusedError,
@@ -3478,11 +3479,13 @@ export class SignalProtocolServiceCipher {
           operationName: 'establishSession',
           maxRetries: 2,
           baseDelay: 500,
-          shouldRetry: (error) => !(error instanceof SignalProtocolRelayWorkStopped),
+          shouldRetry: (error) =>
+            !(error instanceof SignalProtocolRelayWorkStopped) && !isSessionLockContention(error),
         }
       );
     } catch (error) {
       rethrowSignalProtocolRelayWorkStopped(error);
+      if (isSessionLockContention(error)) throw error;
       if (hasActiveSession) {
         // The known devices still receive; the next send reads the list again.
         this.logger.warn('Recipient device list refresh failed, sending to known devices', {
@@ -3581,10 +3584,12 @@ export class SignalProtocolServiceCipher {
         : undefined;
     if (others.length > 0 && sessions) {
       try {
-        // A device that fails gets no copy from this send.
+        // A device that fails gets no copy from this send. A start that
+        // cannot lock the own sessions fails the read.
         await sessions.establishSessions(this.userId, others);
       } catch (error) {
         rethrowSignalProtocolRelayWorkStopped(error);
+        if (isSessionLockContention(error)) throw error;
         this.logger.warn('Could not start sessions with listed own devices', {
           category: 'E2EE',
           error: error as Error,

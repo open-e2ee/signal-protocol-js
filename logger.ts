@@ -66,6 +66,18 @@ export const defaultSignalProtocolLogger: Required<Logger> = {
   },
 };
 
+/**
+ * Calls a logger of the application. An error that the logger throws stays
+ * here, so that a log call cannot stop a protocol operation.
+ */
+function callApplicationLogger(call: () => void): void {
+  try {
+    call();
+  } catch {
+    // The logger failed. No second channel exists to report it.
+  }
+}
+
 export function resolveSignalProtocolLogger(logger?: Logger): Required<Logger> {
   if (!logger) {
     return defaultSignalProtocolLogger;
@@ -73,19 +85,19 @@ export function resolveSignalProtocolLogger(logger?: Logger): Required<Logger> {
 
   return {
     debug: (message: string, data?: unknown): void => {
-      logger.debug?.(message, data);
+      callApplicationLogger(() => logger.debug?.(message, data));
     },
     info: (message: string, data?: unknown): void => {
-      logger.info?.(message, data);
+      callApplicationLogger(() => logger.info?.(message, data));
     },
     warn: (message: string, data?: unknown): void => {
-      logger.warn?.(message, data);
+      callApplicationLogger(() => logger.warn?.(message, data));
     },
     error: (message: string, errorOrData?: Error | unknown, data?: unknown): void => {
-      logger.error?.(message, errorOrData, data);
+      callApplicationLogger(() => logger.error?.(message, errorOrData, data));
     },
     breadcrumb: (message: string, data?: unknown): void => {
-      logger.breadcrumb?.(message, data);
+      callApplicationLogger(() => logger.breadcrumb?.(message, data));
     },
   };
 }

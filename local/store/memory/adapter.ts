@@ -63,6 +63,7 @@ import type { SenderKeyState } from '../../../internal/protocol/sender-keys/mana
 import { generateRandomBytes } from '../../../internal/crypto/random';
 import { cloneProtocolState } from '../../../internal/crypto/utils';
 import { withDeviceRecordLocks } from '../../../internal/session/record-locks';
+import { writeAfterWipes } from '../../../internal/session/wipe-epoch';
 import { withSession } from '../device-record';
 import { StoreFailureController, type StoreFailureOptions } from './failures';
 import { MemorySendLog } from './send-log';
@@ -883,10 +884,12 @@ export class InMemorySignalProtocolStore implements SignalProtocolLocalStore {
 
     // The scan takes no lock. Each session is decided again under the locks
     // of its device, so a session that is written after the scan is kept.
+    // The read through the write runs after each wipe in progress, so it
+    // writes back nothing that a wipe deleted.
     for (const { userId, deviceId } of this.sweepDevices()) {
       if (!this.readSession({ userId, deviceId })) continue;
-      deleted += await withDeviceRecordLocks(this, userId, deviceId, async () =>
-        this.expireSessions(userId, deviceId, now, maxRecv)
+      deleted += await withDeviceRecordLocks(this, userId, deviceId, () =>
+        writeAfterWipes(this, async () => this.expireSessions(userId, deviceId, now, maxRecv))
       );
     }
 

@@ -8,6 +8,7 @@
 import type { PreKeyUpload } from '../remote/signal-relay/types';
 import { EncryptionError, EncryptionErrorCode, ONE_TIME_PREKEY_BATCH_SIZE } from '../types';
 
+import { runWipe } from '../internal/session/wipe-epoch';
 import { generateEcSignedPreKey, generateKyberLastResortPreKey } from '../keys';
 import { createCompositeIdentityV1 } from '../keys/identity';
 import type { IdentityType } from '../keys/types';
@@ -702,13 +703,16 @@ export async function forceCompleteKeyReset(
     );
   }
 
-  // Delete all sessions
-  await ctx.storage.clearAllSessions();
-  const sessionStats = await ctx.storage.getDetailedStats();
-  const deletedSessions = sessionStats.sessions; // Should be 0 after clear
-
-  // Delete all prekeys
-  const deletedPreKeys = await ctx.storage.deleteAllPreKeys(identityType);
+  // Delete all sessions and all prekeys. A session writer that read before
+  // the end of these deletes writes nothing after them.
+  const { deletedSessions, deletedPreKeys } = await runWipe(ctx.storage, async () => {
+    await ctx.storage.clearAllSessions();
+    const sessionStats = await ctx.storage.getDetailedStats();
+    return {
+      deletedSessions: sessionStats.sessions, // Should be 0 after clear
+      deletedPreKeys: await ctx.storage.deleteAllPreKeys(identityType),
+    };
+  });
 
   // Generate fresh prekeys. The reset removed every retained prekey, so the
   // Kyber id starts at 1 again.
