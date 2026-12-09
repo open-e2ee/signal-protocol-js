@@ -1164,7 +1164,10 @@ export interface SignalProtocolClient {
 }
 
 /**
- * Signal Protocol manager interface
+ * Contract of the internal protocol manager. Not a supported application
+ * extension point.
+ *
+ * @hidden
  */
 export interface SignalProtocolManager {
   /**

@@ -22,6 +22,7 @@ import {
 import type { ProtocolAddress } from '../../types/address';
 import type { ReceiveWorkSeed, SetDeviceRecordOptions } from '../../types/api';
 import type { MessageRecordStore } from '../../local/store';
+import type { Base64 } from '../../types/utils';
 
 // ============================================================================
 // ID Types (Plain types per Signal Protocol spec)
@@ -834,6 +835,17 @@ export interface SesameManager {
     sessionState: SessionState,
     isInitiator: boolean
   ): Promise<void>;
+
+  /**
+   * Register the session that a session start of this device stored, as the
+   * initiator. Nothing is written, and the result is false, when the current
+   * state of the stored session does not have `baseKey`.
+   *
+   * @param userId - Remote user's ID
+   * @param deviceId - Remote device's ID
+   * @param baseKey - The base key of the started session
+   */
+  registerStartedSession(userId: UserID, deviceId: DeviceID, baseKey: Base64): Promise<boolean>;
 
   /**
    * Send an encrypted message to a specific recipient device

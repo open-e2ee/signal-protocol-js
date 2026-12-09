@@ -755,15 +755,6 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### protocolManager?
-
-> `optional` **protocolManager?**: [`SignalProtocolManager`](SignalProtocolManager.md)
-
-Signal Protocol Manager implementation (for advanced use cases)
-Default: Creates new SignalProtocolManager instance
-
-***
-
 ### protocolStrategy?
 
 > `optional` **protocolStrategy?**: [`ProtocolStrategyConfig`](ProtocolStrategyConfig.md)
@@ -817,7 +808,7 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 Double Ratchet algorithm configuration.
 
 `maxSkip` sets the skip limit of the protocol manager that the client
-creates. A `protocolManager` that the caller supplies keeps its own limit.
+creates.
 
 ***
 

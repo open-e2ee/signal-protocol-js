@@ -3100,7 +3100,6 @@ const signal = await DefaultSignalProtocolClient.create('user-123', {
 
 // For local development with in-memory adapters
 const signal = await DefaultSignalProtocolClient.create('local-user', {
-  protocolManager: inMemoryManager,
   storage: inMemoryStorage
 });
 ```

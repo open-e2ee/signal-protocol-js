@@ -36,7 +36,11 @@ export interface SignalProtocolClientAdapterConfig {
   relay?: SignalProtocolRelayServer;
   /** Optional brokered remote object store for encrypted attachments. */
   remoteObjectStore?: SignalProtocolRemoteObjectStore;
-  /** Advanced protocol manager override for tests and specialized integrations. */
+  /**
+   * Internal test seam. Not a supported application option.
+   *
+   * @hidden
+   */
   protocolManager?: SignalProtocolManager;
 }
 

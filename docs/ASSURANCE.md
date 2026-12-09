@@ -16,16 +16,16 @@ Private testing also exists in other open-source projects. [SQLite publishes som
 
 Engineering CI runs the default automated checks on pull requests that are ready for review and on changes to the main branch. Release preparation requires a passing run.
 
-Most recent full run on 2026-12-08:
+Most recent full run on 2026-12-09:
 
 | | |
 |---|---|
-| Test modules | 652 |
-| Test cases | 14,090 |
-| Passed | 14,086 |
+| Test modules | 656 |
+| Test cases | 14,128 |
+| Passed | 14,124 |
 | Skipped | 4 |
 | Failed | 0 |
-| Wall time | 1455 s |
+| Wall time | 856 s |
 
 The total counts test cases. One test case can contain several assertions. Separate commands run the longer performance and endurance checks.
 

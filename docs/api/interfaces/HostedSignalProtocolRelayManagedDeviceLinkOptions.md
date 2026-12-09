@@ -572,7 +572,7 @@ from the protocol-facing local store interface.
 Double Ratchet algorithm configuration.
 
 `maxSkip` sets the skip limit of the protocol manager that the client
-creates. A `protocolManager` that the caller supplies keeps its own limit.
+creates.
 
 #### Inherited from
 

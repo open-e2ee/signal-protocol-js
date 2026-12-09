@@ -1213,7 +1213,15 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     try {
       return deserializeSessionRecord(decrypted);
     } catch {
-      await this.db!.delete('sessions', addressKey);
+      // Re-read and compare inside one readwrite transaction. A writer may
+      // have stored a current record since the read above, and an
+      // unconditional delete would destroy it.
+      const cleanupTx = this.db!.transaction('sessions', 'readwrite');
+      const current = await cleanupTx.store.get(addressKey);
+      if (current && encryptedBytesEqual(current.data, stored.data)) {
+        await cleanupTx.store.delete(addressKey);
+      }
+      await cleanupTx.done;
       return null;
     }
   }

@@ -10,8 +10,10 @@
  *
  * Take the device-list sync lock first, the session lock second, and the
  * user lock last. Only a device-list sync takes the device-list sync lock. An
- * operation that holds a user lock must not take a session lock. No lock is
- * reentrant: an operation that takes a lock that it holds waits for itself.
+ * operation that takes several session locks takes them in the lexical order
+ * of their keys. An operation that holds a user lock must not take a session
+ * lock. No lock is reentrant: an operation that takes a lock that it holds
+ * waits for itself.
  * A session lock or a device-list sync lock that waits longer than its
  * timeout rejects.
  *
@@ -94,6 +96,24 @@ export function withSessionLock<T>(
   operation: () => Promise<T>
 ): Promise<T> {
   return sessionLockFor(store).acquire(sessionLockKey(address), operation);
+}
+
+/**
+ * Run `operation` under the session lock of each address in `addresses`. The
+ * locks are taken one at a time in the lexical order of their keys, so two
+ * operations over overlapping sets cannot wait for each other in a cycle.
+ * The caller must hold none of these locks and no user lock.
+ */
+export function withSessionLocks<T>(
+  store: object,
+  addresses: readonly ProtocolAddress[],
+  operation: () => Promise<T>
+): Promise<T> {
+  const lock = sessionLockFor(store);
+  const keys = [...new Set(addresses.map(sessionLockKey))].sort();
+  const enter = (index: number): Promise<T> =>
+    index === keys.length ? operation() : lock.acquire(keys[index]!, () => enter(index + 1));
+  return enter(0);
 }
 
 /**
