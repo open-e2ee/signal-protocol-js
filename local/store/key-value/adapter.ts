@@ -153,6 +153,12 @@ const METADATA_CIPHER_TAG = 'sealed:v1:';
 const METADATA_CIPHER_VERSION = '1';
 
 /**
+ * The number of times a read decodes one session row whose value a writer
+ * changes while the read deletes an obsolete record there.
+ */
+const OBSOLETE_SESSION_ROW_READS = 3;
+
+/**
  * Escape a value so it cannot contain the `:` that joins composite keys.
  *
  * Composite keys in this backend are `:`-joined strings. The components are
@@ -846,15 +852,38 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const storageKey = `${STORAGE_KEYS.SESSION_PREFIX}${addressKey}`;
     const storedJson = await this.storageBackend.getItem(storageKey);
     if (!storedJson) return null;
+    return this.readSessionRow(storageKey, storedJson);
+  }
 
-    const stored = JSON.parse(storedJson) as StoredSessionRecord;
-    const decrypted = await this.decrypt(stored.data);
-    try {
-      return deserializeSessionRecord(decrypted);
-    } catch {
-      await this.storageBackend.removeItem(storageKey);
-      return null;
+  /**
+   * The session record of a stored session row. A row that holds a record of
+   * an obsolete format is deleted only while it holds the value that was
+   * read, so a record that a writer stored after the read stays, and the row
+   * is then read again.
+   */
+  private async readSessionRow(key: string, storedJson: string): Promise<SessionRecord | null> {
+    let value: string | null = storedJson;
+    for (let read = 0; value !== null && read < OBSOLETE_SESSION_ROW_READS; read++) {
+      const stored = JSON.parse(value) as StoredSessionRecord;
+      const decrypted = await this.decrypt(stored.data);
+      try {
+        return deserializeSessionRecord(decrypted);
+      } catch {
+        // An obsolete record. The delete below applies only to this value.
+      }
+      try {
+        await this.storageBackend.atomicWrite([
+          { type: 'check', key, expectedValue: value },
+          { type: 'remove', key },
+        ]);
+        return null;
+      } catch (error) {
+        const now = await this.storageBackend.getItem(key);
+        if (now === value) throw error;
+        value = now;
+      }
     }
+    return null;
   }
 
   async commitSessionTrust(commit: SessionTrustCommit): Promise<void> {
@@ -1018,12 +1047,8 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
       if (storedJson) {
         const stored = JSON.parse(storedJson) as StoredSessionRecord;
         if (stored.userId === userId) {
-          const decrypted = await this.decrypt(stored.data);
-          try {
-            sessions.push(deserializeSessionRecord(decrypted));
-          } catch {
-            await this.storageBackend.removeItem(key);
-          }
+          const record = await this.readSessionRow(key, storedJson);
+          if (record) sessions.push(record);
         }
       }
     }

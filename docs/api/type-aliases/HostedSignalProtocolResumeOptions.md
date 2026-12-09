@@ -16,12 +16,6 @@ Existing hosted options without any registration/assertion authority.
 
 > `readonly` **adapters**: `Omit`\<[`HostedSignalProtocolClientOptions`](../interfaces/HostedSignalProtocolClientOptions.md)\[`"adapters"`\], `"protocolManager"`\> & `object`
 
-#### Type Declaration
-
-##### protocolManager?
-
-> `readonly` `optional` **protocolManager?**: `never`
-
 ### hosted
 
 > `readonly` **hosted**: `Omit`\<[`HostedSignalProtocolClientOptions`](../interfaces/HostedSignalProtocolClientOptions.md)\[`"hosted"`\], `"getIdentityAssertion"` \| `"assertionPurpose"` \| `"assurance"` \| `"onProgress"`\> & `object`

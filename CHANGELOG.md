@@ -1,5 +1,54 @@
 # Changelog
 
+## 15.0.2
+
+### Fixed
+
+- **A send or a receive that runs at the same time does not undo a session
+  delete, a session archive, or an accepted identity change.** Before this
+  release, these three operations did not take the session lock. A send or a
+  receive that read the session before the operation could store its copy
+  after it and put the removed session back. Now each of these operations
+  holds the session lock. The first session with a contact is stored under
+  the user lock, and the identity check runs again there. The session
+  bookkeeping after a session start or a receive stores nothing when the
+  session was removed or replaced in the meantime.
+- **A first message from a contact (a PreKey message) does not restore an
+  older copy of the session.** Before this release, the receive merged a copy
+  that it read before the decrypt. That copy could hold a session that a
+  delete removed, or a state older than the one that a send stored. Now the
+  receive stores only the record that it reads under the session lock.
+- **A late message that decrypts with a stored message key of an archived
+  session keeps the newer session.** Before this release, this decrypt put
+  the archived session in the current place and did not archive the session
+  that was current. A later message on that newer session then failed to
+  decrypt. Now the archived session becomes the current session and the
+  displaced session goes to the archive, as for each other message on an
+  archived session.
+- **The key-value, IndexedDB, and SQLite stores delete a session record of
+  an obsolete format only while the row still holds that record.** Before
+  this release, a record that a writer stored between the read and the delete
+  was deleted with it.
+- **A hosted `send()` decides the replacement of unanswered sessions under
+  the session locks, before the first write.** Before this release, the
+  client replaced the sessions of several devices one after the other. A
+  failure at a later device left the earlier devices replaced, and the
+  decision for a device could be out of date when its new session was
+  stored. Now the client fetches the bundle of each device first. For each
+  device that has a bundle, it builds the new session and writes nothing. It
+  then takes the session locks of these devices and reads each of their
+  sessions again. A session that got an answer in the meantime, or that is
+  not older than 30 days at that read, is kept, and a failed build for a
+  kept session does not stop the replacement of the other sessions. A device
+  with no bundle keeps its session. A failure that ends the replacement
+  before the first new session is stored changes no session: a bundle fetch
+  that fails, a bundle check that fails or an identity that is refused for a
+  session that is not kept, or a session lock that stays busy. A store write
+  that fails after the first new session is stored leaves that session in
+  place.
+
+No API changes.
+
 ## 15.0.1
 
 ### Fixed

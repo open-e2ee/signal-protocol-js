@@ -300,7 +300,7 @@ client runs the hook again for a change that it detects again. After
 
 The hook runs after the refused operation, and the refused operation does
 not wait for it. An error from the hook does not change the refusal. The
-client logs the error. A custom `protocolManager` does not run the hook.
+client logs the error.
 
 #### Parameters
 

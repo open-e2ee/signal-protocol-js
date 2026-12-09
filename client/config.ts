@@ -444,8 +444,9 @@ export interface SignalProtocolClientConfig {
   storage: SignalProtocolLocalStore;
 
   /**
-   * Signal Protocol Manager implementation (for advanced use cases)
-   * Default: Creates new SignalProtocolManager instance
+   * Internal test seam. Not a supported application option.
+   *
+   * @hidden
    */
   protocolManager?: SignalProtocolManager;
 
@@ -453,7 +454,7 @@ export interface SignalProtocolClientConfig {
    * Double Ratchet algorithm configuration.
    *
    * `maxSkip` sets the skip limit of the protocol manager that the client
-   * creates. A `protocolManager` that the caller supplies keeps its own limit.
+   * creates.
    */
   ratchetConfig?: DoubleRatchetConfig;
 

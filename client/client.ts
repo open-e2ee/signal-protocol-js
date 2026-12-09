@@ -1639,18 +1639,24 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
           ...(listedDevices && { listedDevices }),
         }),
       // A session past the send limit is replaced in two steps: the send
-      // fetches each bundle first, then each session start archives the old
-      // session in one record write. No bundle changes nothing.
+      // fetches each bundle first, then one locked replacement archives the
+      // old sessions. A device with no bundle keeps its session.
       replaceExpiredSession: {
         fetchBundle: (recipientUserId, recipientDeviceId) =>
           this.fanOut.request(
             () => signalProtocolRelay.fetchPreKeyBundle(recipientUserId, recipientDeviceId),
             stopSignal
           ),
-        startSession: async (recipientUserId, recipientDeviceId, bundle) => {
-          const address = ProtocolAddress.create(recipientUserId, recipientDeviceId);
-          await establishSession(address, bundle);
-          await callHook(context().hooks, 'onSessionArchived', ProtocolAddress.toString(address));
+        replaceSessions: async (recipientUserId, replacements) => {
+          await SessionOps.replaceUnacknowledgedSessions(
+            context(),
+            this.sesameManager,
+            replacements.map(({ deviceId, baseKey, bundle }) => ({
+              address: ProtocolAddress.create(recipientUserId, deviceId),
+              baseKey,
+              bundle,
+            }))
+          );
         },
       },
       // Stale-device recovery archives the old session, fetches a fresh bundle,
@@ -1794,7 +1800,6 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
    *
    * // For local development with in-memory adapters
    * const signal = await DefaultSignalProtocolClient.create('local-user', {
-   *   protocolManager: inMemoryManager,
    *   storage: inMemoryStorage
    * });
    * ```

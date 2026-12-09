@@ -12,4 +12,4 @@
  * - Triple Ratchet (SPQR) integration for post-quantum security
  */
 export {};
-export { DefaultSignalProtocolManager } from './manager';
+export { DefaultSignalProtocolManager, type UnacknowledgedSessionReplacement } from './manager';

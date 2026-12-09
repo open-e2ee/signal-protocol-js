@@ -1006,15 +1006,23 @@ export interface ExpiredSessionReplacer {
    */
   fetchBundle(recipientUserId: string, recipientDeviceId: number): Promise<PreKeyBundle | null>;
   /**
-   * Start a new session from the bundle. The session start archives the old
-   * session and stores the new one in one record write, so a late reply on
-   * the old session still decrypts.
+   * Replace the sessions, all or none. Each replacement names the base key
+   * of the refused session. A session that no longer has that base key, or
+   * that received a message, is kept. Each new session archives the old
+   * session in its record write, so a late reply on the old session still
+   * decrypts. A failure before the first write changes no session.
    */
-  startSession(
+  replaceSessions(
     recipientUserId: string,
-    recipientDeviceId: number,
-    bundle: PreKeyBundle
+    replacements: readonly ExpiredSessionReplacement[]
   ): Promise<void>;
+}
+
+/** One refused session and the bundle of its replacement. */
+export interface ExpiredSessionReplacement {
+  deviceId: number;
+  baseKey: string;
+  bundle: PreKeyBundle;
 }
 
 /**
@@ -3364,15 +3372,15 @@ export class SignalProtocolServiceCipher {
    * Each refused device gets one bundle fetch, and all fetches end before the
    * first session start. So a failed fetch changes no session. A device with
    * no bundle keeps its record, current and archived sessions included, and
-   * Sesame refuses it in the send. Directly before each session start, the
-   * send checks again that the current session is the refused one (same base
-   * key) and that Sesame still refuses it. Otherwise the peer acknowledged it
-   * or another caller replaced it during the fetch, and the bundle is
-   * dropped. A decrypt between that check and the session lock of the start
-   * still loses its session to the archive; a late message on it decrypts.
+   * Sesame refuses it in the send. The replacement of all devices is one
+   * step: each new session is built before the first write, and under the
+   * session locks each device is replaced only while its current session is
+   * the refused one (same base key, no message received). Otherwise the peer
+   * acknowledged it or another caller replaced it, and the bundle is dropped.
    *
    * @throws {EncryptionError} SESSION_ESTABLISHMENT_FAILED with the cause
-   *   when a fetch or a session start fails. The send does not try again.
+   *   when a fetch or the replacement fails. The send does not fetch again;
+   *   the replacement tries again only a session lock wait that timed out.
    */
   private async replaceExpiredSessions(
     recipientUserId: string,
@@ -3390,10 +3398,10 @@ export class SignalProtocolServiceCipher {
       refused.push({ deviceId, baseKey: current.baseKey });
     }
     if (refused.length === 0) return;
-    const failed = (deviceId: number, error: unknown): EncryptionError => {
+    const failed = (deviceIds: readonly number[], error: unknown): EncryptionError => {
       rethrowSignalProtocolRelayWorkStopped(error);
       return new EncryptionError(
-        `Failed to replace the expired session with device ${deviceId} of ${recipientUserId}`,
+        `Failed to replace the expired sessions with devices ${deviceIds.join(', ')} of ${recipientUserId}`,
         EncryptionErrorCode.SESSION_ESTABLISHMENT_FAILED,
         { originalError: error as Error, recipientUserId }
       );
@@ -3402,25 +3410,22 @@ export class SignalProtocolServiceCipher {
       refused.map(({ deviceId }) => sessions.replaceExpiredSession.fetchBundle(recipientUserId, deviceId))
     );
     fetched.forEach((result, index) => {
-      if (result.status === 'rejected') throw failed(refused[index]!.deviceId, result.reason);
+      if (result.status === 'rejected') throw failed([refused[index]!.deviceId], result.reason);
     });
+    const replacements: ExpiredSessionReplacement[] = [];
     for (const [index, { deviceId, baseKey }] of refused.entries()) {
       const bundle = (fetched[index] as PromiseFulfilledResult<PreKeyBundle | null>).value;
-      if (!bundle || !(await this.isRefusedSession(recipientUserId, deviceId, baseKey))) continue;
-      try {
-        await sessions.replaceExpiredSession.startSession(recipientUserId, deviceId, bundle);
-      } catch (error) {
-        throw failed(deviceId, error);
-      }
+      if (bundle) replacements.push({ deviceId, baseKey, bundle });
     }
-  }
-
-  /** True when Sesame refuses the current session with the device, and it has this base key. */
-  private async isRefusedSession(userId: string, deviceId: number, baseKey: string): Promise<boolean> {
-    const current = (await this.sesameManager.getUserRecord(userId))?.devices.get(deviceId)?.session
-      ?.currentSession;
-    if (current?.baseKey !== baseKey) return false;
-    return !(await this.sesameManager.canSendOnSession(ProtocolAddress.toString(current.remoteAddress)));
+    if (replacements.length === 0) return;
+    try {
+      await sessions.replaceExpiredSession.replaceSessions(recipientUserId, replacements);
+    } catch (error) {
+      throw failed(
+        replacements.map(({ deviceId }) => deviceId),
+        error
+      );
+    }
   }
 
   private async hasActiveSession(recipientUserId: string): Promise<boolean> {

@@ -34,7 +34,10 @@ export type HostedSignalProtocolResumeOptions = Omit<
   readonly adapters: Omit<
     HostedSignalProtocolClientOptions['adapters'],
     'protocolManager'
-  > & { readonly protocolManager?: never };
+  > & {
+    /** @hidden */
+    readonly protocolManager?: never;
+  };
   readonly hosted: Omit<
     HostedSignalProtocolClientOptions['hosted'],
     'getIdentityAssertion' | 'assertionPurpose' | 'assurance' | 'onProgress'

@@ -1235,10 +1235,31 @@ export class SessionCipher {
               // H3: Mark session as acknowledged and clear unacknowledged PreKey items.
               this.markSessionAcknowledged(session);
 
-              // Preserve archivedSessions when storing after skipped key decryption
-              const recordToStore = existingRecord
-                ? { ...existingRecord, currentSession: session }
-                : this.wrapSession(session);
+              // SESAME §3.4: an archived session that decrypted with a skipped
+              // key becomes the active session, as on the normal decrypt path.
+              // The displaced current session goes to the archive.
+              let recordToStore: SessionRecord;
+              if (usedArchivedCandidate && existingRecord) {
+                const promotedRecord = SessionResolver.promoteSession(
+                  existingRecord,
+                  usedArchivedCandidate.baseKey
+                );
+                if (promotedRecord) {
+                  promotedRecord.currentSession = session;
+                  recordToStore = promotedRecord;
+                } else {
+                  recordToStore = { ...existingRecord, currentSession: session };
+                  this.logger.warn('SESAME: Failed to promote archived session, using as-is', {
+                    category: 'E2EE',
+                    data: { baseKey: usedArchivedCandidate.baseKey.substring(0, 20) + '...' },
+                  });
+                }
+              } else {
+                // Preserve archivedSessions when storing after skipped key decryption
+                recordToStore = existingRecord
+                  ? { ...existingRecord, currentSession: session }
+                  : this.wrapSession(session);
+              }
               const pendingDeletion = session.pendingPreKeyDeletion;
               if (isPreKeyMessage) {
                 delete session.pendingPreKeyDeletion;

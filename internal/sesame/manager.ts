@@ -638,57 +638,99 @@ export class DefaultSesameManager implements SesameManager {
     sessionState: SessionState,
     isInitiator: boolean
   ): Promise<void> {
-    const address = ProtocolAddress.create(userId, deviceId);
-    const sessionId = ProtocolAddress.toString(address);
-
     await this.withDeviceLocks(userId, deviceId, async () => {
-      // Create the device record if it is missing
-      let deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
-      if (!deviceRecord) {
-        // Auto-create device record if it does not exist. Pin the peer identity the
-        // session was actually negotiated against. A placeholder here would later
-        // compare unequal to that same identity and forge an identity-change event.
-        await this.addDeviceLocked(
-          userId,
-          deviceId,
-          sessionState.remoteIdentity
-            ? encodeCompositeIdentityV1(sessionState.remoteIdentity)
-            : UNPINNED_DEVICE_IDENTITY_KEY
-        );
-        deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
-      }
-
-      // The caller read the session state before this lock. A send or a receive
-      // can have committed a newer state of the same session since then, so
-      // register the state of that session that the store holds now.
-      const storedState = deviceRecord?.session
-        ? SessionRecordNS.findSession(deviceRecord.session, sessionState.baseKey)
-        : null;
-
-      // Create or update session record using SessionResolver
-      const sessionRecord = SessionResolver.insertSession(
-        deviceRecord?.session ?? null,
-        storedState ?? sessionState,
-        isInitiator,
-        this.config.maxInactiveSessions
-      );
-
-      // Set the session record
-      await this.setSessionLocked(userId, deviceId, sessionRecord);
+      const deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
+      await this.registerSessionLocked(userId, deviceId, deviceRecord, sessionState, isInitiator);
     });
+    this.reportSessionRegistered(userId, deviceId, isInitiator);
+  }
 
+  /**
+   * Register the session that a session start of this device stored, as the
+   * initiator. The start released the session lock before this call, so a
+   * delete, an identity rotation, or another start can have changed the
+   * session since then. Under the device locks, the current state of the
+   * stored session must have `baseKey`. Otherwise nothing is written, and
+   * the result is false.
+   *
+   * @param userId - Remote user's ID
+   * @param deviceId - Remote device's ID
+   * @param baseKey - The base key of the started session
+   * @returns True when the started session is registered
+   */
+  async registerStartedSession(
+    userId: UserID,
+    deviceId: DeviceID,
+    baseKey: Base64
+  ): Promise<boolean> {
+    const registered = await this.withDeviceLocks(userId, deviceId, async () => {
+      const deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
+      const current = deviceRecord?.session?.currentSession;
+      if (!current || current.baseKey !== baseKey) return false;
+      await this.registerSessionLocked(userId, deviceId, deviceRecord, current, true);
+      return true;
+    });
+    if (registered) this.reportSessionRegistered(userId, deviceId, true);
+    return registered;
+  }
+
+  /**
+   * The write of `registerSession`. The caller holds the device locks and
+   * read `deviceRecord` under them.
+   */
+  private async registerSessionLocked(
+    userId: UserID,
+    deviceId: DeviceID,
+    deviceRecord: DeviceRecord | null,
+    sessionState: SessionState,
+    isInitiator: boolean
+  ): Promise<void> {
+    if (!deviceRecord) {
+      // Auto-create device record if it does not exist. Pin the peer identity the
+      // session was actually negotiated against. A placeholder here would later
+      // compare unequal to that same identity and forge an identity-change event.
+      await this.addDeviceLocked(
+        userId,
+        deviceId,
+        sessionState.remoteIdentity
+          ? encodeCompositeIdentityV1(sessionState.remoteIdentity)
+          : UNPINNED_DEVICE_IDENTITY_KEY
+      );
+      deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
+    }
+
+    // The caller read the session state before this lock. A send or a receive
+    // can have committed a newer state of the same session since then, so
+    // register the state of that session that the store holds now.
+    const storedState = deviceRecord?.session
+      ? SessionRecordNS.findSession(deviceRecord.session, sessionState.baseKey)
+      : null;
+
+    // Create or update session record using SessionResolver
+    const sessionRecord = SessionResolver.insertSession(
+      deviceRecord?.session ?? null,
+      storedState ?? sessionState,
+      isInitiator,
+      this.config.maxInactiveSessions
+    );
+
+    // Set the session record
+    await this.setSessionLocked(userId, deviceId, sessionRecord);
+  }
+
+  /** Log a registered session and emit the session established event. */
+  private reportSessionRegistered(userId: UserID, deviceId: DeviceID, isInitiator: boolean): void {
+    const address = ProtocolAddress.create(userId, deviceId);
     this.logger.debug('SESAME: Session registered', {
       category: 'E2EE',
       data: {
         operation: 'sesame-register-session',
         userId,
         deviceId,
-        sessionId,
+        sessionId: ProtocolAddress.toString(address),
         isInitiator,
       },
     });
-
-    // Emit session established event (reuse address from above)
     this.events.onSessionEstablished?.(address);
   }
 
@@ -1749,9 +1791,9 @@ export class DefaultSesameManager implements SesameManager {
     });
 
     // Snapshot SESAME state before protocol.decrypt() establishes a responder
-    // session. Some storage adapters synthesize DeviceRecord from live
-    // protocol state. Looking this up only after decrypt would make a
-    // brand-new session appear pre-existing and archive it into itself.
+    // session. The persist step reads it only to tell a new sender, a new
+    // session, and a first-contact pin. The session data that it writes comes
+    // from the store under the session lock, not from this snapshot.
     const previousDeviceRecord = await this.getDeviceRecord(
       message.senderUserId,
       message.senderDeviceId
@@ -1828,10 +1870,11 @@ export class DefaultSesameManager implements SesameManager {
 
     const comparison = await this.withDeviceLocks(userId, deviceId, async () => {
       const sessionFromProtocol = await this.protocol!.getSession(senderAddress);
+      // The decrypt archived the session that the store held under this
+      // lock, so the record that the store holds now is the only source of
+      // the session and its archive.
       const session = sessionFromProtocol
-        ? updateSessionRecordAfterReceive(
-            this.mergePreKeySession(result.previousDeviceRecord?.session ?? null, sessionFromProtocol)
-          )
+        ? updateSessionRecordAfterReceive(sessionFromProtocol)
         : null;
 
       const now = Date.now();
@@ -1937,62 +1980,30 @@ export class DefaultSesameManager implements SesameManager {
   }
 
   /**
-   * The session record to store for a session that a PreKeyMessage
-   * established. The previous current session is archived, and the archived
-   * sessions of both records are kept, so SESAME keeps the session history
-   * for convergence.
-   */
-  private mergePreKeySession(
-    previous: SessionRecord | null,
-    fromProtocol: SessionRecord
-  ): SessionRecord {
-    if (!previous?.currentSession) return fromProtocol;
-
-    const archivedRecord = SessionResolver.archiveCurrentSession(
-      previous,
-      this.config.maxInactiveSessions
-    );
-    // Merge archived sessions: preserve ALL sessions from both sources
-    // Use explicit merge to avoid collision-related data loss from spread operator
-    const mergedArchived: Record<string, SessionState> = {};
-
-    // First, add all from archived record (preserves existing session history)
-    for (const [key, session] of Object.entries(archivedRecord.archivedSessions)) {
-      if (session) mergedArchived[key] = session;
-    }
-
-    // Then add from protocol (only if not already present - do not overwrite history)
-    for (const [key, session] of Object.entries(fromProtocol.archivedSessions || {})) {
-      if (session && !(key in mergedArchived)) {
-        mergedArchived[key] = session;
-      }
-    }
-
-    return { ...fromProtocol, archivedSessions: mergedArchived };
-  }
-
-  /**
    * Update session metadata after receiving a message and persist to storage.
    *
    * The session is read from the protocol under the session lock of the
    * sender device, so a session that the protocol committed after the
-   * decrypt is not written back older.
+   * decrypt is not written back older. The decrypt committed the session,
+   * so a protocol with no session means that a delete, an identity
+   * rotation, or a reset removed it after the decrypt. Nothing is then
+   * written, so the removed session does not come back.
    *
    * A new session from a removed device relists it in the same write. A
    * decrypt on a held session, such as a late message on an archived
    * session, leaves the device removed.
    *
    * @param senderAddress - Sender's protocol address
-   * @param fallback - The session record before the decrypt, and the record
-   *   to update if the protocol has none
+   * @param previous - The session record before the decrypt
    */
   private async persistSessionAfterReceive(
     senderAddress: ProtocolAddress,
-    fallback: SessionRecord
+    previous: SessionRecord
   ): Promise<void> {
     const { userId, deviceId } = senderAddress;
     await this.withDeviceLocks(userId, deviceId, async () => {
-      const session = (await this.protocol!.getSession(senderAddress)) ?? fallback;
+      const session = await this.protocol!.getSession(senderAddress);
+      if (!session) return;
       const updatedSession = updateSessionRecordAfterReceive(session);
       const deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
       if (deviceRecord) {
@@ -2001,7 +2012,7 @@ export class DefaultSesameManager implements SesameManager {
         this.indexSessionRecord(userId, deviceId, updatedSession);
 
         const relisted =
-          isRemovedDevice(deviceRecord) && startedNewSession(fallback, updatedSession);
+          isRemovedDevice(deviceRecord) && startedNewSession(previous, updatedSession);
         if (relisted) delete deviceRecord.removedAt;
         deviceRecord.session = updatedSession;
         deviceRecord.updatedAt = Date.now();

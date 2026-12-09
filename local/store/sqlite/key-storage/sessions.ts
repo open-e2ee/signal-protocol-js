@@ -211,7 +211,12 @@ export async function getSessionRecord(
       record = deserializeSessionRecord(row.record);
       assertCurrentSessionRecord(record);
     } catch {
-      await ctx.db.run('DELETE FROM sessions WHERE session_id = ?', [sessionId]);
+      // Delete the row only while it holds the record that was read. A
+      // writer may have stored a current record since the read.
+      await ctx.db.run('DELETE FROM sessions WHERE session_id = ? AND record = ?', [
+        sessionId,
+        row.record,
+      ]);
       return null;
     }
 

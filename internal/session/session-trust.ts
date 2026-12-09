@@ -41,6 +41,7 @@ import type { CompositeIdentityV1, IdentityType } from '../../keys';
 import { compositeIdentitiesEqual, createCompositeIdentityV1 } from '../../keys/identity';
 import type { SessionTrustCommit, SignalProtocolLocalStore, TrustDirection } from '../../types';
 import type { ProtocolAddress } from '../../types/address';
+import type { SessionRecord } from '../../types/session';
 import { withUserRecordLock } from './record-locks';
 
 export class SessionTrust {
@@ -84,16 +85,63 @@ export class SessionTrust {
    * lock of `commit.address`, and the commit then stores its session again.
    * The caller asked `isTrusted` before, so the commit of an own device with
    * another identity changes no pin, and the store refuses it.
+   *
+   * A first session of the address, and a commit after a replacement, run
+   * under the user lock, after the session lock of the caller. An identity
+   * rotation lists the sessions of the user again under the user lock, so a
+   * session that a rotation did not lock cannot appear before its write.
+   * The store compares the pin and writes the session in one commit, under
+   * that lock.
+   *
+   * @param storedRecord - The record of `commit.address` that the caller read
+   *   under its session lock, when it has one. The commit of a contact then
+   *   decides from it whether the session is the first one, and it does not
+   *   read the record again.
    */
-  async commit(commit: SessionTrustCommit): Promise<void> {
-    if (this.isOwnAddress(commit.address)) {
-      await this.replaceStaleOwnPin(
-        commit.address,
-        commit.contactIdentity,
-        commit.contactIdentityType
-      );
+  async commit(commit: SessionTrustCommit, storedRecord?: SessionRecord | null): Promise<void> {
+    const { address } = commit;
+    const ownPinIsStale =
+      this.isOwnAddress(address) &&
+      (await this.staleOwnPin(address, commit.contactIdentity, commit.contactIdentityType)) !==
+        null;
+    if (!ownPinIsStale && !(await this.isFirstSession(address, storedRecord))) {
+      await this.keyStorage.commitSessionTrust(commit);
+      return;
     }
-    await this.keyStorage.commitSessionTrust(commit);
+    await withUserRecordLock(this.keyStorage, address.userId, async () => {
+      if (ownPinIsStale) {
+        await this.replaceStaleOwnPinLocked(
+          address,
+          commit.contactIdentity,
+          commit.contactIdentityType
+        );
+      }
+      await this.keyStorage.commitSessionTrust(commit);
+    });
+  }
+
+  /**
+   * True when the store holds no session state of the user under `address`.
+   * An identity rotation lists an address only when its record holds such a
+   * state. The caller holds the session lock of `address`, so no other
+   * writer changes the answer before the commit.
+   *
+   * `storedRecord` is the record that the caller read under that lock. An
+   * own device reads the record again: an own pin replacement in an earlier
+   * commit of the same caller deletes the sessions of every own device, so
+   * the record that the caller read can be gone.
+   */
+  private async isFirstSession(
+    address: ProtocolAddress,
+    storedRecord?: SessionRecord | null
+  ): Promise<boolean> {
+    const stored =
+      storedRecord === undefined || this.isOwnAddress(address)
+        ? await this.keyStorage.getSessionRecord(address)
+        : storedRecord;
+    if (!stored) return true;
+    const states = [stored.currentSession, ...Object.values(stored.archivedSessions)];
+    return !states.some((state) => state?.remoteAddress?.userId === address.userId);
   }
 
   private isOwnAddress(address: ProtocolAddress): boolean {
@@ -113,34 +161,40 @@ export class SessionTrust {
   }
 
   /**
-   * Replace the own pin of `identityType` with the local identity when the
-   * pin holds another identity and `identity` is the local identity.
-   *
-   * The user lock orders the replacements of one store, so a second commit
-   * reads the replaced pin and does not delete the sessions again. The
-   * session lock comes first, as the lock order requires.
+   * The local identity of `identityType` when the own pin holds another
+   * identity and `identity` is the local identity, else null.
    */
-  private async replaceStaleOwnPin(
+  private async staleOwnPin(
+    address: ProtocolAddress,
+    identity: CompositeIdentityV1,
+    identityType: IdentityType
+  ): Promise<CompositeIdentityV1 | null> {
+    const localIdentity = await this.localIdentityMatching(identity, identityType);
+    if (localIdentity === null) return null;
+    const pin = await this.keyStorage.getContactIdentity(address, identityType);
+    if (pin === null || compositeIdentitiesEqual(pin.identity, localIdentity)) return null;
+    return localIdentity;
+  }
+
+  /**
+   * Replace the own pin of `identityType` with the local identity when the
+   * pin is still stale.
+   *
+   * The caller holds the session lock of `address` and then the user lock.
+   * The user lock orders the replacements of one store, so a second commit
+   * reads the replaced pin and does not delete the sessions again.
+   */
+  private async replaceStaleOwnPinLocked(
     address: ProtocolAddress,
     identity: CompositeIdentityV1,
     identityType: IdentityType
   ): Promise<void> {
-    const pinIsStale = async (): Promise<CompositeIdentityV1 | null> => {
-      const localIdentity = await this.localIdentityMatching(identity, identityType);
-      if (localIdentity === null) return null;
-      const pin = await this.keyStorage.getContactIdentity(address, identityType);
-      if (pin === null || compositeIdentitiesEqual(pin.identity, localIdentity)) return null;
-      return localIdentity;
-    };
-    if ((await pinIsStale()) === null) return;
-    await withUserRecordLock(this.keyStorage, address.userId, async () => {
-      const localIdentity = await pinIsStale();
-      if (localIdentity === null) return;
-      await this.keyStorage.acceptContactIdentityRotationAndDeleteSessions(
-        address,
-        localIdentity,
-        identityType
-      );
-    });
+    const localIdentity = await this.staleOwnPin(address, identity, identityType);
+    if (localIdentity === null) return;
+    await this.keyStorage.acceptContactIdentityRotationAndDeleteSessions(
+      address,
+      localIdentity,
+      identityType
+    );
   }
 }

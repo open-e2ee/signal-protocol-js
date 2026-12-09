@@ -80,6 +80,7 @@ import {
   CURRENT_SESSION_RECORD_VERSION,
   SessionRecord as SessionRecordNS,
 } from '../../types/session';
+import type { Base64 } from '../../types/utils';
 import {
   EncryptionError,
   EncryptionErrorCode,
@@ -89,7 +90,7 @@ import { DEFAULT_RATCHET_CONFIG } from '../protocol/double-ratchet';
 import { ProtocolAddress } from '../../types/address';
 import type { ProtocolStrategyConfig } from '../../types';
 import type { ReceiveWorkSeed } from '../../types/api';
-import { resolveSCKAMode } from '../../types/protocol-config';
+import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS, resolveSCKAMode } from '../../types/protocol-config';
 // DEFAULT_DEVICE_ID removed - device IDs must be explicitly provided
 import * as CryptoUtils from '../crypto';
 import { bytesToBase64, generateKyber768KeyPair } from '../crypto';
@@ -111,6 +112,7 @@ import { PREKEY_ALGORITHM_X25519, verifyPreKeySignature } from '../../keys/preke
 import { SessionBuilder, SessionCipher } from '../session';
 import { sessionLockFor, sessionLockKey, type RecordLock } from '../session/record-locks';
 import { SessionTrust } from '../session/session-trust';
+import { isRetryableError } from '../../utils/retry';
 import {
   refuseUntrustedIdentity,
   type UntrustedIdentityObserver,
@@ -129,6 +131,63 @@ let initializeRetainedManager: (
   types: readonly IdentityType[],
   identities: RetainedIdentities,
 ) => Promise<void>;
+
+/**
+ * @internal A session to replace with a new session from a bundle, but only
+ * while the current session of the address still has this base key and has
+ * received no message.
+ */
+export interface UnacknowledgedSessionReplacement {
+  address: ProtocolAddress;
+  bundle: PreKeyBundle;
+  baseKey: string;
+  identityType?: IdentityType;
+}
+
+/**
+ * @internal An address whose session a replacement replaced, and the base key
+ * of the session that its commit stored.
+ */
+export interface ReplacedSession {
+  address: ProtocolAddress;
+  baseKey: Base64;
+}
+
+/**
+ * The retries of a session lock wait for each key in one session
+ * replacement, as `establishSession` gives one session start.
+ */
+const SESSION_LOCK_RETRIES = 2;
+
+/** A replacement and its new session, or the failure of its build. */
+interface SessionReplacementBuild {
+  replacement: UnacknowledgedSessionReplacement;
+  outcome: { state: SessionState } | { failure: unknown };
+}
+
+/** True when the current session of `record` has `baseKey` and has received no message. */
+function isUnacknowledgedSession(
+  record: SessionRecord | null | undefined,
+  baseKey: string
+): record is SessionRecord {
+  const current = record?.currentSession;
+  return current?.baseKey === baseKey && current.hasReceivedMessage === false;
+}
+
+/**
+ * True when the current session of `record` has `baseKey`, has received no
+ * message, and is older than the age limit by the clock at the time of the
+ * call. The age test is the one that refuses the session for a send.
+ */
+function isExpiredUnacknowledgedSession(
+  record: SessionRecord | null | undefined,
+  baseKey: string
+): record is SessionRecord {
+  return (
+    isUnacknowledgedSession(record, baseKey) &&
+    Date.now() - record.currentSession!.createdAt > MAX_UNACKNOWLEDGED_SESSION_AGE_MS
+  );
+}
 
 /**
  * Signal Protocol Manager implementation
@@ -488,255 +547,523 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
     prekeyBundle: PreKeyBundle,
     recipientIdentityType: IdentityType = 'aci'
   ): Promise<void> {
-    // Derive sessionId from ProtocolAddress for storage/logging
-    const sessionId = ProtocolAddress.toString(remoteAddress);
+    await this.startSessionForBaseKey(remoteAddress, prekeyBundle, recipientIdentityType);
+  }
 
+  /**
+   * Start a session as `startSession` does, and return the base key of the
+   * session that the start committed. A later writer can replace that
+   * session after the release of the session lock, so a caller names the
+   * started session by this key, not by a read of the store.
+   *
+   * @internal
+   */
+  async startSessionForBaseKey(
+    remoteAddress: ProtocolAddress,
+    prekeyBundle: PreKeyBundle,
+    recipientIdentityType: IdentityType = 'aci'
+  ): Promise<Base64> {
     // Take the lock for this session, so session creation is atomic
-    return await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
-      try {
-        if (!this.initialized) {
-          await this.initialize();
-        }
-
-        // Validate local state is initialized (via generatePreKeyBundle)
-        if (this.localDeviceId === null || !this.localUserId) {
-          throw new EncryptionError(
-            'Local identity not set. Call generatePreKeyBundle first.',
-            EncryptionErrorCode.INITIALIZATION_FAILED
-          );
-        }
-
-        // Step 1: Verify signed prekey signature using identity signing key
-        const isValid = await verifyPreKeySignature(
-          prekeyBundle.identity,
-          PREKEY_ALGORITHM_X25519,
-          prekeyBundle.ecSignedPreKey.keyId,
-          prekeyBundle.ecSignedPreKey.publicKey,
-          prekeyBundle.ecSignedPreKey.signature
-        );
-
-        if (!isValid) {
-          throw new EncryptionError(
-            'Invalid signed prekey signature',
-            EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED
-          );
-        }
-
-        // Reject a known identity change before doing handshake work. The final
-        // atomic commit below repeats this decision against current durable state,
-        // closing the race between this pre-check and session persistence.
-        const isTrusted = await this.trust.isTrusted(
+    return await this.lock.acquire(sessionLockKey(remoteAddress), () =>
+      this.runSessionStart(remoteAddress, async () => {
+        const sessionState = await this.buildInitiatorSession(
           remoteAddress,
-          prekeyBundle.identity,
-          TrustDirection.SENDING,
+          prekeyBundle,
           recipientIdentityType
         );
-        if (!isTrusted) {
-          throw refuseUntrustedIdentity(this.onUntrustedIdentity, {
-            address: remoteAddress,
-            identity: prekeyBundle.identity,
-            identityType: recipientIdentityType,
-            direction: TrustDirection.SENDING,
-          });
-        }
-
-        // Step 2: Get identity key and build session via SessionBuilder
-        const myIdentityKey = await this.keyStorage.getIdentityKey();
-        if (!myIdentityKey) {
-          throw new EncryptionError(
-            'Identity key not found',
-            EncryptionErrorCode.INITIALIZATION_FAILED
-          );
-        }
-
-        // Create local ProtocolAddress from class fields
-        const localProtocolAddress = ProtocolAddress.create(this.localUserId, this.localDeviceId);
-
-        const builderResult = await SessionBuilder.buildInitiatorSession({
-          localAddress: localProtocolAddress,
-          remoteAddress, // Already a ProtocolAddress
-          identityKeyPair: myIdentityKey,
+        return await this.commitInitiatorSession(
+          remoteAddress,
           prekeyBundle,
           recipientIdentityType,
-          protocolStrategy: this.protocolStrategy,
-          logger: this.logger,
+          sessionState
+        );
+      })
+    );
+  }
+
+  /**
+   * @internal Replace unacknowledged sessions, all or none. The send uses it
+   * for the sessions that Sesame refuses for their age (SESAME §4.2,
+   * MAXSEND).
+   *
+   * 1. Build each new session from its bundle, outside the locks. Directly
+   *    before each build, read the record with no lock and skip a session
+   *    that is already acknowledged or replaced, as the send did before the
+   *    locked step. This read does not test the age: step 3 tests it. A
+   *    failed read skips nothing: step 3 decides. A bundle check, a key
+   *    agreement, or a trust decision that fails is kept, not thrown.
+   * 2. Take the session lock of each address, in key order. The receive path
+   *    stores an acknowledgment under the same lock. A wait for a lock that is
+   *    longer than its limit releases the locks that this call holds, and the
+   *    call tries again with the same builds. Each address has its own two
+   *    retries, as `establishSession` gives each session start, and no
+   *    address uses a retry of a different address.
+   * 3. Read each record one time, in input order. Keep each replacement whose
+   *    current session still has its base key, has received no message, and
+   *    is older than the age limit by the clock at this read.
+   *    Drop the others: they change nothing, also when their build failed.
+   *    Throw the build failure of the first kept replacement in input order.
+   * 4. Ask the trust decision again for each kept replacement, then commit
+   *    each one as `startSession` does, from the record of step 3.
+   *
+   * No write occurs before step 4, and no record read occurs after the first
+   * write. A store write or a trust commit that fails after an earlier
+   * commit leaves the earlier commits in place.
+   *
+   * @returns The addresses whose sessions were replaced.
+   * @throws {EncryptionError} The first build, trust, or commit failure of a
+   *   kept replacement.
+   */
+  async replaceUnacknowledgedSessions(
+    replacements: readonly UnacknowledgedSessionReplacement[]
+  ): Promise<ProtocolAddress[]> {
+    const replaced = await this.replaceUnacknowledgedSessionsForBaseKeys(replacements);
+    return replaced.map(({ address }) => address);
+  }
+
+  /**
+   * Replace unacknowledged sessions as `replaceUnacknowledgedSessions` does,
+   * and return each replaced address with the base key of the session that
+   * its commit stored. A later writer can replace that session after the
+   * release of the session locks, so a caller names each replaced session by
+   * this key, not by a read of the store.
+   *
+   * @internal
+   */
+  async replaceUnacknowledgedSessionsForBaseKeys(
+    replacements: readonly UnacknowledgedSessionReplacement[]
+  ): Promise<ReplacedSession[]> {
+    const keys = replacements.map(({ address }) => sessionLockKey(address));
+    if (new Set(keys).size !== keys.length) {
+      throw new EncryptionError(
+        'A session replacement names one address two times',
+        EncryptionErrorCode.SESSION_ESTABLISHMENT_FAILED
+      );
+    }
+    const builds: SessionReplacementBuild[] = [];
+    for (const replacement of replacements) {
+      const { address, bundle, baseKey, identityType = 'aci' } = replacement;
+      // A build can tell the untrusted-identity observer of a refusal, so a
+      // session that is already acknowledged or replaced gets no build.
+      if (await this.isReplacedOrAcknowledged(address, baseKey)) continue;
+      try {
+        const state = await this.runSessionStart(address, () =>
+          this.buildInitiatorSession(address, bundle, identityType)
+        );
+        builds.push({ replacement, outcome: { state } });
+      } catch (failure) {
+        builds.push({ replacement, outcome: { failure } });
+      }
+    }
+    // One lock order for every caller that takes more than one session lock.
+    const lockKeys = builds.map(({ replacement }) => sessionLockKey(replacement.address)).sort();
+    return await this.withSessionLockRetries(lockKeys, () => this.commitSessionReplacements(builds));
+  }
+
+  /**
+   * True when the current session of `address` no longer has `baseKey` or has
+   * received a message. The read takes no lock and does not test the age:
+   * the locked read tests it. A failed read gives false, so the locked read
+   * decides.
+   */
+  private async isReplacedOrAcknowledged(address: ProtocolAddress, baseKey: string): Promise<boolean> {
+    try {
+      return !isUnacknowledgedSession(await this.keyStorage.getSessionRecord(address), baseKey);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Run `operation` under the session lock of each key, taken in list order.
+   * A lock wait that rejects before its operation runs releases the locks
+   * that this call holds, and after a backoff the call tries again.
+   *
+   * Each key has its own retries and backoff, as `establishSession` gives
+   * each session start: 2 retries, after 1 s and then 2 s or less. The call
+   * ends at the third wait of one key that rejects, so it makes at most
+   * 2 tries for each key and 1 more. A try requests the lock of each key up
+   * to the key that rejects, and each request waits at most the lock limit.
+   */
+  private async withSessionLockRetries<T>(
+    keys: readonly string[],
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const retries = new Map<string, number>();
+    for (;;) {
+      const lockWaits = new WeakMap<object, string>();
+      try {
+        return await this.withSessionLocks(keys, operation, lockWaits);
+      } catch (error) {
+        const key = typeof error === 'object' && error !== null ? lockWaits.get(error) : undefined;
+        if (key === undefined || !(error instanceof Error) || !isRetryableError(error)) throw error;
+        const retry = retries.get(key) ?? 0;
+        if (retry === SESSION_LOCK_RETRIES) throw error;
+        retries.set(key, retry + 1);
+        // The backoff of `withRetry` with a base delay of 1 s: 1 s, then 2 s,
+        // each less up to 25% of jitter.
+        const delay = Math.floor(1000 * 2 ** retry * (1 - Math.random() * 0.25));
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+  }
+
+  /** Steps 3 and 4 of `replaceUnacknowledgedSessions`, under the session locks. */
+  private async commitSessionReplacements(
+    builds: readonly SessionReplacementBuild[]
+  ): Promise<ReplacedSession[]> {
+    const kept: { replacement: UnacknowledgedSessionReplacement; state: SessionState; record: SessionRecord }[] =
+      [];
+    for (const { replacement, outcome } of builds) {
+      const record = await this.keyStorage.getSessionRecord(replacement.address);
+      if (!isExpiredUnacknowledgedSession(record, replacement.baseKey)) continue;
+      if ('failure' in outcome) throw outcome.failure;
+      kept.push({ replacement, state: outcome.state, record });
+    }
+    for (const { replacement } of kept) {
+      const { address, bundle, identityType = 'aci' } = replacement;
+      await this.runSessionStart(address, () =>
+        this.assertTrustedForSending(address, bundle.identity, identityType)
+      );
+    }
+    const replaced: ReplacedSession[] = [];
+    for (const { replacement, state, record } of kept) {
+      const { address, bundle, identityType = 'aci' } = replacement;
+      const baseKey = await this.runSessionStart(address, () =>
+        this.commitInitiatorSession(address, bundle, identityType, state, record)
+      );
+      replaced.push({ address, baseKey });
+    }
+    return replaced;
+  }
+
+  /**
+   * Run `operation` under the session lock of each key, taken in list order.
+   * The error of a lock wait, which rejects before its operation runs, is
+   * added to `lockWaits` with the key of the lock.
+   */
+  private async withSessionLocks<T>(
+    keys: readonly string[],
+    operation: () => Promise<T>,
+    lockWaits: WeakMap<object, string>
+  ): Promise<T> {
+    const [first, ...rest] = keys;
+    if (first === undefined) return await operation();
+    let held = false;
+    try {
+      return await this.lock.acquire(first, () => {
+        held = true;
+        return this.withSessionLocks(rest, operation, lockWaits);
+      });
+    } catch (error) {
+      if (!held && typeof error === 'object' && error !== null) lockWaits.set(error, first);
+      throw error;
+    }
+  }
+
+  /**
+   * Run one step of a session start. A failure is logged and is given as an
+   * EncryptionError; another error becomes INVALID_PREKEY_BUNDLE.
+   */
+  private async runSessionStart<T>(
+    remoteAddress: ProtocolAddress,
+    step: () => Promise<T>
+  ): Promise<T> {
+    const sessionId = ProtocolAddress.toString(remoteAddress);
+    try {
+      return await step();
+    } catch (error) {
+      this.logger.error('Session establishment failed', error, {
+        category: 'E2EE',
+        data: { sessionId },
+      });
+      if (error instanceof EncryptionError) {
+        throw error;
+      }
+      throw new EncryptionError(
+        `Failed to start session for ${ProtocolAddress.toString(remoteAddress)}`,
+        EncryptionErrorCode.INVALID_PREKEY_BUNDLE,
+        { originalError: error as Error }
+      );
+    }
+  }
+
+  /**
+   * Steps 1-3 of a session start: verify the bundle, ask the trust decision,
+   * agree the keys, and set up the Triple Ratchet. Writes nothing. The caller
+   * runs it in `runSessionStart`.
+   */
+  private async buildInitiatorSession(
+    remoteAddress: ProtocolAddress,
+    prekeyBundle: PreKeyBundle,
+    recipientIdentityType: IdentityType
+  ): Promise<SessionState> {
+    const sessionId = ProtocolAddress.toString(remoteAddress);
+
+    if (!this.initialized) {
+      await this.initialize();
+    }
+
+    // Validate local state is initialized (via generatePreKeyBundle)
+    if (this.localDeviceId === null || !this.localUserId) {
+      throw new EncryptionError(
+        'Local identity not set. Call generatePreKeyBundle first.',
+        EncryptionErrorCode.INITIALIZATION_FAILED
+      );
+    }
+
+    // Step 1: Verify signed prekey signature using identity signing key
+    const isValid = await verifyPreKeySignature(
+      prekeyBundle.identity,
+      PREKEY_ALGORITHM_X25519,
+      prekeyBundle.ecSignedPreKey.keyId,
+      prekeyBundle.ecSignedPreKey.publicKey,
+      prekeyBundle.ecSignedPreKey.signature
+    );
+
+    if (!isValid) {
+      throw new EncryptionError(
+        'Invalid signed prekey signature',
+        EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED
+      );
+    }
+
+    // Reject a known identity change before doing handshake work. The final
+    // atomic commit below repeats this decision against current durable state,
+    // closing the race between this pre-check and session persistence.
+    await this.assertTrustedForSending(remoteAddress, prekeyBundle.identity, recipientIdentityType);
+
+    // Step 2: Get identity key and build session via SessionBuilder
+    const myIdentityKey = await this.keyStorage.getIdentityKey();
+    if (!myIdentityKey) {
+      throw new EncryptionError(
+        'Identity key not found',
+        EncryptionErrorCode.INITIALIZATION_FAILED
+      );
+    }
+
+    // Create local ProtocolAddress from class fields
+    const localProtocolAddress = ProtocolAddress.create(this.localUserId, this.localDeviceId);
+
+    const builderResult = await SessionBuilder.buildInitiatorSession({
+      localAddress: localProtocolAddress,
+      remoteAddress, // Already a ProtocolAddress
+      identityKeyPair: myIdentityKey,
+      prekeyBundle,
+      recipientIdentityType,
+      protocolStrategy: this.protocolStrategy,
+      logger: this.logger,
+    });
+
+    const { sessionState, initialRootKeyForSPQR, usedPQXDH } = builderResult;
+
+    // Step 3: Initialize Triple Ratchet (SPQR). PQXDH sessions always require SPQR v1.
+    if (usedPQXDH && !initialRootKeyForSPQR) {
+      throw new EncryptionError(
+        'PQXDH session missing Triple Ratchet root material',
+        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
+        {
+          operation: 'establishSession',
+          role: 'initiator',
+          usedPQXDH,
+          hasInitialRootKeyForSPQR: !!initialRootKeyForSPQR,
+        }
+      );
+    }
+
+    if (!usedPQXDH) {
+      throw new EncryptionError(
+        'Session establishment requires PQXDH',
+        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
+        {
+          operation: 'establishSession',
+          role: 'initiator',
+          usedPQXDH,
+        }
+      );
+    }
+
+    if (usedPQXDH && initialRootKeyForSPQR) {
+      this.logger.breadcrumb('Initializing Triple Ratchet (SPQR) for post-quantum security', {
+        category: 'E2EE',
+        level: 'info',
+        data: { sessionId, operation: 'triple-ratchet-init' },
+      });
+
+      try {
+        // Resolve SCKA mode from protocol strategy
+        const sckaMode = resolveSCKAMode(this.protocolStrategy);
+
+        // SPQR Bootstrap (Section 3.10): Generate initial Kyber-768 key pair for Alice.
+        // IMPORTANT: SPQR uses ML-KEM-768, not 1024, and is separate from the
+        // Kyber-1024 of PQXDH. Alice needs to send her public key in the first
+        // message so Bob can encapsulate to her.
+        const initialKyberKeyPair = await generateKyber768KeyPair();
+        const ourKyberPrivateKey = bytesToBase64(initialKyberKeyPair.privateKey);
+        const ourKyberPublicKey = bytesToBase64(initialKyberKeyPair.publicKey);
+
+        this.logger.debug('SPQR bootstrap: Generated initial Kyber-768 key pair (initiator)', {
+          category: 'E2EE',
+          data: {
+            operation: 'triple-ratchet-init',
+            publicKeyPreview: ourKyberPublicKey.substring(0, 30) + '...',
+          },
         });
 
-        const { sessionState, initialRootKeyForSPQR, usedPQXDH } = builderResult;
+        // Initialize SPQR state for Alice (A2B direction) using original SK
+        const spqrState = await SPQR.initializeSPQR({
+          mode: sckaMode,
+          initialRootKey: initialRootKeyForSPQR, // ✅ Original SK (same as Bob will use)
+          direction: 'A2B',
+          ourKyberPrivateKey, // ✅ Store private key for future decapsulation
+          theirKyberPublicKey: null, // Will be received in Bob's first reply
+          spqrLimits: this.protocolStrategy?.spqrLimits,
+        });
 
-        // Step 3: Initialize Triple Ratchet (SPQR). PQXDH sessions always require SPQR v1.
-        if (usedPQXDH && !initialRootKeyForSPQR) {
-          throw new EncryptionError(
-            'PQXDH session missing Triple Ratchet root material',
-            EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-            {
-              operation: 'establishSession',
-              role: 'initiator',
-              usedPQXDH,
-              hasInitialRootKeyForSPQR: !!initialRootKeyForSPQR,
-            }
-          );
-        }
+        // SPQR Bootstrap: flag that first spqrSend() should generate keypair
+        // spqrSend() handles lazy KEM. No pending fields needed
+        spqrState.needsSendRatchet = true;
 
-        if (!usedPQXDH) {
-          throw new EncryptionError(
-            'Session establishment requires PQXDH',
-            EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-            {
-              operation: 'establishSession',
-              role: 'initiator',
-              usedPQXDH,
-            }
-          );
-        }
+        // Add Triple Ratchet to session BEFORE zeroing the key
+        // We zero only after the initialization succeeds
+        sessionState.tripleRatchet = {
+          spqrState: spqrState,
+          enabled: true,
+          enabledAt: Date.now(),
+        };
 
-        if (usedPQXDH && initialRootKeyForSPQR) {
-          this.logger.breadcrumb('Initializing Triple Ratchet (SPQR) for post-quantum security', {
-            category: 'E2EE',
-            level: 'info',
-            data: { sessionId, operation: 'triple-ratchet-init' },
-          });
-
-          try {
-            // Resolve SCKA mode from protocol strategy
-            const sckaMode = resolveSCKAMode(this.protocolStrategy);
-
-            // SPQR Bootstrap (Section 3.10): Generate initial Kyber-768 key pair for Alice.
-            // IMPORTANT: SPQR uses ML-KEM-768, not 1024, and is separate from the
-            // Kyber-1024 of PQXDH. Alice needs to send her public key in the first
-            // message so Bob can encapsulate to her.
-            const initialKyberKeyPair = await generateKyber768KeyPair();
-            const ourKyberPrivateKey = bytesToBase64(initialKyberKeyPair.privateKey);
-            const ourKyberPublicKey = bytesToBase64(initialKyberKeyPair.publicKey);
-
-            this.logger.debug('SPQR bootstrap: Generated initial Kyber-768 key pair (initiator)', {
-              category: 'E2EE',
-              data: {
-                operation: 'triple-ratchet-init',
-                publicKeyPreview: ourKyberPublicKey.substring(0, 30) + '...',
-              },
-            });
-
-            // Initialize SPQR state for Alice (A2B direction) using original SK
-            const spqrState = await SPQR.initializeSPQR({
-              mode: sckaMode,
-              initialRootKey: initialRootKeyForSPQR, // ✅ Original SK (same as Bob will use)
-              direction: 'A2B',
-              ourKyberPrivateKey, // ✅ Store private key for future decapsulation
-              theirKyberPublicKey: null, // Will be received in Bob's first reply
-              spqrLimits: this.protocolStrategy?.spqrLimits,
-            });
-
-            // SPQR Bootstrap: flag that first spqrSend() should generate keypair
-            // spqrSend() handles lazy KEM. No pending fields needed
-            spqrState.needsSendRatchet = true;
-
-            // Add Triple Ratchet to session BEFORE zeroing the key
-            // We zero only after the initialization succeeds
-            sessionState.tripleRatchet = {
-              spqrState: spqrState,
-              enabled: true,
-              enabledAt: Date.now(),
-            };
-
-            this.logger.breadcrumb('Triple Ratchet initialized with original SK', {
-              category: 'E2EE',
-              level: 'info',
-              data: { sessionId, spqrEpoch: spqrState.epoch, needsSendRatchet: true },
-            });
-          } catch (spqrError) {
-            // SPQR initialization failed - this is a critical error
-            // Log and propagate the error rather than silently degrading
-            this.logger.error('Triple Ratchet (SPQR) initialization failed', {
-              category: 'E2EE',
-              data: {
-                sessionId,
-                error: spqrError instanceof Error ? spqrError.message : String(spqrError),
-              },
-            });
-            throw new EncryptionError(
-              'Failed to initialize Triple Ratchet (SPQR)',
-              EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-              { originalError: spqrError as Error }
-            );
-          } finally {
-            // Securely zero preserved SK after use (Signal Protocol Section 8.1)
-            // Always zero the key whether initialization succeeded or failed
-            CryptoUtils.secureZeroBytes(initialRootKeyForSPQR);
-          }
-        }
-
-        // Steps 4-5: Pin/match the remote TOFU identity and persist the new
-        // session at one durable commit point. A racing identity rotation must
-        // fail closed without leaving either half of the state visible.
-        try {
-          // The new session archives the current session of the record and
-          // keeps its archived sessions, as a received PreKeyMessage does. A
-          // message that the peer encrypted on an older session then still
-          // decrypts, also after a reset archived that session. A record of
-          // an earlier version keeps no session: the commit replaces it.
-          const stored = await this.keyStorage.getSessionRecord(remoteAddress);
-          const existing = stored?.version === CURRENT_SESSION_RECORD_VERSION ? stored : null;
-          const record: SessionRecord = existing
-            ? {
-                ...SessionRecordNS.archiveCurrent(
-                  CryptoUtils.cloneProtocolState(existing),
-                  sessionState
-                ),
-                version: CURRENT_SESSION_RECORD_VERSION,
-              }
-            : {
-                currentSession: sessionState,
-                archivedSessions: {},
-                version: CURRENT_SESSION_RECORD_VERSION,
-              };
-          // A new session that replaces a current session needs the own
-          // sender keys again, so the same commit deletes the handoff rows
-          // of the device in every group. A first session has no rows.
-          // One Signal client replaces a session only after an archive, and the
-          // archive deletes the rows. Here the bundle commit archives the
-          // current session itself, so it deletes the rows too.
-          await this.trust.commit({
-            address: remoteAddress,
-            record,
-            contactIdentity: prekeyBundle.identity,
-            contactIdentityType: recipientIdentityType,
-            localIdentityType: sessionState.localIdentityType,
-            senderKeyHandoffInvalidation: existing?.currentSession
-              ? { userId: remoteAddress.userId, deviceId: remoteAddress.deviceId }
-              : undefined,
-          });
-        } catch (storageError) {
-          if (storageError instanceof EncryptionError) {
-            throw storageError;
-          }
-          throw new EncryptionError(
-            `Failed to persist session trust for ${ProtocolAddress.toString(remoteAddress)}`,
-            EncryptionErrorCode.KEY_STORAGE_ERROR,
-            { originalError: storageError as Error }
-          );
-        }
-
-        this.logger.breadcrumb('Session established', {
+        this.logger.breadcrumb('Triple Ratchet initialized with original SK', {
           category: 'E2EE',
           level: 'info',
-          data: { sessionId },
+          data: { sessionId, spqrEpoch: spqrState.epoch, needsSendRatchet: true },
         });
-      } catch (error) {
-        this.logger.error('Session establishment failed', error, {
+      } catch (spqrError) {
+        // SPQR initialization failed - this is a critical error
+        // Log and propagate the error rather than silently degrading
+        this.logger.error('Triple Ratchet (SPQR) initialization failed', {
           category: 'E2EE',
-          data: { sessionId },
+          data: {
+            sessionId,
+            error: spqrError instanceof Error ? spqrError.message : String(spqrError),
+          },
         });
-        if (error instanceof EncryptionError) {
-          throw error;
-        }
         throw new EncryptionError(
-          `Failed to start session for ${ProtocolAddress.toString(remoteAddress)}`,
-          EncryptionErrorCode.INVALID_PREKEY_BUNDLE,
-          { originalError: error as Error }
+          'Failed to initialize Triple Ratchet (SPQR)',
+          EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
+          { originalError: spqrError as Error }
         );
+      } finally {
+        // Securely zero preserved SK after use (Signal Protocol Section 8.1)
+        // Always zero the key whether initialization succeeded or failed
+        CryptoUtils.secureZeroBytes(initialRootKeyForSPQR);
       }
+    }
+
+    return sessionState;
+  }
+
+  /**
+   * Steps 4-5 of a session start: archive the current session of the record
+   * and store the new session and its trust pin in one commit. The caller
+   * holds the session lock of `remoteAddress` and runs it in
+   * `runSessionStart`. `storedRecord` is the record that the caller read
+   * under that lock; without it, the commit reads the record.
+   *
+   * @returns The base key of the session that the commit stored.
+   */
+  private async commitInitiatorSession(
+    remoteAddress: ProtocolAddress,
+    prekeyBundle: PreKeyBundle,
+    recipientIdentityType: IdentityType,
+    sessionState: SessionState,
+    storedRecord?: SessionRecord
+  ): Promise<Base64> {
+    const sessionId = ProtocolAddress.toString(remoteAddress);
+
+    // Steps 4-5: Pin/match the remote TOFU identity and persist the new
+    // session at one durable commit point. A racing identity rotation must
+    // fail closed without leaving either half of the state visible.
+    try {
+      // The new session archives the current session of the record and
+      // keeps its archived sessions, as a received PreKeyMessage does. A
+      // message that the peer encrypted on an older session then still
+      // decrypts, also after a reset archived that session. A record of
+      // an earlier version keeps no session: the commit replaces it.
+      const stored = storedRecord ?? (await this.keyStorage.getSessionRecord(remoteAddress));
+      const existing = stored?.version === CURRENT_SESSION_RECORD_VERSION ? stored : null;
+      const record: SessionRecord = existing
+        ? {
+            ...SessionRecordNS.archiveCurrent(
+              CryptoUtils.cloneProtocolState(existing),
+              sessionState
+            ),
+            version: CURRENT_SESSION_RECORD_VERSION,
+          }
+        : {
+            currentSession: sessionState,
+            archivedSessions: {},
+            version: CURRENT_SESSION_RECORD_VERSION,
+          };
+      // A new session that replaces a current session needs the own
+      // sender keys again, so the same commit deletes the handoff rows
+      // of the device in every group. A first session has no rows.
+      // One Signal client replaces a session only after an archive, and the
+      // archive deletes the rows. Here the bundle commit archives the
+      // current session itself, so it deletes the rows too. The trust commit
+      // decides from the record of the caller whether the session is the
+      // first one, so a replacement reads no record after its first write.
+      await this.trust.commit(
+        {
+          address: remoteAddress,
+          record,
+          contactIdentity: prekeyBundle.identity,
+          contactIdentityType: recipientIdentityType,
+          localIdentityType: sessionState.localIdentityType,
+          senderKeyHandoffInvalidation: existing?.currentSession
+            ? { userId: remoteAddress.userId, deviceId: remoteAddress.deviceId }
+            : undefined,
+        },
+        storedRecord
+      );
+    } catch (storageError) {
+      if (storageError instanceof EncryptionError) {
+        throw storageError;
+      }
+      throw new EncryptionError(
+        `Failed to persist session trust for ${ProtocolAddress.toString(remoteAddress)}`,
+        EncryptionErrorCode.KEY_STORAGE_ERROR,
+        { originalError: storageError as Error }
+      );
+    }
+
+    this.logger.breadcrumb('Session established', {
+      category: 'E2EE',
+      level: 'info',
+      data: { sessionId },
     });
+    return sessionState.baseKey;
+  }
+
+  /** Refuse an identity that the trust decision does not trust for sending. */
+  private async assertTrustedForSending(
+    remoteAddress: ProtocolAddress,
+    identity: PreKeyBundle['identity'],
+    identityType: IdentityType
+  ): Promise<void> {
+    const isTrusted = await this.trust.isTrusted(
+      remoteAddress,
+      identity,
+      TrustDirection.SENDING,
+      identityType
+    );
+    if (!isTrusted) {
+      throw refuseUntrustedIdentity(this.onUntrustedIdentity, {
+        address: remoteAddress,
+        identity,
+        identityType,
+        direction: TrustDirection.SENDING,
+      });
+    }
   }
 
   /**

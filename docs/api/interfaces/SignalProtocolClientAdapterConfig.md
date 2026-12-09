@@ -13,14 +13,6 @@ only needed for encrypted attachments.
 
 ## Properties
 
-### protocolManager?
-
-> `optional` **protocolManager?**: [`SignalProtocolManager`](SignalProtocolManager.md)
-
-Advanced protocol manager override for tests and specialized integrations.
-
-***
-
 ### relay?
 
 > `optional` **relay?**: [`SignalProtocolRelayServer`](SignalProtocolRelayServer.md)

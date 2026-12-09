@@ -82,7 +82,12 @@ export async function getSessionById(
 
   const session = Session.fromRow(row);
   if (!session) {
-    await db.run('DELETE FROM sessions WHERE session_id = ?', [sessionId]);
+    // Delete the row only while it holds the record that was read. A writer
+    // may have stored a current record since the read.
+    await db.run('DELETE FROM sessions WHERE session_id = ? AND record = ?', [
+      sessionId,
+      row.record,
+    ]);
     return null;
   }
 
