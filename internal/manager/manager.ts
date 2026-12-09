@@ -111,7 +111,8 @@ import {
 import { PREKEY_ALGORITHM_X25519, verifyPreKeySignature } from '../../keys/prekey-signature';
 import { SessionBuilder, SessionCipher } from '../session';
 import { sessionLockFor, sessionLockKey, type RecordLock } from '../session/record-locks';
-import { SessionTrust } from '../session/session-trust';
+import { SessionTrust, type DeferredOwnCommit } from '../session/session-trust';
+import { commitUnlessWiped, isSessionWiped, wipeEpoch } from '../session/wipe-epoch';
 import { isRetryableError } from '../../utils/retry';
 import {
   refuseUntrustedIdentity,
@@ -556,29 +557,42 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
    * session after the release of the session lock, so a caller names the
    * started session by this key, not by a read of the store.
    *
+   * A wipe of the store after the start began refuses the commit. The start
+   * then stores nothing and returns undefined, as for a session that a
+   * writer removed before the caller registered it.
+   *
    * @internal
    */
   async startSessionForBaseKey(
     remoteAddress: ProtocolAddress,
     prekeyBundle: PreKeyBundle,
     recipientIdentityType: IdentityType = 'aci'
-  ): Promise<Base64> {
-    // Take the lock for this session, so session creation is atomic
-    return await this.lock.acquire(sessionLockKey(remoteAddress), () =>
-      this.runSessionStart(remoteAddress, async () => {
-        const sessionState = await this.buildInitiatorSession(
-          remoteAddress,
-          prekeyBundle,
-          recipientIdentityType
-        );
-        return await this.commitInitiatorSession(
-          remoteAddress,
-          prekeyBundle,
-          recipientIdentityType,
-          sessionState
-        );
-      })
-    );
+  ): Promise<Base64 | undefined> {
+    try {
+      // Take the lock for this session, so session creation is atomic
+      const { baseKey, deferred } = await this.lock.acquire(sessionLockKey(remoteAddress), () =>
+        this.runSessionStart(remoteAddress, async () => {
+          const epoch = wipeEpoch(this.keyStorage);
+          const sessionState = await this.buildInitiatorSession(
+            remoteAddress,
+            prekeyBundle,
+            recipientIdentityType
+          );
+          return await this.commitInitiatorSession(
+            remoteAddress,
+            prekeyBundle,
+            recipientIdentityType,
+            sessionState,
+            epoch
+          );
+        })
+      );
+      await this.completeDeferredStarts(deferred === null ? [] : [deferred]);
+      return baseKey;
+    } catch (error) {
+      if (isSessionWiped(error)) return undefined;
+      throw error;
+    }
   }
 
   /**
@@ -604,7 +618,9 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
    *    Drop the others: they change nothing, also when their build failed.
    *    Throw the build failure of the first kept replacement in input order.
    * 4. Ask the trust decision again for each kept replacement, then commit
-   *    each one as `startSession` does, from the record of step 3.
+   *    each one as `startSession` does, from the record of step 3. A commit
+   *    with an own device that must repair a stale own pin is deferred. The
+   *    deferred commits complete together after the release of the locks.
    *
    * No write occurs before step 4, and no record read occurs after the first
    * write. A store write or a trust commit that fails after an earlier
@@ -657,7 +673,11 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
     }
     // One lock order for every caller that takes more than one session lock.
     const lockKeys = builds.map(({ replacement }) => sessionLockKey(replacement.address)).sort();
-    return await this.withSessionLockRetries(lockKeys, () => this.commitSessionReplacements(builds));
+    const { replaced, deferred } = await this.withSessionLockRetries(lockKeys, () =>
+      this.commitSessionReplacements(builds)
+    );
+    await this.completeDeferredStarts(deferred);
+    return replaced;
   }
 
   /**
@@ -711,7 +731,8 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
   /** Steps 3 and 4 of `replaceUnacknowledgedSessions`, under the session locks. */
   private async commitSessionReplacements(
     builds: readonly SessionReplacementBuild[]
-  ): Promise<ReplacedSession[]> {
+  ): Promise<{ replaced: ReplacedSession[]; deferred: DeferredOwnCommit[] }> {
+    const epoch = wipeEpoch(this.keyStorage);
     const kept: { replacement: UnacknowledgedSessionReplacement; state: SessionState; record: SessionRecord }[] =
       [];
     for (const { replacement, outcome } of builds) {
@@ -727,14 +748,43 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
       );
     }
     const replaced: ReplacedSession[] = [];
+    const deferred: DeferredOwnCommit[] = [];
     for (const { replacement, state, record } of kept) {
       const { address, bundle, identityType = 'aci' } = replacement;
-      const baseKey = await this.runSessionStart(address, () =>
-        this.commitInitiatorSession(address, bundle, identityType, state, record)
+      const committed = await this.runSessionStart(address, () =>
+        this.commitInitiatorSession(address, bundle, identityType, state, epoch, record)
       );
-      replaced.push({ address, baseKey });
+      replaced.push({ address, baseKey: committed.baseKey });
+      if (committed.deferred !== null) deferred.push(committed.deferred);
     }
-    return replaced;
+    return { replaced, deferred };
+  }
+
+  /**
+   * Complete the session start commits that `SessionTrust.commit` deferred,
+   * after the release of the session locks. The caller holds no session
+   * lock. An EncryptionError rejects unchanged; a store error becomes
+   * KEY_STORAGE_ERROR, as in `commitInitiatorSession`.
+   */
+  private async completeDeferredStarts(deferred: readonly DeferredOwnCommit[]): Promise<void> {
+    const first = deferred[0];
+    if (first === undefined) return;
+    const { address } = first.commit;
+    await this.runSessionStart(address, async () => {
+      try {
+        await this.trust.completeDeferred(deferred);
+      } catch (storageError) {
+        if (storageError instanceof EncryptionError) throw storageError;
+        throw new EncryptionError(
+          `Failed to persist session trust for ${ProtocolAddress.toString(address)}`,
+          EncryptionErrorCode.KEY_STORAGE_ERROR,
+          { originalError: storageError as Error }
+        );
+      }
+    });
+    for (const { commit } of deferred) {
+      this.logSessionEstablished(ProtocolAddress.toString(commit.address));
+    }
   }
 
   /**
@@ -966,19 +1016,26 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
    * Steps 4-5 of a session start: archive the current session of the record
    * and store the new session and its trust pin in one commit. The caller
    * holds the session lock of `remoteAddress` and runs it in
-   * `runSessionStart`. `storedRecord` is the record that the caller read
-   * under that lock; without it, the commit reads the record.
+   * `runSessionStart`. `epoch` is the wipe epoch of the store that the
+   * caller read under that lock before its first read. `storedRecord` is the
+   * record that the caller read under that lock; without it, the commit
+   * reads the record.
    *
-   * @returns The base key of the session that the commit stored.
+   * @returns The base key of the new session, and the deferred commit when
+   *   the commit must repair a stale own pin. The caller then gives the
+   *   deferred commit to `completeDeferredStarts` after the release of its
+   *   session lock.
    */
   private async commitInitiatorSession(
     remoteAddress: ProtocolAddress,
     prekeyBundle: PreKeyBundle,
     recipientIdentityType: IdentityType,
     sessionState: SessionState,
+    epoch: number,
     storedRecord?: SessionRecord
-  ): Promise<Base64> {
+  ): Promise<{ baseKey: Base64; deferred: DeferredOwnCommit | null }> {
     const sessionId = ProtocolAddress.toString(remoteAddress);
+    let deferred: DeferredOwnCommit | null;
 
     // Steps 4-5: Pin/match the remote TOFU identity and persist the new
     // session at one durable commit point. A racing identity rotation must
@@ -990,6 +1047,7 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
       // decrypts, also after a reset archived that session. A record of
       // an earlier version keeps no session: the commit replaces it.
       const stored = storedRecord ?? (await this.keyStorage.getSessionRecord(remoteAddress));
+      const readSnapshot = this.trust.readSnapshot(remoteAddress, stored, epoch);
       const existing = stored?.version === CURRENT_SESSION_RECORD_VERSION ? stored : null;
       const record: SessionRecord = existing
         ? {
@@ -1012,7 +1070,7 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
       // current session itself, so it deletes the rows too. The trust commit
       // decides from the record of the caller whether the session is the
       // first one, so a replacement reads no record after its first write.
-      await this.trust.commit(
+      deferred = await this.trust.commit(
         {
           address: remoteAddress,
           record,
@@ -1023,6 +1081,7 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
             ? { userId: remoteAddress.userId, deviceId: remoteAddress.deviceId }
             : undefined,
         },
+        readSnapshot,
         storedRecord
       );
     } catch (storageError) {
@@ -1036,12 +1095,17 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
       );
     }
 
+    // A deferred commit logs the session after `completeDeferredStarts`.
+    if (deferred === null) this.logSessionEstablished(sessionId);
+    return { baseKey: sessionState.baseKey, deferred };
+  }
+
+  private logSessionEstablished(sessionId: string): void {
     this.logger.breadcrumb('Session established', {
       category: 'E2EE',
       level: 'info',
       data: { sessionId },
     });
-    return sessionState.baseKey;
   }
 
   /** Refuse an identity that the trust decision does not trust for sending. */
@@ -1736,6 +1800,7 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
     const sessionId = ProtocolAddress.toString(remoteAddress);
     try {
       await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
+        const epoch = wipeEpoch(this.keyStorage);
         const record = await this.keyStorage.getSessionRecord(remoteAddress);
         // Work on a candidate copy so an in-memory adapter cannot observe partial
         // cleanup if validation or durable persistence fails.
@@ -1749,11 +1814,20 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
         // Run cleanup
         this.cleanupExpiredMessageKeys(session);
 
-        // Save the cleaned session, preserving existing record fields
-        await this.keyStorage.storeSessionRecord(remoteAddress, {
-          ...candidateRecord,
-          currentSession: session,
-        });
+        // Save the cleaned session, preserving existing record fields. A wipe
+        // after the read deleted the session, so the cleanup then has nothing
+        // to save.
+        try {
+          await commitUnlessWiped(this.keyStorage, epoch, () =>
+            this.keyStorage.storeSessionRecord(remoteAddress, {
+              ...candidateRecord,
+              currentSession: session,
+            })
+          );
+        } catch (error) {
+          if (isSessionWiped(error)) return;
+          throw error;
+        }
 
         this.logger.breadcrumb('Expired message keys cleaned up', {
           category: 'E2EE',

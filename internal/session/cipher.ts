@@ -142,7 +142,8 @@ import {
   getMaxSkipForSession,
 } from './validation';
 import { sessionLockKey, type RecordLock } from './record-locks';
-import { SessionTrust } from './session-trust';
+import { SessionTrust, type DeferredOwnCommit } from './session-trust';
+import { isSessionWiped, wipeEpoch } from './wipe-epoch';
 import { SessionResolver } from './session-resolver';
 import type { DoubleRatchetState } from '../protocol/double-ratchet';
 import {
@@ -382,8 +383,10 @@ export class SessionCipher {
    * @see https://signal.org/docs/specifications/doubleratchet/#encrypting-messages
    */
   async encrypt(remoteAddress: ProtocolAddress, plaintext: string): Promise<Ciphertext> {
-    return await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
+    let deferred = null as DeferredOwnCommit | null;
+    const encrypted = await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
       try {
+        const epoch = wipeEpoch(this.keyStorage);
         const record = await this.keyStorage.getSessionRecord(remoteAddress);
         if (record && record.version !== CURRENT_SESSION_RECORD_VERSION) {
           await this.keyStorage.deleteSessionRecord(remoteAddress);
@@ -392,6 +395,7 @@ export class SessionCipher {
             EncryptionErrorCode.SESSION_NOT_FOUND
           );
         }
+        const readSnapshot = this.trust.readSnapshot(remoteAddress, record, epoch);
         const session = record?.currentSession
           ? cloneSessionStateForDecryptAttempt(record.currentSession)
           : null;
@@ -703,13 +707,16 @@ export class SessionCipher {
           : this.wrapSession(session);
         // Commit the matched/pinned TOFU identity and advanced send state
         // together, after the outgoing ciphertext has been fully constructed.
-        await this.trust.commit({
-          address: remoteAddress,
-          record: recordToStore,
-          contactIdentity: session.remoteIdentity,
-          contactIdentityType: session.remoteIdentityType,
-          localIdentityType: session.localIdentityType,
-        });
+        deferred = await this.trust.commit(
+          {
+            address: remoteAddress,
+            record: recordToStore,
+            contactIdentity: session.remoteIdentity,
+            contactIdentityType: session.remoteIdentityType,
+            localIdentityType: session.localIdentityType,
+          },
+          readSnapshot
+        );
 
         return encodedCiphertext;
       } catch (error) {
@@ -724,6 +731,32 @@ export class SessionCipher {
         );
       }
     });
+    await this.completeDeferredCommit(
+      deferred,
+      (error) =>
+        new EncryptionError('Failed to encrypt message', EncryptionErrorCode.ENCRYPTION_FAILED, {
+          originalError: error,
+        })
+    );
+    return encrypted;
+  }
+
+  /**
+   * Complete a commit that `SessionTrust.commit` deferred, after the release
+   * of the session lock. An EncryptionError rejects unchanged, and `failure`
+   * gives the error for another rejection.
+   */
+  private async completeDeferredCommit(
+    deferred: DeferredOwnCommit | null,
+    failure: (error: Error) => EncryptionError
+  ): Promise<void> {
+    if (deferred === null) return;
+    try {
+      await this.trust.completeDeferred([deferred]);
+    } catch (error) {
+      if (error instanceof EncryptionError) throw error;
+      throw failure(error as Error);
+    }
   }
 
   // ============================================================================
@@ -783,7 +816,14 @@ export class SessionCipher {
     ciphertext: Ciphertext,
     receiveWork?: ReceiveWorkSeed
   ): Promise<string> {
-    return await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
+    let deferred = null as DeferredOwnCommit | null;
+    // For a deferred PreKey commit: true when a session of the device held
+    // the base key before this decrypt, as the context of a refused Kyber
+    // prekey use tells.
+    let deferredBaseKeySessionExists: boolean | undefined;
+    // The log of the stored session, for a deferred commit after it completes.
+    let logSaved = null as (() => void) | null;
+    const decrypted = await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
       try {
         // Parse message FIRST (before loading session)
         // Detect format and parse: protobuf binary (base64) or JSON
@@ -922,11 +962,14 @@ export class SessionCipher {
         const isPreKeyMessage = message.type === MessageType.PREKEY;
 
         // A PreKeyMessage can legitimately arrive before a session exists.
+        const epoch = wipeEpoch(this.keyStorage);
         let existingRecord = await this.keyStorage.getSessionRecord(remoteAddress);
         if (existingRecord && existingRecord.version !== CURRENT_SESSION_RECORD_VERSION) {
           await this.keyStorage.deleteSessionRecord(remoteAddress);
           existingRecord = null;
         }
+        // The decrypt can replace `existingRecord` with an archived record.
+        const readSnapshot = this.trust.readSnapshot(remoteAddress, existingRecord, epoch);
         let session = existingRecord?.currentSession
           ? cloneSessionStateForDecryptAttempt(existingRecord.currentSession)
           : null;
@@ -1263,39 +1306,48 @@ export class SessionCipher {
               const pendingDeletion = session.pendingPreKeyDeletion;
               if (isPreKeyMessage) {
                 delete session.pendingPreKeyDeletion;
-                await this.trust.commit({
-                  address: remoteAddress,
-                  record: recordToStore,
-                  receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
-                  contactIdentity: session.remoteIdentity,
-                  contactIdentityType: session.remoteIdentityType,
-                  localIdentityType: pendingDeletion?.identityType ?? session.localIdentityType,
-                  oneTimePreKeyId: pendingDeletion?.oneTimePreKeyId,
-                  kemOneTimePreKeyId: pendingDeletion?.kemOneTimePreKeyId,
-                  kyberPreKeyUse: pendingDeletion?.kyberPreKeyUse
-                    ? {
-                        ...pendingDeletion.kyberPreKeyUse,
-                        baseKeyBytes: Uint8Array.from(pendingDeletion.kyberPreKeyUse.baseKeyBytes),
-                      }
-                    : undefined,
-                  // A PreKey session can come from a new install of the device,
-                  // which holds no own sender key. The same commit deletes the
-                  // handoff rows of the device in every group, as the PreKey decrypt
-                  // of one Signal client does in a separate write.
-                  senderKeyHandoffInvalidation: {
-                    userId: remoteAddress.userId,
-                    deviceId: remoteAddress.deviceId,
+                deferredBaseKeySessionExists = preKeyMatchedExistingSession;
+                deferred = await this.trust.commit(
+                  {
+                    address: remoteAddress,
+                    record: recordToStore,
+                    receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
+                    contactIdentity: session.remoteIdentity,
+                    contactIdentityType: session.remoteIdentityType,
+                    localIdentityType: pendingDeletion?.identityType ?? session.localIdentityType,
+                    oneTimePreKeyId: pendingDeletion?.oneTimePreKeyId,
+                    kemOneTimePreKeyId: pendingDeletion?.kemOneTimePreKeyId,
+                    kyberPreKeyUse: pendingDeletion?.kyberPreKeyUse
+                      ? {
+                          ...pendingDeletion.kyberPreKeyUse,
+                          baseKeyBytes: Uint8Array.from(
+                            pendingDeletion.kyberPreKeyUse.baseKeyBytes
+                          ),
+                        }
+                      : undefined,
+                    // A PreKey session can come from a new install of the device,
+                    // which holds no own sender key. The same commit deletes the
+                    // handoff rows of the device in every group, as the PreKey decrypt
+                    // of one Signal client does in a separate write.
+                    senderKeyHandoffInvalidation: {
+                      userId: remoteAddress.userId,
+                      deviceId: remoteAddress.deviceId,
+                    },
                   },
-                });
+                  readSnapshot
+                );
               } else {
-                await this.trust.commit({
-                  address: remoteAddress,
-                  record: recordToStore,
-                  receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
-                  contactIdentity: session.remoteIdentity,
-                  contactIdentityType: session.remoteIdentityType,
-                  localIdentityType: session.localIdentityType,
-                });
+                deferred = await this.trust.commit(
+                  {
+                    address: remoteAddress,
+                    record: recordToStore,
+                    receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
+                    contactIdentity: session.remoteIdentity,
+                    contactIdentityType: session.remoteIdentityType,
+                    localIdentityType: session.localIdentityType,
+                  },
+                  readSnapshot
+                );
               }
               return skippedPlaintext;
             }
@@ -1584,45 +1636,55 @@ export class SessionCipher {
             const pendingDeletion = session.pendingPreKeyDeletion;
             if (isPreKeyMessage) {
               delete session.pendingPreKeyDeletion;
-              await this.trust.commit({
-                address: remoteAddress,
-                record: recordToStore,
-                receiveWork: receiveWork?.({ plaintext }),
-                contactIdentity: session.remoteIdentity,
-                contactIdentityType: session.remoteIdentityType,
-                localIdentityType: pendingDeletion?.identityType ?? session.localIdentityType,
-                oneTimePreKeyId: pendingDeletion?.oneTimePreKeyId,
-                kemOneTimePreKeyId: pendingDeletion?.kemOneTimePreKeyId,
-                kyberPreKeyUse: pendingDeletion?.kyberPreKeyUse
-                  ? {
-                      ...pendingDeletion.kyberPreKeyUse,
-                      baseKeyBytes: Uint8Array.from(pendingDeletion.kyberPreKeyUse.baseKeyBytes),
-                    }
-                  : undefined,
-                // A PreKey session can come from a new install of the device,
-                // which holds no own sender key. The same commit deletes the
-                // handoff rows of the device in every group, as the PreKey decrypt
-                // of one Signal client does in a separate write.
-                senderKeyHandoffInvalidation: {
-                  userId: remoteAddress.userId,
-                  deviceId: remoteAddress.deviceId,
+              deferredBaseKeySessionExists = preKeyMatchedExistingSession;
+              deferred = await this.trust.commit(
+                {
+                  address: remoteAddress,
+                  record: recordToStore,
+                  receiveWork: receiveWork?.({ plaintext }),
+                  contactIdentity: session.remoteIdentity,
+                  contactIdentityType: session.remoteIdentityType,
+                  localIdentityType: pendingDeletion?.identityType ?? session.localIdentityType,
+                  oneTimePreKeyId: pendingDeletion?.oneTimePreKeyId,
+                  kemOneTimePreKeyId: pendingDeletion?.kemOneTimePreKeyId,
+                  kyberPreKeyUse: pendingDeletion?.kyberPreKeyUse
+                    ? {
+                        ...pendingDeletion.kyberPreKeyUse,
+                        baseKeyBytes: Uint8Array.from(pendingDeletion.kyberPreKeyUse.baseKeyBytes),
+                      }
+                    : undefined,
+                  // A PreKey session can come from a new install of the device,
+                  // which holds no own sender key. The same commit deletes the
+                  // handoff rows of the device in every group, as the PreKey decrypt
+                  // of one Signal client does in a separate write.
+                  senderKeyHandoffInvalidation: {
+                    userId: remoteAddress.userId,
+                    deviceId: remoteAddress.deviceId,
+                  },
                 },
-              });
+                readSnapshot
+              );
             } else {
-              await this.trust.commit({
-                address: remoteAddress,
-                record: recordToStore,
-                receiveWork: receiveWork?.({ plaintext }),
-                contactIdentity: session.remoteIdentity,
-                contactIdentityType: session.remoteIdentityType,
-                localIdentityType: session.localIdentityType,
-              });
+              deferred = await this.trust.commit(
+                {
+                  address: remoteAddress,
+                  record: recordToStore,
+                  receiveWork: receiveWork?.({ plaintext }),
+                  contactIdentity: session.remoteIdentity,
+                  contactIdentityType: session.remoteIdentityType,
+                  localIdentityType: session.localIdentityType,
+                },
+                readSnapshot
+              );
             }
 
-            this.logger.debug('Session saved after message decryption', {
-              category: 'E2EE',
-              data: { operation: 'decrypt', Nr: session.Nr },
-            });
+            const { Nr } = session;
+            logSaved = () =>
+              this.logger.debug('Session saved after message decryption', {
+                category: 'E2EE',
+                data: { operation: 'decrypt', Nr },
+              });
+            if (deferred === null) logSaved();
 
             return plaintext;
           } catch (innerError) {
@@ -1651,11 +1713,14 @@ export class SessionCipher {
             // (MESSAGE_DUPLICATE). Replaying a PreKeyMessage could allow an
             // attacker to bypass fingerprint checks. A sender with a stale
             // bundle raises PREKEY_NOT_FOUND, for example on a Kyber prekey ID
-            // mismatch, and SESAME retry recovers from it.
+            // mismatch, and SESAME retry recovers from it. A wipe after the
+            // read refused the commit: the read state is gone, so no other
+            // candidate applies.
             if (
-              innerError instanceof EncryptionError &&
-              (innerError.code === EncryptionErrorCode.MESSAGE_DUPLICATE ||
-                innerError.code === EncryptionErrorCode.PREKEY_NOT_FOUND)
+              isSessionWiped(innerError) ||
+              (innerError instanceof EncryptionError &&
+                (innerError.code === EncryptionErrorCode.MESSAGE_DUPLICATE ||
+                  innerError.code === EncryptionErrorCode.PREKEY_NOT_FOUND))
             ) {
               throw innerError;
             }
@@ -1754,5 +1819,21 @@ export class SessionCipher {
         );
       }
     });
+    // A deferred commit fails as the commit under the lock fails, with no
+    // archive and retry: the repair waits for the session locks of the own
+    // devices, and a decrypt again under the lock would defer again.
+    await this.completeDeferredCommit(
+      deferred,
+      (error) =>
+        new EncryptionError(
+          'Failed to decrypt message',
+          EncryptionErrorCode.DECRYPTION_FAILED,
+          error.name === 'ReusedBaseKeyError' && deferredBaseKeySessionExists !== undefined
+            ? { originalError: error, baseKeySessionExists: deferredBaseKeySessionExists }
+            : { originalError: error }
+        )
+    );
+    if (deferred !== null) logSaved?.();
+    return decrypted;
   }
 }

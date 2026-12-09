@@ -76,6 +76,8 @@ import {
   withUserRecordLock,
 } from '../session/record-locks';
 import { SessionResolver } from '../session/session-resolver';
+import { isSessionLockContention } from '../session/session-trust';
+import { wipeEpoch, writeAfterWipes } from '../session/wipe-epoch';
 import type { Ciphertext } from '../../keys';
 import { EncryptionError } from '../../types/errors';
 import type { ReceiveWorkSeed } from '../../types/api';
@@ -168,6 +170,8 @@ interface PreKeyMessageResult {
   previousDeviceRecord: DeviceRecord | null;
   /** The canonical composite identity key that the PreKeyMessage carried */
   incomingIdentityKey: Uint8Array;
+  /** The wipe epoch of the store before the read of `previousDeviceRecord` */
+  wipeEpoch: number;
 }
 
 /**
@@ -316,23 +320,28 @@ export class DefaultSesameManager implements SesameManager {
    * Run a read-modify-write of one user's records under the per-user lock.
    * The lock is not reentrant, and the session lock comes first, so the
    * operation must not take the user lock again or call the protocol. It
-   * must not write a session.
+   * must not write a session. The operation starts after each wipe of the
+   * store in progress ends, so it does not write back what a wipe deleted.
    */
   private withUserLock<T>(userId: UserID, operation: () => Promise<T>): Promise<T> {
-    return withUserRecordLock(this.storage, userId, operation);
+    return withUserRecordLock(this.storage, userId, () => writeAfterWipes(this.storage, operation));
   }
 
   /**
    * Run a read-modify-write of one device record and its session under the
    * session lock of the device and then the per-user lock. The operation must
-   * not take either lock again or call a protocol encrypt or decrypt.
+   * not take either lock again or call a protocol encrypt or decrypt. The
+   * operation starts after each wipe of the store in progress ends, so it
+   * does not write back what a wipe deleted.
    */
   private withDeviceLocks<T>(
     userId: UserID,
     deviceId: DeviceID,
     operation: () => Promise<T>
   ): Promise<T> {
-    return withDeviceRecordLocks(this.storage, userId, deviceId, operation);
+    return withDeviceRecordLocks(this.storage, userId, deviceId, () =>
+      writeAfterWipes(this.storage, operation)
+    );
   }
 
   /**
@@ -905,7 +914,7 @@ export class DefaultSesameManager implements SesameManager {
     } catch (error) {
       // Re-throw SesameError subclasses (StaleDeviceListError, etc.) without wrapping
       // so callers can distinguish Phase 3 validation failures from encryption errors
-      if (error instanceof SesameError) {
+      if (error instanceof SesameError || isSessionLockContention(error)) {
         throw error;
       }
       throw new SesameError(
@@ -1085,7 +1094,11 @@ export class DefaultSesameManager implements SesameManager {
           sendOptions
         );
         syncMessages.push(syncMessage);
-      } catch {
+      } catch (error) {
+        // An encrypt that could not take the session locks of an own identity
+        // repair changed no pin and no session. The send fails, so it keeps
+        // the copy for a later attempt and does not complete without it.
+        if (isSessionLockContention(error)) throw error;
         this.logger.debug('SESAME: Sync message failed for device', {
           category: 'E2EE',
           data: {
@@ -1367,7 +1380,11 @@ export class DefaultSesameManager implements SesameManager {
         decryptedPlaintext = new TextEncoder().encode(plaintextString);
         successfulCandidate = candidate;
         break;
-      } catch {
+      } catch (error) {
+        // A decrypt that could not take the session locks of an own identity
+        // repair changed no pin and no session. Another candidate or a new session would
+        // repeat it, so the receive fails and keeps the message.
+        if (isSessionLockContention(error)) throw error;
         // This session failed - try next one
         continue;
       }
@@ -1794,6 +1811,7 @@ export class DefaultSesameManager implements SesameManager {
     // session. The persist step reads it only to tell a new sender, a new
     // session, and a first-contact pin. The session data that it writes comes
     // from the store under the session lock, not from this snapshot.
+    const epoch = wipeEpoch(this.storage);
     const previousDeviceRecord = await this.getDeviceRecord(
       message.senderUserId,
       message.senderDeviceId
@@ -1844,6 +1862,7 @@ export class DefaultSesameManager implements SesameManager {
       plaintext: decryptedPlaintext,
       previousDeviceRecord,
       incomingIdentityKey,
+      wipeEpoch: epoch,
     };
   }
 
@@ -1858,7 +1877,8 @@ export class DefaultSesameManager implements SesameManager {
    * replaced. The receive path owns the identity key, the session, and the
    * update time. Every other field, and every other device of the user, keeps
    * the value that the store holds now, so a concurrent write for this user
-   * is not lost.
+   * is not lost. When a wipe of the store started after the receive read the
+   * device record, nothing is written, and no identity event is reported.
    */
   private async persistPreKeyResult(
     senderAddress: ProtocolAddress,
@@ -1869,6 +1889,9 @@ export class DefaultSesameManager implements SesameManager {
     const newSender = result.previousDeviceRecord === null;
 
     const comparison = await this.withDeviceLocks(userId, deviceId, async () => {
+      // A wipe of the store after the first read deleted what the receive
+      // read, so nothing is written. The operation starts after the wipe ends.
+      if (wipeEpoch(this.storage) !== result.wipeEpoch) return null;
       const sessionFromProtocol = await this.protocol!.getSession(senderAddress);
       // The decrypt archived the session that the store held under this
       // lock, so the record that the store holds now is the only source of

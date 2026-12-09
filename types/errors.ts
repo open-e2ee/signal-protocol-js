@@ -142,6 +142,23 @@ export enum EncryptionErrorCode {
    */
   SESSION_ESTABLISHMENT_FAILED = 'SESSION_ESTABLISHMENT_FAILED',
 
+  /**
+   * A transient failure: the SDK could not take a session lock of an own
+   * device in time.
+   *
+   * A session start, a send, or a receive that must replace a stale identity
+   * of an own device deletes the sessions of the other own devices. It waits
+   * for the session lock of each, and gets this code when a lock wait times
+   * out, when the lock refuses the wait, or when the sessions changed after
+   * the call read them. The repair then leaves the own pin, the sessions of
+   * the own devices, and the envelope state unchanged. A send that fails with
+   * this code stores no outgoing intent and posts no message, so the
+   * application can send it again. An earlier encryption in the same send
+   * can advance a session and keep a retry record. A receive keeps the
+   * message pending, so a later receive processes it.
+   */
+  SESSION_LOCK_CONTENTION = 'SESSION_LOCK_CONTENTION',
+
   // ===== Message Errors =====
 
   /** Message ciphertext is invalid or malformed */

@@ -17,6 +17,7 @@ import {
 } from "../internal/crypto";
 import type { GroupStateStore } from "../internal/groups/manager";
 import { SignalProtocolGroupStateStore } from "../internal/groups/sdk-store";
+import { runWipe } from "../internal/session/wipe-epoch";
 import { generateRegistrationId } from "../keys";
 import { createCompositeIdentityV1 } from "../keys/identity";
 import type { IdentityKeyPair } from "../keys/types";
@@ -388,7 +389,7 @@ async function discardJoin(
     groupStore,
     plaintext.groups.map((group) => group.groupId),
   );
-  await storage.clearAllKeys();
+  await runWipe(storage, () => storage.clearAllKeys());
   await storage.deleteMetadata(JOIN_MARKER_METADATA_KEY);
 }
 

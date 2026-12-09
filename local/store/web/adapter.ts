@@ -74,6 +74,7 @@ import { assertCurrentSessionRecord, type SessionRecord } from '../../../types/s
 import type { UserRecord, DeviceRecord } from '../../../types';
 import { isExpiredRemovedDevice } from '../../../internal/sesame/types';
 import { withDeviceRecordLocks } from '../../../internal/session/record-locks';
+import { writeAfterWipes } from '../../../internal/session/wipe-epoch';
 import { withSession } from '../device-record';
 import { decodeUserRecord, encodeUserRecord } from './device-record';
 import {
@@ -1845,19 +1846,23 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     let deletedCount = 0;
 
     // The scan takes no lock. Each device is decided again under the locks of
-    // its records, so a write that lands after the scan is kept.
+    // its records, so a write that lands after the scan is kept. The delete
+    // writes back the user record, so the read through the write runs after
+    // each wipe in progress, and writes back nothing that a wipe deleted.
     for (const userId of await this.getAllUserIds()) {
       const userRecord = await this.getUserRecord(userId);
       if (!userRecord) continue;
 
       for (const [deviceId, deviceRecord] of userRecord.devices) {
         if (!isStaleDeviceRecord(deviceRecord, now, maxLatency)) continue;
-        const deleted = await withDeviceRecordLocks(this, userId, deviceId, async () => {
-          const current = await this.getDeviceRecord(userId, deviceId);
-          if (!current || !isStaleDeviceRecord(current, now, maxLatency)) return false;
-          await this.deleteDeviceRecord(userId, deviceId);
-          return true;
-        });
+        const deleted = await withDeviceRecordLocks(this, userId, deviceId, () =>
+          writeAfterWipes(this, async () => {
+            const current = await this.getDeviceRecord(userId, deviceId);
+            if (!current || !isStaleDeviceRecord(current, now, maxLatency)) return false;
+            await this.deleteDeviceRecord(userId, deviceId);
+            return true;
+          })
+        );
         if (deleted) deletedCount++;
       }
     }
@@ -1873,22 +1878,26 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
     // The scan takes no lock. Each session is decided again under the locks
     // of its device, so a session that is written after the scan is kept.
+    // The read through the write runs after each wipe in progress, so it
+    // writes back nothing that a wipe deleted.
     for (const userId of await this.getAllUserIds()) {
       const userRecord = await this.getUserRecord(userId);
       if (!userRecord) continue;
 
       for (const [deviceId, deviceRecord] of userRecord.devices) {
         if (!deviceRecord.session) continue;
-        deletedCount += await withDeviceRecordLocks(this, userId, deviceId, async () => {
-          const current = await this.getDeviceRecord(userId, deviceId);
-          if (!current) return 0;
-          const deleted = expireDeviceSessions(current, now, maxRecv);
-          if (deleted > 0) {
-            current.updatedAt = Date.now();
-            await this.setDeviceRecord(userId, deviceId, current);
-          }
-          return deleted;
-        });
+        deletedCount += await withDeviceRecordLocks(this, userId, deviceId, () =>
+          writeAfterWipes(this, async () => {
+            const current = await this.getDeviceRecord(userId, deviceId);
+            if (!current) return 0;
+            const deleted = expireDeviceSessions(current, now, maxRecv);
+            if (deleted > 0) {
+              current.updatedAt = Date.now();
+              await this.setDeviceRecord(userId, deviceId, current);
+            }
+            return deleted;
+          })
+        );
       }
     }
 

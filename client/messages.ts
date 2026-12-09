@@ -25,6 +25,7 @@ import { TypingAction, ReceiptType, type DeliveryReceipt } from './types';
 import { ContentHint } from '../types/messages';
 import * as CryptoUtils from '../internal/crypto';
 import * as SessionOps from './sessions';
+import { isSessionLockContention } from '../internal/session/session-trust';
 import { ensurePreKeysValid } from './key-rotation-core';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -113,6 +114,10 @@ export async function encryptMessage(
     rethrowSignalProtocolRelayWorkStopped(error);
     // Call hook: encryption error
     await callHook(ctx.hooks, 'onEncryptionError', sessionId, error as Error);
+
+    // A lock wait of an own identity repair that timed out keeps its code, so
+    // the caller can try again.
+    if (isSessionLockContention(error)) throw error;
 
     throw new EncryptionError(
       `Failed to encrypt message for session ${sessionId}`,

@@ -29,6 +29,7 @@
 import AsyncLock from 'async-lock';
 
 import { ProtocolAddress } from '../../types/address';
+import type { SignalProtocolLocalStore } from '../../types/api';
 import { createKeyedLocks, withKeyedLock } from '../../utils/keyed-lock';
 import { originLockScope, withOriginLock } from '../../utils/origin-lock';
 
@@ -114,6 +115,71 @@ export function withSessionLocks<T>(
   const enter = (index: number): Promise<T> =>
     index === keys.length ? operation() : lock.acquire(keys[index]!, () => enter(index + 1));
   return enter(0);
+}
+
+/**
+ * Run `operation` under the session lock of each stored session of `userId`
+ * and of each address in `also`, in the lexical order of their keys, and
+ * then under the user lock. A first session of an address commits under the
+ * user lock, so a list of the sessions under the user lock holds every
+ * session that can change before the operation ends. When that list holds a
+ * session that the locks do not cover, the locks are released and taken
+ * again for the longer list, at most `attempts` times.
+ *
+ * @param lockWaitFailure - Maps the rejection of a session lock wait, a
+ *   timeout or a refusal, to the error that the call rejects with. An error
+ *   of `operation` or of a store read rejects unchanged.
+ * @returns The result of `operation`, or null when the sessions of the user
+ *   changed in each attempt.
+ */
+export async function withSessionLocksOfUser<T>(
+  store: Pick<SignalProtocolLocalStore, 'getSessionsForUser'>,
+  userId: string,
+  also: readonly ProtocolAddress[],
+  attempts: number,
+  lockWaitFailure: (error: unknown) => unknown,
+  operation: () => Promise<T>
+): Promise<{ value: T } | null> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const addresses = [...(await sessionAddressesOfUser(store, userId)), ...also];
+    const locked = new Set(addresses.map(ProtocolAddress.toString));
+    let entered = false;
+    let result: { value: T } | null;
+    try {
+      result = await withSessionLocks(store, addresses, () => {
+        entered = true;
+        return withUserRecordLock(store, userId, async () => {
+          const now = await sessionAddressesOfUser(store, userId);
+          if (now.some((address) => !locked.has(ProtocolAddress.toString(address)))) return null;
+          return { value: await operation() };
+        });
+      });
+    } catch (error) {
+      throw entered ? error : lockWaitFailure(error);
+    }
+    if (result !== null) return result;
+  }
+  return null;
+}
+
+/**
+ * The address of each stored session of `userId`: the remote address of the
+ * current state and of each archived state of the user.
+ */
+async function sessionAddressesOfUser(
+  store: Pick<SignalProtocolLocalStore, 'getSessionsForUser'>,
+  userId: string
+): Promise<ProtocolAddress[]> {
+  const addresses = new Map<string, ProtocolAddress>();
+  for (const record of await store.getSessionsForUser(userId)) {
+    const states = [record.currentSession, ...Object.values(record.archivedSessions)];
+    for (const state of states) {
+      const address = state?.remoteAddress;
+      if (address?.userId !== userId) continue;
+      addresses.set(ProtocolAddress.toString(address), address);
+    }
+  }
+  return [...addresses.values()];
 }
 
 /**

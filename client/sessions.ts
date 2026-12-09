@@ -31,11 +31,7 @@ import type { Base64 } from '../types/utils';
 import * as CryptoUtils from '../internal/crypto';
 import { generateCompositeSafetyNumber } from '../safety';
 import { withRetry } from '../utils/retry';
-import {
-  withSessionLock,
-  withSessionLocks,
-  withUserRecordLock,
-} from '../internal/session/record-locks';
+import { withSessionLock, withSessionLocksOfUser } from '../internal/session/record-locks';
 
 /**
  * Start a session and return the base key of the session that the start
@@ -279,30 +275,24 @@ export async function acceptIdentityRotation(
     }
   };
   await refuseTrustedIdentity();
-  // The rotation deletes every session of the user. It takes the session lock
-  // of each stored session first, in the lexical order of the lock keys, and
-  // then the user lock, as the lock order requires. A first session of an
-  // address commits under the user lock too, so the second list, under the
-  // user lock, holds every session that the write deletes. A session that a
-  // start stored after the first list makes the second list longer; the
-  // locks are then released and taken again for the longer list.
-  for (let attempt = 1; attempt <= ROTATION_LOCK_ATTEMPTS; attempt++) {
-    const addresses = await sessionAddressesOfUser(ctx, userId);
-    const locked = new Set(addresses.map(ProtocolAddress.toString));
-    const rotated = await withSessionLocks(ctx.storage, addresses, () =>
-      withUserRecordLock(ctx.storage, userId, async () => {
-        const now = await sessionAddressesOfUser(ctx, userId);
-        if (now.some((address) => !locked.has(ProtocolAddress.toString(address)))) return null;
-        await refuseTrustedIdentity();
-        return await ctx.storage.acceptContactIdentityRotationAndDeleteSessions(
-          trustAddress,
-          identity,
-          identityType
-        );
-      })
-    );
-    if (rotated !== null) return rotated;
-  }
+  // The rotation deletes every session of the user, under the session lock
+  // of each and then the user lock, as the lock order requires.
+  const rotated = await withSessionLocksOfUser(
+    ctx.storage,
+    userId,
+    [],
+    ROTATION_LOCK_ATTEMPTS,
+    (error) => error,
+    async () => {
+      await refuseTrustedIdentity();
+      return await ctx.storage.acceptContactIdentityRotationAndDeleteSessions(
+        trustAddress,
+        identity,
+        identityType
+      );
+    }
+  );
+  if (rotated !== null) return rotated.value;
   throw new Error(
     `The sessions of ${userId} changed during ${ROTATION_LOCK_ATTEMPTS} attempts to accept the identity rotation`
   );
@@ -310,26 +300,6 @@ export async function acceptIdentityRotation(
 
 /** The number of times a rotation lists and locks the sessions of the user. */
 const ROTATION_LOCK_ATTEMPTS = 3;
-
-/**
- * The address of each stored session of `userId`: the remote address of the
- * current state and of each archived state of the user.
- */
-async function sessionAddressesOfUser(
-  ctx: SignalProtocolClientContext,
-  userId: string
-): Promise<ProtocolAddress[]> {
-  const addresses = new Map<string, ProtocolAddress>();
-  for (const record of await ctx.storage.getSessionsForUser(userId)) {
-    const states = [record.currentSession, ...Object.values(record.archivedSessions)];
-    for (const state of states) {
-      const address = state?.remoteAddress;
-      if (address?.userId !== userId) continue;
-      addresses.set(ProtocolAddress.toString(address), address);
-    }
-  }
-  return [...addresses.values()];
-}
 
 /**
  * Archive a session after a stale-device response.

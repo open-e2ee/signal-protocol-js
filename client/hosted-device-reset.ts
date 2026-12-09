@@ -7,6 +7,7 @@
  * local account state only when the Relay refuses the stored device as
  * revoked.
  */
+import { runWipe } from "../internal/session/wipe-epoch";
 import type { SignalProtocolLocalStore } from "../types";
 import { getExistingDeviceAuthentication } from "./hosted-device-authentication";
 import { hostedSignalProtocolRelayUrl, resolveHostedSignalProtocolRelayConnection } from "./hosted-connection";
@@ -106,5 +107,5 @@ async function deleteAccountState(
     }
     await clearHostedDeviceLinkIntent(groupStore, groupIds);
   }
-  await storage.clearAllKeys();
+  await runWipe(storage, () => storage.clearAllKeys());
 }
