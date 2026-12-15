@@ -95,6 +95,23 @@ revoked. Then call `joinHostedSignalProtocolRelayAccount` with the same
 store. See
 [`resetRemovedHostedSignalProtocolRelayDevice`](../docs/api/functions/resetRemovedHostedSignalProtocolRelayDevice.md).
 
+### Member identity
+
+In an application-bound Relay environment (custom-token, Clerk, or Firebase), `hostedSignalProtocolRelayMemberIdentity(client)` binds member lookup and signed own-account statements to the hosted client:
+
+<!-- doc-snippet:skip requires-external-context -->
+```ts
+import { hostedSignalProtocolRelayMemberIdentity } from '@open-e2ee/signal-protocol-sdk';
+
+const identity = hostedSignalProtocolRelayMemberIdentity(signal);
+const me = await identity.currentMember();
+const recipient = await identity.findMember('user_bob'); // requires open member lookup enabled
+const statement = await identity.memberStatement({ assertion }); // short-lived, cached in-process
+```
+
+- `identity.signalRelayScopeId` exposes the connected environment's canonical Relay scope ID for offline statement verification.
+- For server-side member resolution and offline statement verification, import `issueIdentityAssertion`, `resolveMembers`, `verifyMemberStatement`, and `verifyAndBind` from `@open-e2ee/signal-protocol-sdk/identity/server`.
+
 ### Protocol policy
 
 Use product/security terms at the client boundary:
