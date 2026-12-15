@@ -27,6 +27,14 @@ const HEADER_BYTES = 13;
 const KEY_KIND = 1;
 const TOMBSTONE_KIND = 0;
 
+/** Prefix that separates ACI search keys from future key namespaces. */
+export const IDENTITY_LOG_ACI_SEARCH_KEY_PREFIX = 'aci:';
+
+/** Returns the prefixed UTF-8 search key bytes of an account address (`aci:<ACI>`). */
+export function identityLogSearchKey(accountAddress: string): Uint8Array {
+  return new TextEncoder().encode(`${IDENTITY_LOG_ACI_SEARCH_KEY_PREFIX}${accountAddress}`);
+}
+
 /** Decodes an entry value. Returns `null` for a value that is not an entry. */
 export function decodeIdentityLogEntry(value: Uint8Array): IdentityLogEntry | null {
   if (value.length < HEADER_BYTES) return null;

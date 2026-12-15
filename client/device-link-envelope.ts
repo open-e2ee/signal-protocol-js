@@ -45,12 +45,26 @@ import {
   stringToBytes,
   urlSafeToBase64,
 } from "../internal/crypto";
-import { ProtoReader, concatFields, encodeBytesField, encodeMessageField, encodeUint32Field, encodeUint64Field } from "../internal/encoding/proto/primitives";
-
+import {
+  ProtoReader,
+  concatFields,
+  encodeBytesField,
+  encodeMessageField,
+  encodeStringField,
+  encodeUint32Field,
+  encodeUint64Field,
+} from "../internal/encoding/proto/primitives";
 import { utf8Decode } from "../internal/platform";
 import { deriveGroupSecretParams } from "../internal/protocol/zk/groups";
 import type { Base64 } from "../types";
 import { HostedSignalProtocolRelayDeviceProvisioningError } from "./hosted-device-provisioning-error";
+import {
+  isExternalMemberIdentityMode,
+  isMemberText,
+  PROFILE_ISSUER_MAX_UNITS,
+  STRICT_SUBJECT_MAX_UNITS,
+  type MemberIdentityEcho,
+} from "../internal/identity/member-text";
 
 /** The prefix of a version 1 link code, with the scheme and the version. */
 export const DEVICE_LINK_CODE_PREFIX = "oe-link:v1?";
@@ -152,6 +166,8 @@ export interface DeviceLinkPlaintext {
   readonly applicationData?: Uint8Array;
   /** Information only. */
   readonly createdAtMs: number;
+  /** Optional verified member identity echo transferred from the primary device. */
+  readonly member?: MemberIdentityEcho;
 }
 
 /** The input of a seal on the primary device. */
@@ -331,6 +347,11 @@ export function encodeDeviceLinkPlaintext(plaintext: DeviceLinkPlaintext): Uint8
       fields.push(encodeBytesField(8, plaintext.applicationData));
     }
     fields.push(encodeUint64Field(9, BigInt(plaintext.createdAtMs)));
+    if (plaintext.member !== undefined) {
+      const encodedMember = encodeMemberIdentity(plaintext.member);
+      parts.push(encodedMember);
+      fields.push(encodeMessageField(10, encodedMember));
+    }
     return concatFields(...fields);
   } finally {
     for (const part of parts) secureZeroBytes(part);
@@ -722,10 +743,11 @@ function decodePlaintextFieldsInto(message: Uint8Array, decodedSecrets: Uint8Arr
   let encryptedDeviceName: Uint8Array | undefined;
   let applicationData: Uint8Array | undefined;
   let createdAtMs: bigint | undefined;
+  let member: MemberIdentityEcho | undefined;
 
   while (reader.hasMore()) {
     const { fieldNumber } = reader.readTag();
-    if (fieldNumber >= 1 && fieldNumber <= 9 && fieldNumber !== 6) {
+    if (fieldNumber >= 1 && fieldNumber <= 10 && fieldNumber !== 6) {
       if (seen.has(fieldNumber)) {
         throw envelopeInvalid(`The device link plaintext holds field ${fieldNumber} twice`);
       }
@@ -777,6 +799,9 @@ function decodePlaintextFieldsInto(message: Uint8Array, decodedSecrets: Uint8Arr
       case 9:
         createdAtMs = reader.readUint64();
         break;
+      case 10:
+        member = decodeMemberIdentity(reader.readMessage());
+        break;
       default:
         reader.skipField();
     }
@@ -805,7 +830,61 @@ function decodePlaintextFieldsInto(message: Uint8Array, decodedSecrets: Uint8Arr
     ...(encryptedDeviceName !== undefined && { encryptedDeviceName }),
     ...(applicationData !== undefined && { applicationData }),
     createdAtMs: Number(createdAtMs),
+    ...(member !== undefined && { member }),
   };
+}
+
+function encodeMemberIdentity(member: MemberIdentityEcho): Uint8Array {
+  if (
+    !isExternalMemberIdentityMode(member.mode) ||
+    !isMemberText(member.issuer, PROFILE_ISSUER_MAX_UNITS) ||
+    !isMemberText(member.subject, STRICT_SUBJECT_MAX_UNITS)
+  ) {
+    throw new RangeError("The device link member identity is invalid");
+  }
+  return concatFields(
+    encodeStringField(1, member.mode),
+    encodeStringField(2, member.issuer),
+    encodeStringField(3, member.subject),
+  );
+}
+
+function decodeMemberIdentity(message: Uint8Array): MemberIdentityEcho {
+  const reader = new ProtoReader(message);
+  const seen = new Set<number>();
+  let mode: string | undefined;
+  let issuer: string | undefined;
+  let subject: string | undefined;
+  while (reader.hasMore()) {
+    const { fieldNumber } = reader.readTag();
+    if (fieldNumber >= 1 && fieldNumber <= 3) {
+      if (seen.has(fieldNumber)) {
+        throw envelopeInvalid(`The device link member holds field ${fieldNumber} twice`);
+      }
+      seen.add(fieldNumber);
+    }
+    switch (fieldNumber) {
+      case 1:
+        mode = readExactUtf8String(reader);
+        break;
+      case 2:
+        issuer = readExactUtf8String(reader);
+        break;
+      case 3:
+        subject = readExactUtf8String(reader);
+        break;
+      default:
+        reader.skipField();
+    }
+  }
+  if (
+    !isExternalMemberIdentityMode(mode) ||
+    !isMemberText(issuer, PROFILE_ISSUER_MAX_UNITS) ||
+    !isMemberText(subject, STRICT_SUBJECT_MAX_UNITS)
+  ) {
+    throw envelopeInvalid("The device link member identity is invalid");
+  }
+  return { mode, issuer, subject };
 }
 
 function readIdentityKeyPair(
@@ -911,6 +990,24 @@ function requiredKey(value: Uint8Array | undefined, length: number, name: string
 
 function readStrictString(reader: ProtoReader): string {
   return utf8DecodeStrict(reader.readBytes());
+}
+
+/** Decodes UTF-8 preserving leading U+FEFF while refusing non-canonical byte sequences. */
+function readExactUtf8String(reader: ProtoReader): string {
+  const bytes = reader.readBytes();
+  let value: string;
+  try {
+    value = utf8Decode(bytes, { fatal: true, ignoreBOM: true });
+  } catch (cause) {
+    throw envelopeInvalid(
+      "The device link plaintext holds a string that is not canonical UTF-8",
+      cause,
+    );
+  }
+  if (!constantTimeEqual(stringToBytes(value), bytes)) {
+    throw envelopeInvalid("The device link plaintext holds a string that is not canonical UTF-8");
+  }
+  return value;
 }
 
 /** Decodes UTF-8 and refuses input that does not encode back to the same bytes. */

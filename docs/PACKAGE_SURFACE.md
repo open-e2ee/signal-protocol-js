@@ -93,6 +93,7 @@ implementations are outside the published SDK.
 - `@open-e2ee/signal-protocol-sdk/files`
 - `@open-e2ee/signal-protocol-sdk/groups`
 - `@open-e2ee/signal-protocol-sdk/hooks`
+- `@open-e2ee/signal-protocol-sdk/identity/server`
 - `@open-e2ee/signal-protocol-sdk/keys`
 - `@open-e2ee/signal-protocol-sdk/keys/generation`
 - `@open-e2ee/signal-protocol-sdk/keys/types`

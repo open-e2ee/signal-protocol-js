@@ -112,7 +112,7 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
   [LAYERS.API]: {
     level: LAYERS.API,
     displayName: 'API',
-    directories: ['client'],
+    directories: ['client', 'identity'],
     dependsOn: [LAYERS.ORCHESTRATION],
     spec: 'N/A (application boundary)',
     description: 'Public API boundary - SignalProtocolClient implements SignalProtocolClient',
@@ -228,6 +228,7 @@ export const PUBLIC_SURFACE_DIRECTORIES = [
   'files',
   'groups',
   'hooks',
+  'identity',
   'media',
   'profile',
   'sealed-sender',
@@ -249,6 +250,7 @@ export const PUBLIC_SURFACE_FILES = ['logger.ts', 'server-clock.ts', 'versions.t
  */
 export const DIRECTORY_TO_LAYER: Record<string, Layer> = {
   client: LAYERS.API,
+  identity: LAYERS.API,
   manager: LAYERS.ORCHESTRATION,
   sesame: LAYERS.ORCHESTRATION,
   'groups': LAYERS.ORCHESTRATION,

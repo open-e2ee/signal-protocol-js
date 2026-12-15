@@ -47,8 +47,12 @@ import type { Base64, SignalProtocolLocalStore } from "../types";
 import type { PublicKey, Signature } from "../keys";
 import type { IncomingEnvelope } from "./types";
 import type { HostedSignalProtocolRelayConnection } from "./hosted-connection";
-import type { HostedSignalProtocolRelayDeviceAuthentication, HostedSignalProtocolRelayRegistrationPreKeys, HostedSignalProtocolRelayManagedDeviceLinkRequest, HostedSignalProtocolRelayManagedDeviceLinkResult } from "./hosted";
-
+import type {
+  HostedSignalProtocolRelayDeviceAuthentication,
+  HostedSignalProtocolRelayRegistrationPreKeys,
+  HostedSignalProtocolRelayManagedDeviceLinkRequest,
+  HostedSignalProtocolRelayManagedDeviceLinkResult,
+} from "./hosted";
 import type {
   RemoteObjectDownload,
   RemoteObjectDownloadRequest,
@@ -65,6 +69,23 @@ import type {
   HostedSignalProtocolRelayPushRuntime,
 } from "./hosted-push";
 import type { HostedSignalProtocolRelayPresenceRuntime } from "./hosted-presence";
+import {
+  deleteStoredMemberIdentity,
+  readStoredMemberIdentity,
+  writeStoredMemberIdentity,
+  type HostedSignalProtocolRelayMemberIdentityRuntime,
+  type HostedSignalProtocolRelayMemberStatement,
+} from "./hosted-member-identity";
+import {
+  decodeCanonicalBase64Within,
+  isCanonicalAccountAddress,
+  MAXIMUM_MEMBER_STATEMENT_BYTES,
+  parseMemberIdentityEcho,
+  parseMemberResolveResults,
+  type MemberIdentityEcho,
+  type MemberResolveResult,
+} from "../internal/identity/member-text";
+import { verifyMemberStatement } from "../internal/identity/server";
 import {
   presenceHttpBody,
   type HostedSignalProtocolRelayPresenceRequest,
@@ -504,19 +525,54 @@ function isSignalRelayDeviceTokenIssuer(issuer: unknown, audience: unknown): boo
   );
 }
 
+function decodeJwtJsonSegment(segment: string | undefined, label: string): JsonRecord | undefined {
+  if (!segment) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(utf8Decode(decodeBase64Url(segment, label)));
+    return record(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function hasValidDeviceTokenStructure(
+  token: string,
+  session: StoredHostedSignalProtocolRelaySession,
+): boolean {
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const header = decodeJwtJsonSegment(parts[0], "Device token header");
+  const claims = decodeJwtJsonSegment(parts[1], "Device token claims");
+  if (
+    !header ||
+    Object.keys(header).sort().join(",") !== "alg,kid,typ" ||
+    header.alg !== "EdDSA" ||
+    header.typ !== "JWT" ||
+    typeof header.kid !== "string" ||
+    !header.kid ||
+    !claims ||
+    typeof claims.jti !== "string" ||
+    !claims.jti ||
+    claims.jti.includes("\0") ||
+    !isSignalRelayDeviceTokenIssuer(claims.iss, claims.aud) ||
+    claims.token_use !== "device" ||
+    typeof claims.account_state_id !== "string" ||
+    !claims.account_state_id ||
+    !Number.isSafeInteger(claims.iat) ||
+    (claims.iat as number) < 0 ||
+    tokenExpiration(token, session) <= (claims.iat as number)
+  ) {
+    return false;
+  }
+  try {
+    return decodeBase64Url(parts[2]!, "Device token signature").length === 64;
+  } catch {
+    return false;
+  }
+}
+
 function assertLinkToken(session: StoredHostedSignalProtocolRelaySession): void {
-  const parts = session.deviceToken.split('.');
-  if (parts.length !== 3) throw new Error('Signal Protocol Relay returned an invalid link token');
-  const header: unknown = JSON.parse(utf8Decode(decodeBase64Url(parts[0]!, 'Device token header')));
-  const claims: unknown = JSON.parse(utf8Decode(decodeBase64Url(parts[1]!, 'Device token claims')));
-  if (!record(header) || Object.keys(header).sort().join(',') !== 'alg,kid,typ' ||
-      header.alg !== 'EdDSA' || header.typ !== 'JWT' || typeof header.kid !== 'string' || !header.kid ||
-      decodeBase64Url(parts[2]!, 'Device token signature').length !== 64 ||
-      !record(claims) || typeof claims.jti !== 'string' || !claims.jti ||
-      !isSignalRelayDeviceTokenIssuer(claims.iss, claims.aud) || claims.token_use !== 'device' ||
-      typeof claims.account_state_id !== 'string' || !claims.account_state_id ||
-      !Number.isSafeInteger(claims.iat) || (claims.iat as number) < 0 ||
-      tokenExpiration(session.deviceToken, session) <= (claims.iat as number))
+  if (!hasValidDeviceTokenStructure(session.deviceToken, session))
     throw new Error('Signal Protocol Relay returned an invalid link token');
 }
 
@@ -603,7 +659,8 @@ export class HostedSignalProtocolRelayHttpTransport
   implements
     SignalProtocolRelayServer,
     HostedSignalProtocolRelayPushRuntime,
-    HostedSignalProtocolRelayPresenceRuntime
+    HostedSignalProtocolRelayPresenceRuntime,
+    HostedSignalProtocolRelayMemberIdentityRuntime
 {
   private readonly groups: HostedGroupServer;
   public readonly groupServer: SignalProtocolRelayGroupServer;
@@ -856,13 +913,16 @@ export class HostedSignalProtocolRelayHttpTransport
     if (!record(value) || typeof value.deviceToken !== "string") {
       throw new Error("Signal Protocol Relay returned an invalid device token");
     }
-    this.session = { ...this.session, deviceToken: value.deviceToken };
+    const candidateSession = { ...this.session, deviceToken: value.deviceToken };
+    const nowSeconds = Math.floor(Date.now() / 1_000);
     if (
-      tokenExpiration(this.session.deviceToken, this.session) <=
-      requestedAtSeconds
+      !hasValidDeviceTokenStructure(candidateSession.deviceToken, candidateSession) ||
+      tokenExpiration(candidateSession.deviceToken, candidateSession) <=
+        Math.max(requestedAtSeconds, nowSeconds)
     ) {
       throw new Error("Signal Protocol Relay returned an invalid device token");
     }
+    this.session = candidateSession;
     if (this.persistRefreshedToken) await this.persistSession();
   }
 
@@ -909,8 +969,8 @@ export class HostedSignalProtocolRelayHttpTransport
       request.signalIdentity, request.registrationId, request.registrationPreKeys,
     );
     const bodyFor = (body: (tokenId: string) => Promise<JsonRecord>, token: string) => {
-      const claims: unknown = JSON.parse(utf8Decode(decodeBase64Url(token.split('.')[1]!, 'Device token')));
-      if (!record(claims) || typeof claims.jti !== 'string' || !claims.jti)
+      const claims = decodeJwtJsonSegment(token.split('.')[1], 'Device token');
+      if (!claims || typeof claims.jti !== 'string' || !claims.jti)
         throw new Error('Signal Protocol Relay returned an invalid device token');
       const tokenId = claims.jti;
       return () => body(tokenId);
@@ -930,6 +990,7 @@ export class HostedSignalProtocolRelayHttpTransport
         }
       },
     });
+    const member = await this.readCurrentMember();
     return adoptLinkedDeviceSession({
       connection: this.connection,
       storage,
@@ -940,6 +1001,7 @@ export class HostedSignalProtocolRelayHttpTransport
       registrationPreKeys: request.registrationPreKeys,
       accountId: this.session.canonicalAccountId,
       activeDeviceId: this.session.deviceId,
+      ...(member === null ? {} : { member }),
     });
   }
 
@@ -1497,13 +1559,9 @@ export class HostedSignalProtocolRelayHttpTransport
     this.assertCurrentIdentity(this.session.canonicalAccountId, deviceId);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const token = await this.token(attempt > 0);
-      const claims: unknown = JSON.parse(
-        utf8Decode(
-          decodeBase64Url(token.split(".")[1]!, "Device token"),
-        ),
-      );
+      const claims = decodeJwtJsonSegment(token.split(".")[1], "Device token");
       if (
-        !record(claims) ||
+        !claims ||
         typeof claims.jti !== "string" ||
         !claims.jti ||
         claims.jti.includes("\0")
@@ -1717,7 +1775,105 @@ export class HostedSignalProtocolRelayHttpTransport
     }
   }
 
+  public async readCurrentMember(): Promise<MemberIdentityEcho | null> {
+    return readStoredMemberIdentity(
+      this.storage,
+      await hostedSignalProtocolRelayAccountScopeDigest(this.connection),
+    );
+  }
+
+  public async resolveMembers(
+    subjects: readonly string[],
+  ): Promise<readonly MemberResolveResult[]> {
+    const value = await this.authenticatedPost("/identity/members/resolve", {
+      publishableKey: this.connection.publishableKey,
+      subjects,
+    });
+    const parsed = parseMemberResolveResults(value, subjects);
+    if (!parsed) {
+      throw new Error(
+        "Signal Protocol Relay returned an invalid member lookup result",
+      );
+    }
+    return parsed;
+  }
+
+  private memberStatementPersistGeneration = 0;
+  private memberIdentityPersistChain: Promise<void> = Promise.resolve();
+
+  public async issueMemberStatement(
+    assertion: string,
+    shouldCommit?: () => boolean,
+  ): Promise<HostedSignalProtocolRelayMemberStatement> {
+    const localGeneration = ++this.memberStatementPersistGeneration;
+    const assertionDigest = bytesToUrlSafeBase64(
+      await sha256(stringToBytes(assertion)),
+    );
+    const issuedAtSeconds = Math.floor(Date.now() / 1_000);
+    const challenge = await sha256(
+      concatBytes(
+        stringToBytes("signal-relay-member-statement-challenge-v1\0"),
+        text(this.session.relayScopeId),
+        text(this.session.canonicalAccountId),
+        uint32be(this.session.deviceId),
+        uint32be(this.session.generation),
+        text(assertionDigest),
+        uint32be(issuedAtSeconds),
+      ),
+    );
+    const proof = await this.deviceAuthentication.signChallenge(challenge);
+    if (proof.byteLength !== 64) {
+      throw new Error(
+        "Signal Protocol Relay member statement proof is invalid",
+      );
+    }
+    const value = await this.authenticatedPost("/identity/statement", {
+      assertion,
+      deviceProof: bytesToBase64(proof),
+      issuedAtSeconds,
+      publishableKey: this.connection.publishableKey,
+    });
+    const parsed = parseHostedMemberStatement(value);
+    if (!parsed) {
+      throw new Error(
+        "Signal Protocol Relay returned an invalid member identity statement",
+      );
+    }
+    try {
+      await verifyMemberStatement(parsed, {
+        expectedAccountAddress: this.session.canonicalAccountId,
+        revokedIssuerKeyIds: this.connection.certificateTrust.revokedIssuerKeyIds,
+        signalRelayScopeId: this.connection.relayScopeId,
+        trustRoots: this.connection.certificateTrust.trustRoots,
+      });
+    } catch {
+      throw new Error(
+        "Signal Protocol Relay returned an invalid member identity statement",
+      );
+    }
+    const scopeDigest = await hostedSignalProtocolRelayAccountScopeDigest(
+      this.connection,
+    );
+    const persist = this.memberIdentityPersistChain.then(async () => {
+      if (
+        shouldCommit !== undefined
+          ? !shouldCommit()
+          : localGeneration < this.memberStatementPersistGeneration
+      ) {
+        return;
+      }
+      await writeStoredMemberIdentity(this.storage, scopeDigest, parsed.member);
+    });
+    this.memberIdentityPersistChain = persist.catch(() => undefined);
+    await persist;
+    return parsed;
+  }
+
   public get presenceScope(): string {
+    return this.session.relayScopeId;
+  }
+
+  public get signalRelayScopeId(): string {
     return this.session.relayScopeId;
   }
 
@@ -2516,10 +2672,60 @@ export class HostedSignalProtocolRelayHttpTransport
   }
 }
 
+function parseHostedMemberStatement(
+  value: unknown,
+): HostedSignalProtocolRelayMemberStatement | undefined {
+  if (!record(value)) return undefined;
+  const keys = Object.keys(value).sort().join(",");
+  if (
+    keys !==
+    "accountAddress,member,notAfterMilliseconds,notBeforeMilliseconds,signature,signerCertificate,statement"
+  ) {
+    return undefined;
+  }
+  const member = parseMemberIdentityEcho(value.member);
+  const notBeforeMilliseconds = value.notBeforeMilliseconds;
+  const notAfterMilliseconds = value.notAfterMilliseconds;
+  const statementBytes = decodeCanonicalBase64Within(
+    value.statement,
+    MAXIMUM_MEMBER_STATEMENT_BYTES,
+  );
+  const signatureBytes = decodeCanonicalBase64Within(value.signature, 64);
+  const signerCertBytes = decodeCanonicalBase64Within(
+    value.signerCertificate,
+    2048,
+  );
+  if (
+    !isCanonicalAccountAddress(value.accountAddress) ||
+    member === undefined ||
+    typeof notBeforeMilliseconds !== "number" ||
+    !Number.isSafeInteger(notBeforeMilliseconds) ||
+    notBeforeMilliseconds <= 0 ||
+    typeof notAfterMilliseconds !== "number" ||
+    !Number.isSafeInteger(notAfterMilliseconds) ||
+    notAfterMilliseconds <= notBeforeMilliseconds ||
+    statementBytes === undefined ||
+    signatureBytes === undefined ||
+    signatureBytes.length !== 64 ||
+    signerCertBytes === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    accountAddress: value.accountAddress,
+    member,
+    notBeforeMilliseconds,
+    notAfterMilliseconds,
+    statement: value.statement as string,
+    signature: value.signature as string,
+    signerCertificate: value.signerCertificate as string,
+  };
+}
+
 export async function bootstrapHostedSignalProtocolRelayTransport(
   request: HostedSignalProtocolRelayTransportBootstrapRequest,
 ): Promise<HostedSignalProtocolRelayTransportResult> {
-  const session = await postJson(
+  const { member, session } = await postJson(
     request.connection,
     request.assertionPurpose === "recover"
       ? "/identity/recover"
@@ -2562,6 +2768,13 @@ export async function bootstrapHostedSignalProtocolRelayTransport(
             ? "deviceAuthorizationGeneration"
             : "generation",
         );
+        const memberEcho =
+          registration.member === undefined
+            ? undefined
+            : parseMemberIdentityEcho(registration.member);
+        if (registration.member !== undefined && memberEcho === undefined) {
+          throw new Error("Signal Protocol Relay returned an invalid registration");
+        }
         const session: StoredHostedSignalProtocolRelaySession = {
           canonicalAccountId: requiredString(registration, "canonicalAccountId"),
           deviceId: requiredNumber(registration, "deviceId"),
@@ -2588,15 +2801,23 @@ export async function bootstrapHostedSignalProtocolRelayTransport(
         ) {
           throw new Error("Signal Protocol Relay returned an invalid registration");
         }
-        return session;
+        return { member: memberEcho, session };
       });
     } },
   ).catch((error: unknown) => rethrowDeviceLinkRequired(error, request.assertionPurpose !== "recover"));
+  const scopeDigest = await hostedSignalProtocolRelayAccountScopeDigest(
+    request.connection,
+  );
   await writeHostedStoreRecord(
     request.storage,
-    await sessionMetadataKey(request.connection),
+    hostedStoreRecordKey(SESSION_METADATA_PREFIX, scopeDigest),
     JSON.stringify(session),
   );
+  if (member !== undefined) {
+    await writeStoredMemberIdentity(request.storage, scopeDigest, member);
+  } else {
+    await deleteStoredMemberIdentity(request.storage, scopeDigest);
+  }
   const transport = new HostedSignalProtocolRelayHttpTransport(
     request.connection,
     request.storage,
@@ -2722,6 +2943,7 @@ async function adoptLinkedDeviceSession(options: {
   readonly registrationPreKeys: HostedSignalProtocolRelayRegistrationPreKeys;
   readonly accountId: string;
   readonly activeDeviceId?: number;
+  readonly member?: MemberIdentityEcho;
 }): Promise<HostedSignalProtocolRelayTransportResult & HostedSignalProtocolRelayManagedDeviceLinkResult> {
   const { connection, value, storage, operationId, materialFingerprint } = options;
   if (!record(value) || value.accountPreserved !== true || value.protocolStateCopied !== false)
@@ -2743,7 +2965,8 @@ async function adoptLinkedDeviceSession(options: {
       tokenExpiration(session.deviceToken, session) <= 0)
     throw new Error('Signal Protocol Relay returned an invalid managed device link');
   assertLinkToken(session);
-  const key = await sessionMetadataKey(connection);
+  const scopeDigest = await hostedSignalProtocolRelayAccountScopeDigest(connection);
+  const key = hostedStoreRecordKey(SESSION_METADATA_PREFIX, scopeDigest);
   const stored = await readHostedStoreRecord(storage, key);
   if (stored !== null) {
     const existing = parseSession(stored, connection);
@@ -2764,6 +2987,9 @@ async function adoptLinkedDeviceSession(options: {
   // Persist the complete shape before synchronization or token renewal can fail.
   try {
     await writeHostedStoreRecord(storage, key, JSON.stringify(session));
+    if (options.member !== undefined) {
+      await writeStoredMemberIdentity(storage, scopeDigest, options.member);
+    }
     await transport.ensureAuthenticated();
   } catch (error) {
     // A renewal refusal cannot prove that the accepted link had no effect.
@@ -2796,6 +3022,7 @@ export async function adoptRedeemedHostedSignalProtocolRelayDevice(options: {
   readonly materialFingerprint: string;
   readonly registrationPreKeys: HostedSignalProtocolRelayRegistrationPreKeys;
   readonly accountId: string;
+  readonly member?: MemberIdentityEcho;
 }): Promise<HostedSignalProtocolRelayTransportResult & HostedSignalProtocolRelayManagedDeviceLinkResult> {
   return adoptLinkedDeviceSession(options);
 }

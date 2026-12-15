@@ -558,6 +558,7 @@ export async function joinHostedSignalProtocolRelayAccount(
       materialFingerprint: redeemed.materialFingerprint,
       registrationPreKeys: redeemed.registrationPreKeys,
       accountId: plaintext.accountAddress,
+      ...(plaintext.member === undefined ? {} : { member: plaintext.member }),
     });
     const client = await createClientFromHostedResult(
       result,

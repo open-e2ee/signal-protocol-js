@@ -9,3 +9,4 @@ export {
   type ParsedUrl,
 } from './url';
 export { utf8Decode, type Utf8DecodeOptions } from './utf8';
+export { webCryptoSubtle } from './web-crypto';

@@ -328,6 +328,7 @@ export async function approveHostedSignalProtocolRelayDeviceLink(
   const linkToken = tokenAnswer.linkToken;
   const expiresAt = tokenAnswer.expiresAt as number;
 
+  const member = await transport.readCurrentMember();
   const aci = identityBytes(aciIdentity);
   const pni = pniIdentity === null ? undefined : identityBytes(pniIdentity);
   let envelope: Uint8Array;
@@ -343,6 +344,7 @@ export async function approveHostedSignalProtocolRelayDeviceLink(
         groups: await linkedGroups(groupStore),
         ...(applicationData === undefined ? {} : { applicationData }),
         createdAtMs: Date.now(),
+        ...(member === null ? {} : { member }),
       },
     });
   } finally {

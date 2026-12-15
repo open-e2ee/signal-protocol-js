@@ -20,7 +20,6 @@ import type { Base64 } from '../../../types';
 import { EncryptionError, EncryptionErrorCode } from '../../../types';
 import type { DoubleRatchetState, DoubleRatchetConfig } from './ratchet';
 import { DEFAULT_RATCHET_CONFIG, MAX_RECEIVER_CHAINS } from './ratchet';
-
 import type { ReceiverChain } from '../../../types/session';
 
 /**
