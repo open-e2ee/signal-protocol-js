@@ -57,8 +57,23 @@ of the test accounts of the Sandbox environment. The
 [Sandbox boundary](https://docs.open-e2ee.dev/signal-relay#sandbox-boundary)
 gives the number.
 
-## Production
+## Production and member identity
 
 `hostedSignalProtocolRelaySandboxIdentity()` works only in a Sandbox
 environment. A Production environment needs an explicit identity mode. Read
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity).
+
+For an environment configured with a custom-token ES256 profile, run the
+member-identity walkthrough in `src/member-identity.ts`:
+
+```bash
+npm run member-identity
+```
+
+Set `OPEN_E2EE_SIGNAL_RELAY_URL`, `IDENTITY_ISSUER`, `IDENTITY_AUDIENCE`,
+`IDENTITY_KID`, and `IDENTITY_PRIVATE_JWK_PATH` in `.env.local` (and optional
+`IDENTITY_OPEN_LOOKUP=1` when open member lookup is enabled on the
+environment). The script registers two members, calls `currentMember()`,
+resolves subjects from the backend with `resolveMembers()`, optionally calls
+`findMember()`, requests a signed `memberStatement()`, and verifies the
+statement offline with `verifyMemberStatement()`.
