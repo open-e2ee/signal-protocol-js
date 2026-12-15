@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Node quickstart member-identity walkthrough.** Added
+  `examples/node-signal-relay-quickstart/src/member-identity.ts` (`npm run member-identity`)
+  demonstrating `hostedSignalProtocolRelayMemberIdentity(client)`,
+  `resolveMembers()`, and offline `verifyMemberStatement()` against a
+  custom-token Signal Protocol Relay environment.
+
 ## 15.2.0
 
 ### Added

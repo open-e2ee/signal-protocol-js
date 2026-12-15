@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file=.env.local src/main.ts",
+    "member-identity": "node --env-file=.env.local src/member-identity.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
