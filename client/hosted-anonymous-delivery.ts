@@ -182,27 +182,43 @@ class DirectRouteRefusedError extends Error {
 }
 
 async function responseObject(response: Response): Promise<JsonRecord> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Anonymous delivery receipt is invalid");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.byteLength;
-      if (size > 1024 * 1024) {
-        await reader.cancel();
-        throw new Error("Anonymous delivery receipt exceeds its limit");
+  let body: Uint8Array;
+  if (typeof response.body?.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        size += next.value.byteLength;
+        if (size > 1024 * 1024) {
+          await reader.cancel();
+          throw new Error("Anonymous delivery receipt exceeds its limit");
+        }
+        chunks.push(next.value);
       }
-      chunks.push(next.value);
+    } finally {
+      reader.releaseLock();
     }
-  } finally {
-    reader.releaseLock();
+    body = concatBytes(...chunks);
+  } else if (typeof response.arrayBuffer === "function") {
+    // React Native and Expo fetch omit response body streams; prefer raw bytes
+    // so UTF-8 byte limits and decoding match the streaming path.
+    body = new Uint8Array(await response.arrayBuffer());
+    if (body.byteLength > 1024 * 1024) {
+      throw new Error("Anonymous delivery receipt exceeds its limit");
+    }
+  } else {
+    body = new TextEncoder().encode(await response.text());
+    if (body.byteLength > 1024 * 1024) {
+      throw new Error("Anonymous delivery receipt exceeds its limit");
+    }
   }
-  const value: unknown = JSON.parse(
-    utf8Decode(concatBytes(...chunks)),
-  );
+  if (body.byteLength === 0) {
+    throw new Error("Anonymous delivery receipt is invalid");
+  }
+  const value: unknown = JSON.parse(utf8Decode(body, { fatal: true }));
   if (!record(value)) throw new Error("Anonymous delivery receipt is invalid");
   return value;
 }

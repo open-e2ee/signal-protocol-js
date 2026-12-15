@@ -86,6 +86,17 @@ export {
   hostedSignalProtocolRelayPresence,
   hostedSignalProtocolRelayWakePresence,
 } from './hosted-presence';
+export { hostedSignalProtocolRelayMemberIdentity } from './hosted-member-identity';
+export type {
+  HostedSignalProtocolRelayMemberIdentity,
+  HostedSignalProtocolRelayMemberStatement,
+  HostedSignalProtocolRelayMemberStatementOptions,
+} from './hosted-member-identity';
+export type {
+  ExternalMemberIdentityMode,
+  MemberIdentityEcho,
+  MemberResolveResult,
+} from '../internal/identity/member-text';
 export {
   HostedSignalProtocolRelayDeviceRevokedError,
   HostedSignalProtocolRelayDeviceUnknownError,

@@ -17,7 +17,10 @@
 import { equalBytes } from '@noble/curves/utils.js';
 
 import { KeyTransparencyVerificationError } from '../../internal/protocol/key-transparency/errors';
-import type { IdentityLogEntry } from '../../internal/protocol/key-transparency/entry';
+import {
+  identityLogSearchKey,
+  type IdentityLogEntry,
+} from '../../internal/protocol/key-transparency/entry';
 import {
   verifyIdentityLogSearch,
   type IdentityLogTrust,
@@ -94,7 +97,7 @@ async function searchOnce(
   const verified = verifyIdentityLogSearch({
     trust: context.trust,
     scope: context.scope,
-    searchKey: new TextEncoder().encode(accountAddress),
+    searchKey: identityLogSearchKey(accountAddress),
     result,
     lastHead: last,
     now: context.now(),

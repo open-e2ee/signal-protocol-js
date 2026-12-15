@@ -50,6 +50,7 @@ import type {
 import { getErrorMessage } from '../../../utils/errors';
 import { resolveSignalProtocolLogger, type Logger } from '../../../logger';
 import { generateRandomBytes } from '../../../internal/crypto/random';
+import { secureZeroBytes } from '../../../internal/crypto/utils';
 import { decryptAes, encryptAes } from '../../../internal/crypto/symmetric/aes-provider';
 import type {
   IdentityKeyPair,
@@ -659,7 +660,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
   close(): void {
     this.db?.close();
     this.db = null;
-    this.databaseKey = null;
+    if (this.databaseKey) {
+      secureZeroBytes(this.databaseKey);
+      this.databaseKey = null;
+    }
   }
 
   /**
@@ -672,7 +676,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     if (!this.databaseKey) {
       throw new Error('IndexedDbSignalProtocolStore not initialized - call initialize() first');
     }
-    return this.databaseKey;
+    return this.databaseKey.slice();
   }
 
   // ============================================================================

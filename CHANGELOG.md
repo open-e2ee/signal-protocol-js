@@ -1,5 +1,49 @@
 # Changelog
 
+## 15.2.0
+
+### Added
+
+- **Hosted Signal Protocol Relay member identity client and server helpers.**
+  `hostedSignalProtocolRelayMemberIdentity(client)` exposes `signalRelayScopeId`,
+  `currentMember()`, opt-in open lookup (`findMember()` / `findMembers()`), and
+  in-process single-flight cached own-account statements (`memberStatement()`)
+  across `createHostedSignalProtocolClient`, `resumeHostedSignalProtocolClient`,
+  and `joinHostedSignalProtocolRelayDevice`. Register and recover persist the
+  optional Relay-verified `member` echo in a dedicated store record and copy it
+  to linked devices. The new `@open-e2ee/signal-protocol-sdk/identity/server`
+  subpath exports `issueIdentityAssertion`, `resolveMembers`,
+  `verifyMemberStatement` (with a 30-second default clock-skew tolerance), and
+  `verifyAndBind`.
+
+### Changed
+
+- **Identity log searches prefix ACI search keys with `aci:`.** Before this
+  change, `searchVerifiedIdentityLog()` encoded the raw account address bytes.
+  Prefixing ACI search keys before any hosted lane pins identity log keys
+  reserves distinct key namespaces for future log entry types without breaking
+  pinned clients.
+
+### Fixed
+
+- **Hosted group authority, group state, and anonymous delivery read responses
+  on runtimes without response body streams (such as React Native and Expo).**
+  Before this change, `fetchAuthority`, `HostedGroupServer`, and
+  `HostedAnonymousDelivery` threw whenever `response.body?.getReader` was
+  absent. They now fall back to `response.arrayBuffer()` (keeping the same byte
+  limits, strict UTF-8 validation, and empty-body errors) and fall back to
+  `response.text()` only when `arrayBuffer()` is also unavailable.
+- **A rejected device token refresh does not overwrite the active hosted
+  session.** Before this change, `refreshToken()` wrote the returned token into
+  `this.session` before checking its claims and expiry. The client now
+  validates the candidate token structure, session bindings, and current expiry
+  before replacing `this.session`, and guards JWT segment decoding in link and
+  sender-certificate paths against malformed payloads.
+- **`IndexedDbSignalProtocolStore` zeroes its in-memory key on `close()` and
+  returns a defensive copy from `getDatabaseKey()`.** Before this change,
+  `close()` dropped the key reference without zeroing its bytes, and zeroing
+  the buffer returned by `getDatabaseKey()` corrupted the active store key.
+
 ## 15.1.0
 
 ### Added

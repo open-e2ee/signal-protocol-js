@@ -68,36 +68,44 @@ function change(value: unknown): GroupChangeLogEntry {
 }
 
 async function readResponse(response: Response): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    if (response.status === 204) return undefined;
-    invalidResponse();
-  }
-  let length = 0;
-  const chunks: Uint8Array[] = [];
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      length += part.value.byteLength;
-      if (length > MAXIMUM_RESPONSE_BYTES) {
-        await reader.cancel();
-        invalidResponse();
+  let body: Uint8Array;
+  if (typeof response.body?.getReader === 'function') {
+    const reader = response.body.getReader();
+    let length = 0;
+    const chunks: Uint8Array[] = [];
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        length += part.value.byteLength;
+        if (length > MAXIMUM_RESPONSE_BYTES) {
+          await reader.cancel();
+          invalidResponse();
+        }
+        chunks.push(part.value);
       }
-      chunks.push(part.value);
+    } finally {
+      reader.releaseLock();
     }
-  } finally {
-    reader.releaseLock();
+    body = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else if (typeof response.arrayBuffer === 'function') {
+    // React Native and Expo fetch omit response body streams; prefer raw bytes
+    // so UTF-8 byte limits and fatal decoding match the streaming path.
+    body = new Uint8Array(await response.arrayBuffer());
+    if (body.byteLength > MAXIMUM_RESPONSE_BYTES) invalidResponse();
+  } else {
+    const encoded = new TextEncoder().encode(await response.text());
+    if (encoded.byteLength > MAXIMUM_RESPONSE_BYTES) invalidResponse();
+    body = encoded;
   }
   if (response.status === 204) {
-    if (length !== 0) invalidResponse();
+    if (body.byteLength !== 0) invalidResponse();
     return undefined;
-  }
-  const body = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
   }
   try {
     return JSON.parse(utf8Decode(body, { fatal: true }));

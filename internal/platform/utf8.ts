@@ -16,6 +16,8 @@
 export interface Utf8DecodeOptions {
   /** Throw a `TypeError` on invalid UTF-8 instead of writing U+FFFD. */
   readonly fatal?: boolean;
+  /** Preserve a leading UTF-8 byte order mark (U+FEFF) instead of removing it. */
+  readonly ignoreBOM?: boolean;
 }
 
 interface Decoder {
@@ -24,7 +26,7 @@ interface Decoder {
 
 type DecoderConstructor = new (
   label?: string,
-  options?: { fatal?: boolean },
+  options?: { fatal?: boolean; ignoreBOM?: boolean },
 ) => Decoder;
 
 const INVALID_UTF8 = 'The encoded data is not valid UTF-8';
@@ -34,47 +36,67 @@ const CHUNK = 0x2000;
 let checkedConstructor: unknown;
 let nativeLenient: Decoder | undefined;
 let nativeFatal: Decoder | undefined;
+let nativeLenientIgnoreBom: Decoder | undefined;
+let nativeFatalIgnoreBom: Decoder | undefined;
 
 /**
- * Does the runtime's decoder replace, reject, and strip the BOM as WHATWG
- * says? A polyfill that ignores `fatal` or keeps the BOM would silently change
+ * Does the runtime's decoder replace, reject, and handle the BOM as WHATWG
+ * says? A polyfill that ignores `fatal` or `ignoreBOM` would silently change
  * what the SDK accepts, so the portable decoder replaces it.
  */
 function probeNativeDecoders(Constructor: DecoderConstructor): void {
   checkedConstructor = Constructor;
   nativeLenient = undefined;
   nativeFatal = undefined;
+  nativeLenientIgnoreBom = undefined;
+  nativeFatalIgnoreBom = undefined;
   try {
     const lenient = new Constructor('utf-8');
     const fatal = new Constructor('utf-8', { fatal: true });
+    const lenientIgnoreBom = new Constructor('utf-8', { ignoreBOM: true });
+    const fatalIgnoreBom = new Constructor('utf-8', { fatal: true, ignoreBOM: true });
     const sample = new Uint8Array([0xef, 0xbb, 0xbf, 0x41, 0xf0, 0x9f, 0x98, 0x80, 0xed, 0xa0, 0x80]);
     if (lenient.decode(sample) !== 'A\u{1f600}���') return;
     if (fatal.decode(sample.subarray(0, 8)) !== 'A\u{1f600}') return;
+    if (lenientIgnoreBom.decode(sample) !== '\ufeffA\u{1f600}\ufffd\ufffd\ufffd') return;
+    if (fatalIgnoreBom.decode(sample.subarray(0, 8)) !== '\ufeffA\u{1f600}') return;
     try {
       fatal.decode(sample);
       return;
     } catch {
       // A conforming fatal decoder throws here.
     }
+    try {
+      fatalIgnoreBom.decode(sample);
+      return;
+    } catch {
+      // A conforming fatal ignoreBOM decoder throws here.
+    }
     nativeLenient = lenient;
     nativeFatal = fatal;
+    nativeLenientIgnoreBom = lenientIgnoreBom;
+    nativeFatalIgnoreBom = fatalIgnoreBom;
   } catch {
     nativeLenient = undefined;
     nativeFatal = undefined;
+    nativeLenientIgnoreBom = undefined;
+    nativeFatalIgnoreBom = undefined;
   }
 }
 
-function nativeDecoder(fatal: boolean): Decoder | undefined {
+function nativeDecoder(fatal: boolean, ignoreBOM: boolean): Decoder | undefined {
   const Constructor = (globalThis as { TextDecoder?: DecoderConstructor }).TextDecoder;
   if (typeof Constructor !== 'function') return undefined;
   if (Constructor !== checkedConstructor) probeNativeDecoders(Constructor);
+  if (ignoreBOM) return fatal ? nativeFatalIgnoreBom : nativeLenientIgnoreBom;
   return fatal ? nativeFatal : nativeLenient;
 }
 
 /** Decode UTF-8 bytes with the runtime's `TextDecoder`, or the portable decoder. */
 export function utf8Decode(bytes: Uint8Array, options: Utf8DecodeOptions = {}): string {
   const fatal = options.fatal === true;
-  const decoder = nativeDecoder(fatal);
+  const ignoreBOM = options.ignoreBOM === true;
+  const decoder = nativeDecoder(fatal, ignoreBOM);
   if (!decoder) return utf8DecodePortable(bytes, options);
   if (!fatal) return decoder.decode(bytes);
   try {
@@ -92,8 +114,11 @@ export function utf8Decode(bytes: Uint8Array, options: Utf8DecodeOptions = {}): 
  */
 export function utf8DecodePortable(bytes: Uint8Array, options: Utf8DecodeOptions = {}): string {
   const fatal = options.fatal === true;
+  const ignoreBOM = options.ignoreBOM === true;
   const start =
-    bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+    !ignoreBOM && bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+      ? 3
+      : 0;
   let output = '';
   const units: number[] = [];
   const emit = (codePoint: number): void => {

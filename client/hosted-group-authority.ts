@@ -39,33 +39,58 @@ async function fetchAuthority(connection: HostedSignalProtocolRelayConnection) {
         signal,
       }
     );
-    if (!response.body) throw new Error('Managed group authority is unavailable');
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    try {
-      for (;;) {
-        const part = await reader.read();
-        if (part.done) break;
-        length += part.value.length;
-        if (length > 8192) {
-          await reader.cancel();
-          throw new Error(
-            response.ok
-              ? 'Managed group authority exceeds its size limit'
-              : 'Managed group authority is unavailable'
-          );
+    let body: Uint8Array;
+    if (typeof response.body?.getReader === 'function') {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      try {
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          length += part.value.length;
+          if (length > 8192) {
+            await reader.cancel();
+            throw new Error(
+              response.ok
+                ? 'Managed group authority exceeds its size limit'
+                : 'Managed group authority is unavailable'
+            );
+          }
+          chunks.push(part.value);
         }
-        chunks.push(part.value);
+      } finally {
+        reader.releaseLock();
       }
-    } finally {
-      reader.releaseLock();
+      body = new Uint8Array(length);
+      let offset = 0;
+      for (const part of chunks) {
+        body.set(part, offset);
+        offset += part.length;
+      }
+    } else if (typeof response.arrayBuffer === 'function') {
+      // React Native and Expo fetch omit response body streams; prefer raw bytes
+      // so UTF-8 byte limits and fatal decoding match the streaming path.
+      body = new Uint8Array(await response.arrayBuffer());
+      if (body.byteLength > 8192) {
+        throw new Error(
+          response.ok
+            ? 'Managed group authority exceeds its size limit'
+            : 'Managed group authority is unavailable'
+        );
+      }
+    } else {
+      body = new TextEncoder().encode(await response.text());
+      if (body.byteLength > 8192) {
+        throw new Error(
+          response.ok
+            ? 'Managed group authority exceeds its size limit'
+            : 'Managed group authority is unavailable'
+        );
+      }
     }
-    const body = new Uint8Array(length);
-    let offset = 0;
-    for (const part of chunks) {
-      body.set(part, offset);
-      offset += part.length;
+    if (body.byteLength === 0) {
+      throw new Error('Managed group authority is unavailable');
     }
     if (!response.ok) {
       // Only the error body tells a terminal `UPGRADE_REQUIRED` and a

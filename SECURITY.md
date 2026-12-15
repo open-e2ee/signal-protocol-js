@@ -7,8 +7,8 @@ backports.
 
 | Version  | Supported          |
 | -------- | ------------------ |
-| 15.1.x   | :white_check_mark: |
-| < 15.1.0 | :x:                |
+| 15.2.x   | :white_check_mark: |
+| < 15.2.0 | :x:                |
 
 ## Reporting a Vulnerability
 

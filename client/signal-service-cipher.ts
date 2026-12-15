@@ -86,7 +86,6 @@ import {
   type SendBinaryAttachment,
 } from './binary-send';
 import { ContentHint } from '../types/messages';
-
 import {
   type BlockedRecipientsSyncInput,
   createDefaultSignalProtocolContentAdapter,

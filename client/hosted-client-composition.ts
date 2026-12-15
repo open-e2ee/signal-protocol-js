@@ -17,6 +17,7 @@ import type {
 } from './hosted-connection';
 import { bindHostedSignalProtocolRelayDeviceManagementRuntime } from './hosted-device-management';
 import { resolveHostedGroupOptions } from './hosted-group-authority';
+import { bindHostedSignalProtocolRelayMemberIdentityRuntime } from './hosted-member-identity';
 import { bindHostedSignalProtocolRelayPresenceRuntime } from './hosted-presence';
 import {
   bindHostedSignalProtocolRelayProfileKeys,
@@ -160,6 +161,7 @@ export async function createClientFromHostedResult(
   if (hostedTransport !== undefined) {
     bindHostedSignalProtocolRelayPushRuntime(client, hostedTransport);
     bindHostedSignalProtocolRelayPresenceRuntime(client, hostedTransport);
+    bindHostedSignalProtocolRelayMemberIdentityRuntime(client, hostedTransport);
     bindHostedSignalProtocolRelayDeviceManagementRuntime(client, { transport: hostedTransport, connection, storage: adapters.storage, groupStore: groups?.store, logger: resolveSignalProtocolLogger(config.logger) });
     const transport = hostedTransport;
     client.attachKeyTransparency((report) =>
