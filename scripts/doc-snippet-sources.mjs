@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 const REPOSITORY_MARKDOWN_SOURCES = [
   'docs/DEVICE_LIFECYCLE.md',
+  'docs/EXAMPLES.md',
   'docs/PREKEY_ARCHITECTURE.md',
   'docs/SIGNAL_RELAY_CONNECTION.md',
   'sealed-sender/README.md',
