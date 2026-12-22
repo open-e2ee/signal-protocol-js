@@ -18,6 +18,20 @@ The default policy requires post-quantum session establishment and ratcheting. T
 
 [Documentation](https://docs.open-e2ee.dev) · [API reference](https://docs.open-e2ee.dev/reference/api) · [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) · [Security](./SECURITY.md)
 
+## Run an example
+
+<!-- Reviewed 2026-12-22 -->
+
+Choose an app to send a test message through a Sandbox environment of the OpenE2EE Signal Protocol Relay.
+The [examples guide](https://github.com/open-e2ee/signal-protocol-js/blob/main/docs/EXAMPLES.md) shows the commands, client setup, and expected results.
+
+| App and setup | What to try | Source |
+| --- | --- | --- |
+| [Node.js](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/node-signal-relay-quickstart) | Exchange a message between two accounts in one process. | [main.ts](https://github.com/open-e2ee/signal-protocol-js/blob/main/examples/node-signal-relay-quickstart/src/main.ts) |
+| [Browser with Vite](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/browser-signal-relay-vite) | Compare an account in IndexedDB with one in memory. | [main.ts](https://github.com/open-e2ee/signal-protocol-js/blob/main/examples/browser-signal-relay-vite/src/main.ts) |
+| [Expo](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/expo-signal-relay-chat) | Send a message between two devices or simulators. | [App.tsx](https://github.com/open-e2ee/signal-protocol-js/blob/main/examples/expo-signal-relay-chat/App.tsx) |
+| [Electron](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/electron-safe-storage) | Protect database keys with `safeStorage` in the main process. | [main.ts](https://github.com/open-e2ee/signal-protocol-js/blob/main/examples/electron-safe-storage/src/main.ts) |
+
 ## See an encrypted round trip
 
 The [visual demo](https://open-e2ee.dev/#demo) shows the envelope, ratchets, relay mailbox, and decrypted result. On desktop, type a message and inspect each step. On mobile, a recorded protocol run replays at reading pace. Displayed timings exclude network time.
