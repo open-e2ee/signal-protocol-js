@@ -1775,6 +1775,20 @@ export class HostedSignalProtocolRelayHttpTransport
     }
   }
 
+  public statementAssertionRequest(): {
+    readonly environment: 'sandbox' | 'production';
+    readonly publishableKey: string;
+    readonly purpose: 'refresh';
+    readonly assurance: 'normal';
+  } {
+    return {
+      environment: this.connection.environment,
+      publishableKey: this.connection.publishableKey,
+      purpose: 'refresh',
+      assurance: 'normal',
+    };
+  }
+
   public async readCurrentMember(): Promise<MemberIdentityEcho | null> {
     return readStoredMemberIdentity(
       this.storage,

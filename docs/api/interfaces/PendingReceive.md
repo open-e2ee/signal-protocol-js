@@ -36,7 +36,7 @@ The ID that `completeReceive` and `discardPendingReceive` take.
 
 ### origin
 
-> **origin**: `"caller"` \| `"relay"` \| `"signal-relay"`
+> **origin**: `"relay"` \| `"signal-relay"` \| `"caller"`
 
 `signal-relay` for a Relay message, `caller` for an envelope that the
 application gave. `relay` is the same origin as `signal-relay`. SDK 14

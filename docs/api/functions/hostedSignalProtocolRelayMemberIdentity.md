@@ -10,7 +10,7 @@
 
 Returns the hosted Signal Protocol Relay member identity handle bound to a
 client created by `createHostedSignalProtocolClient`,
-`resumeHostedSignalProtocolClient`, or `joinHostedSignalProtocolRelayDevice`.
+`resumeHostedSignalProtocolClient`, or `joinHostedSignalProtocolRelayAccount`.
 
 ## Parameters
 
@@ -21,3 +21,13 @@ client created by `createHostedSignalProtocolClient`,
 ## Returns
 
 [`HostedSignalProtocolRelayMemberIdentity`](../interfaces/HostedSignalProtocolRelayMemberIdentity.md)
+
+## Example
+
+```ts
+const members = hostedSignalProtocolRelayMemberIdentity(client);
+const peer = await members.findMember('user_bob');
+if (peer.state === 'bound') {
+  await client.send(peer.accountAddress, 'Hello');
+}
+```

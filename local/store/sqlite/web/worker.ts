@@ -1,3 +1,4 @@
+import { isQuotaExceededError } from '../../quota-error';
 /**
  * The dedicated module worker of the web SQLite driver.
  *
@@ -181,13 +182,6 @@ function opfsUnavailable(cause: string): EncryptionError {
  * A write that exhausts the origin's storage quota fails with
  * QuotaExceededError. Checked by name: engines differ on the constructor.
  */
-function isQuotaExceededError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { name?: unknown }).name === 'QuotaExceededError'
-  );
-}
 
 /**
  * An OPFS call that failed with `UnknownError` failed for a transient reason,

@@ -1,3 +1,4 @@
+import { isQuotaExceededError } from '../quota-error';
 /**
  * The receive records of the key-value store.
  *
@@ -62,11 +63,6 @@ function parseEnvelope(value: string): StoredReceiveWork {
   return envelope;
 }
 
-function isQuotaExceededError(error: unknown): boolean {
-  return (
-    !!error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError'
-  );
-}
 
 export class KeyValueReceiveWork {
   constructor(

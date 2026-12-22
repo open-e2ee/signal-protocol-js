@@ -37,6 +37,15 @@ export {};
 
 /** The longest wait for a session lock or a device-list sync lock. */
 const RECORD_LOCK_TIMEOUT_MS = 5000;
+let recordLockTimeoutMs = RECORD_LOCK_TIMEOUT_MS;
+
+/**
+ * Override the record lock wait timeout in internal tests so contention matrices
+ * exercise real timeout rejections without sleeping 5 seconds per case.
+ */
+export function setRecordLockTimeoutMsForTest(timeoutMs?: number): void {
+  recordLockTimeoutMs = timeoutMs ?? RECORD_LOCK_TIMEOUT_MS;
+}
 
 /** A lock keyed by a string. Operations with one key run one at a time. */
 export interface RecordLock {
@@ -52,7 +61,7 @@ function asyncLockFor(locks: WeakMap<object, AsyncLock>, store: object): AsyncLo
   let lock = locks.get(store);
   if (!lock) {
     lock = new AsyncLock({
-      timeout: RECORD_LOCK_TIMEOUT_MS, // prevents deadlocks
+      timeout: recordLockTimeoutMs, // prevents deadlocks
       maxPending: 1000, // Max 1000 queued operations per key
     });
     locks.set(store, lock);
@@ -77,7 +86,7 @@ export function sessionLockFor(store: object): RecordLock {
       acquire: <T>(key: string, operation: () => Promise<T>): Promise<T> => {
         const name = originLockName(store, key);
         if (name === null) return asyncLockFor(sessionLocks, store).acquire(key, operation);
-        return withOriginLock(name, operation, { timeoutMs: RECORD_LOCK_TIMEOUT_MS });
+        return withOriginLock(name, operation, { timeoutMs: recordLockTimeoutMs });
       },
     };
     sessionRecordLocks.set(store, lock);
@@ -223,6 +232,6 @@ export function withDeviceListSyncLock<T>(
 ): Promise<T> {
   const key = `device-list:${userId}`;
   const name = originLockName(store, key);
-  if (name !== null) return withOriginLock(name, operation, { timeoutMs: RECORD_LOCK_TIMEOUT_MS });
+  if (name !== null) return withOriginLock(name, operation, { timeoutMs: recordLockTimeoutMs });
   return asyncLockFor(deviceListSyncLocks, store).acquire(key, operation);
 }

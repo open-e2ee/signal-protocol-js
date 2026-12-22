@@ -1,3 +1,4 @@
+import { createHostedSignalProtocolRelayDeviceProvisioningError as provisioningError } from './hosted-device-provisioning-error';
 /**
  * The first sync of a device link (wire contract section 11.4): device 1
  * sends one snapshot of account state to a newly linked own device.
@@ -65,17 +66,6 @@ export function checkFirstSyncDeliveryWire(
   }
 }
 
-function provisioningError(
-  code: "NOT_PRIMARY" | "DEVICE_NOT_FOUND" | "CANCELLED",
-  message: string,
-  cause?: unknown,
-): HostedSignalProtocolRelayDeviceProvisioningError {
-  return new HostedSignalProtocolRelayDeviceProvisioningError(
-    code,
-    message,
-    cause === undefined ? undefined : { cause },
-  );
-}
 
 function cancelled(cause?: unknown): HostedSignalProtocolRelayDeviceProvisioningError {
   return provisioningError("CANCELLED", "The first sync was cancelled", cause);

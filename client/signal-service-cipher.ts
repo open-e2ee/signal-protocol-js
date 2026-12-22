@@ -10,41 +10,35 @@
  * Separates cipher coordination (encrypt/decrypt routing) from lifecycle
  * management (sessions, keys, hooks, subscriptions) in SignalProtocolClient.
  *
+ * Concept-owned exception: owns stateful direct/group outbox send coordination
+ * and lock ordering; shared contracts (`cipher-contracts.ts`), incoming receive
+ * (`cipher-receive.ts`), linked-device sync (`cipher-sync-messages.ts`), group
+ * outbox (`group-outbox.ts`), and sealed sender (`sealed-sender.ts`) live in
+ * dedicated collaborator modules.
+ *
  * @see https://signal.org/docs/specifications/sesame/
  */
 
+import * as CipherReceiveOps from './cipher-receive';
+import * as CipherSyncOps from './cipher-sync-messages';
 import { utf8Decode } from '../internal/platform';
 import AsyncLock from 'async-lock';
-import type {
-  SignalProtocolRelayServer,
-  Envelope,
-  StaleSessionErrorData,
-  SealedSenderAuth,
-  GroupMemberDevice,
-  DeliveryClass,
-} from '../remote/signal-relay/types';
+import type { SignalProtocolRelayServer, Envelope, SealedSenderAuth, GroupMemberDevice } from '../remote/signal-relay/types';
+
 import type { SignalProtocolRemoteObjectStore } from '../remote/object-store';
-import type {
-  SignalProtocolLocalStore,
-  Base64,
-  ReceiveWorkRecord,
-  ReceiveWorkSeed,
-} from '../types';
+import type { SignalProtocolLocalStore, ReceiveWorkRecord, ReceiveWorkSeed } from '../types';
+
 import type { SenderKeyHandoffDevice } from '../types/api';
 import { EncryptionError, EncryptionErrorCode } from '../types';
 import type { PreKeyBundle } from '../keys';
 import { SealedSenderAuthError } from '../types/errors';
-import { base64ToBytes } from '../internal/crypto';
+
 import type { DecryptedEnvelope } from './event-hooks';
-import { estimateServerTimestamp, recordServerClockSample } from '../server-clock';
+import { estimateServerTimestamp } from '../server-clock';
+
 import { ProtocolAddress } from '../types/address';
-import {
-  isRemovedDevice,
-  type SesameManager,
-  type UserRecord,
-  type SesameMessage,
-  type OutgoingMessageBatch,
-} from '../internal/sesame/types';
+import { isRemovedDevice, type SesameManager, type SesameMessage, type OutgoingMessageBatch } from '../internal/sesame/types';
+
 import { defaultSignalProtocolLogger, type Logger } from '../logger';
 import {
   SenderKeyManager,
@@ -58,28 +52,14 @@ import {
 import { isGroupId, extractGroupId } from '../internal/groups';
 import { isSessionLockContention } from '../internal/session/session-trust';
 import type { EndorsementManager } from './endorsement-manager';
-import {
-  GroupReceiveRefusedError,
-  GroupReceiveUnavailableError,
-  refuseSyncFromOtherAccount,
-  classifyGroupContent,
-  groupOfContext,
-  isManagedGroupId,
-  type GroupReceiveEvaluator,
-} from './group-receive-authorization';
+import { isManagedGroupId, type GroupReceiveEvaluator } from './group-receive-authorization';
+
 import { applyVerificationStateSync } from './verification-state-sync';
-import { envelopeCiphertextBytes } from './delivery-error';
+
 import { GroupSenderKeyOperations } from './group-sender-key-operations';
 import type { PreparedAttachmentUpload, SealedReceipt, SendOptions, SendResult } from './types';
-import {
-  checkNewSendTimestamp,
-  releaseNewSendTimestamp,
-  releaseNewSendTimestampWithLock,
-  type ReservedSendTimestamp,
-  reserveNewSendTimestamp,
-  SEND_TIMESTAMP_ORIGIN,
-  type SendTimestampOrigin,
-} from './send-timestamp';
+import { releaseNewSendTimestamp, releaseNewSendTimestampWithLock, type ReservedSendTimestamp, reserveNewSendTimestamp, SEND_TIMESTAMP_ORIGIN, type SendTimestampOrigin } from './send-timestamp';
+
 import {
   intentBinaryAttachment,
   SEND_BINARY_ATTACHMENT,
@@ -103,54 +83,12 @@ import {
   type ViewOnceOpenSyncInput,
 } from './content-adapter';
 import * as CryptoUtils from '../internal/crypto';
-import {
-  withAcceptedSyncDevices,
-  type GroupKeySyncDevice,
-} from '../internal/groups/key-sync-ledger';
+import { type GroupKeySyncDevice } from '../internal/groups/key-sync-ledger';
+
 import type { KnownOwnDevice } from './group-key-sync';
-import {
-  completeOutgoingMessageIntent,
-  completeOutgoingSyncPhase,
-  endOutgoingMessageIntent,
-  getOutgoingMessageIntent,
-  markOutgoingDeviceSetUnresolved,
-  outgoingDestinationProgressKey,
-  outgoingMessageDeadlineAt,
-  outgoingMessageIntentResult,
-  recordOutgoingDestinationProgress,
-  repairOutgoingDeviceSet,
-  getRetryResend,
-  getSentClientMessageIds,
-  reconcileOutgoingDirectDeviceMessages,
-  reconcileOutgoingSyncMessages,
-  replaceOutgoingDirectDeviceMessage,
-  replaceOutgoingGroupPreMessages,
-  retryAttemptClientMessageId,
-  retryNullMessageClientMessageId,
-  retryRequestAttempt,
-  retryResendClientMessageId,
-  storeOutgoingMessageIntent,
-  storeRetryResend,
-  withOutgoingMessageIntentLock,
-  addOutgoingManualResend,
-  endOutgoingManualResend,
-  isOpenManualResend,
-  manualResendMessageId,
-  OUTGOING_POSTING_WINDOW_MS,
-  outgoingManualResends,
-  recordOutgoingManualResendProgress,
-  RELIABILITY_RECORD_TTL_MS,
-  type OutgoingIntentEndReport,
-  type RetryResendTarget,
-  type StoredDestinationProgress,
-  type StoredDeviceSetUnresolved,
-  type StoredGroupSharedMessage,
-  type StoredManualResend,
-  type StoredOutgoingDeviceMessage,
-  type StoredOutgoingMessageIntent,
-  type StoredRetryResend,
-} from '../local/store/reliability';
-import { isSignalProtocolRelayOrigin } from '../local/store/receive-work';
+import { completeOutgoingMessageIntent, completeOutgoingSyncPhase, endOutgoingMessageIntent, getOutgoingMessageIntent, markOutgoingDeviceSetUnresolved, outgoingDestinationProgressKey, outgoingMessageDeadlineAt, outgoingMessageIntentResult, recordOutgoingDestinationProgress, repairOutgoingDeviceSet, getRetryResend, getSentClientMessageIds, reconcileOutgoingDirectDeviceMessages, reconcileOutgoingSyncMessages, replaceOutgoingDirectDeviceMessage, replaceOutgoingGroupPreMessages, retryRequestAttempt, storeOutgoingMessageIntent, storeRetryResend, withOutgoingMessageIntentLock, addOutgoingManualResend, endOutgoingManualResend, isOpenManualResend, OUTGOING_POSTING_WINDOW_MS, outgoingManualResends, recordOutgoingManualResendProgress, type OutgoingIntentEndReport, type RetryResendTarget, type StoredDestinationProgress, type StoredGroupSharedMessage, type StoredManualResend, type StoredOutgoingDeviceMessage, type StoredOutgoingMessageIntent, type StoredRetryResend } from '../local/store/reliability';
+
+
 import { FanOutError, firstItemError, type BoundedFanOut } from '../utils/bounded-fan-out';
 import { withRetry } from '../utils/retry';
 import {
@@ -193,7 +131,8 @@ import {
   type SendDestination,
   type SendEndReportMark,
 } from './send-deadline';
-import { callerBytesMatch, type IntentContent } from './send-intent-driver';
+import { type IntentContent } from './send-intent-driver';
+
 import {
   admitRequestsFor,
   followedRepeatedRequest,
@@ -220,7 +159,7 @@ import {
 } from './device-set-reconciliation';
 import { prepareGroupSharedMessage, resealGroupSharedMessage } from './group-sealed-sender';
 import { isPeriodClosed } from './signal-relay-period-close';
-import { attachFailedGroup } from './retry-terminal-recovery';
+
 import {
   sendGroupWithExactOutbox,
   type GroupDeviceSetContext,
@@ -229,904 +168,39 @@ import {
   type SyncCopyRebuild,
 } from './group-outbox';
 import { groupDeviceKey, listedOwnDeviceChange } from './group-device-set';
-import {
-  attachUnsealedEnvelope,
-  reconstructEnvelope,
-  resealDirectSealedSenderMessage,
-  resolveSealedSenderContext as resolveSealedSenderSendContext,
-  SealedRetryRequestReceived,
-  sealedBodyNeedsReseal,
-  senderCertificateExpiresAt,
-  serializeDirectSealedSenderMessage as serializeDirectSealedSenderTransport,
-  unsealMessage,
-  type ResolvedSealedSenderContext,
-  type SealedSenderProvider as SealedSenderProviderContract,
-} from './sealed-sender';
-import {
-  type MediaAttachmentPointer,
-  parseMediaAttachmentMessage,
-  prepareMediaAttachmentUpload,
-  serializeMediaAttachmentMessage,
-} from '../media';
+import { resealDirectSealedSenderMessage, resolveSealedSenderContext as resolveSealedSenderSendContext, sealedBodyNeedsReseal, senderCertificateExpiresAt, serializeDirectSealedSenderMessage as serializeDirectSealedSenderTransport, type ResolvedSealedSenderContext } from './sealed-sender';
+
+import { type MediaAttachmentPointer, prepareMediaAttachmentUpload, serializeMediaAttachmentMessage } from '../media';
+
 import {
   UnidentifiedAccessMode,
   type ContactProfileStateStore,
   type UnidentifiedAccessModeType,
 } from '../profile/contact-state';
 
-/**
- * How long a recipient's relay device list stays current before a send reads
- * it again. A device linked or removed inside this window is found by the
- * first send after it ends.
- */
-export const RECIPIENT_DEVICE_LIST_FRESH_MILLISECONDS = 60_000;
-
-/**
- * The Relay message ID of the sync copy of a send to one own device. The ID
- * names the device, so a replay that adds or drops an own device keeps the
- * ID of each other copy.
- */
-function syncMessageId(clientMessageId: string, message: { recipientDeviceId: number }): string {
-  return `${clientMessageId}:sync:device:${message.recipientDeviceId}`;
-}
-
-/**
- * The end of a direct or group send at a classification point, or undefined
- * when the send stays open. It reads the stored progress of `intent`, which
- * the caller read under the intent lock. The destinations are the stored
- * pre-messages and device messages. The own device of the sender is no
- * destination of the send.
- */
-function recipientSendEnd(
-  intent: StoredOutgoingMessageIntent,
-  evidence: SendCallEvidence,
-  userId: string,
-  deviceId: number
-) {
-  return evidence.end(recipientDestinations(intent, userId, deviceId), intent.destinationProgress);
-}
-
-/**
- * The recipient destinations of a direct or group intent, each once: the
- * stored pre-messages and device messages, without the own device of the
- * sender.
- */
-function recipientDestinations(
-  intent: StoredOutgoingMessageIntent,
-  userId: string,
-  deviceId: number
-): SendDestination[] {
-  const destinations = sendDestinations(
-    intent.clientMessageId,
-    [...(intent.preMessages ?? []), ...intent.deviceMessages].filter(
-      (message) => message.recipientUserId !== userId || message.recipientDeviceId !== deviceId
-    )
-  );
-  const keys = new Set<string>();
-  return destinations.filter(({ device, postMessageId }) => {
-    const key = outgoingDestinationProgressKey(postMessageId, device);
-    if (keys.has(key)) return false;
-    keys.add(key);
-    return true;
-  });
-}
-
-/**
- * The recipient devices of an ended intent that a manual resend posts to:
- * each device with a destination that no post of the intent accepted, and
- * that no earlier manual resend got accepted.
- */
-function manualResendTargets(
-  intent: StoredOutgoingMessageIntent,
-  userId: string,
-  deviceId: number
-): { userId: string; deviceId: number }[] {
-  const deviceKeyOf = (device: { userId: string; deviceId: number }) =>
-    `${device.userId}:${String(device.deviceId)}`;
-  const resent = new Set<string>();
-  for (const resend of outgoingManualResends(intent)) {
-    for (const entry of Object.values(resend.destinationProgress ?? {})) {
-      if (entry.state === 'accepted') resent.add(deviceKeyOf(entry));
-    }
-  }
-  const targets = new Map<string, { userId: string; deviceId: number }>();
-  for (const { device, postMessageId } of recipientDestinations(intent, userId, deviceId)) {
-    const entry = intent.destinationProgress?.[outgoingDestinationProgressKey(postMessageId, device)];
-    if (entry?.state === 'accepted' || resent.has(deviceKeyOf(device))) continue;
-    targets.set(deviceKeyOf(device), { userId: device.userId, deviceId: device.deviceId });
-  }
-  return [...targets.values()];
-}
-
-/** The key of the order lock that a manual resend of an intent holds. */
-function manualResendOrderKey(intent: Pick<StoredOutgoingMessageIntent, 'kind' | 'recipientId'>): string {
-  return intent.kind === 'group' ? extractGroupId(intent.recipientId) : intent.recipientId;
-}
-
-/** The own devices that one own device list read or repair added and removed. */
-export interface OwnDeviceListChange {
-  readonly added: readonly number[];
-  readonly removed: readonly number[];
-}
-
-/** A new manual resend that the intent lock decided on, before its encryption. */
-interface ManualResendPlan {
-  intent: StoredOutgoingMessageIntent;
-  content: IntentContent;
-  targets: { userId: string; deviceId: number }[];
-  manualMessageId: string;
-  /** One clock read gives the creation time and the operation epoch of the resend. */
-  createdAt: number;
-}
-
-/** The stored intent of a manual resend. Throws for a send that is missing or did not end. */
-function endedManualResendIntent(
-  intent: StoredOutgoingMessageIntent | null
-): StoredOutgoingMessageIntent {
-  if (!intent) throw new Error('No stored send has this clientMessageId');
-  if (intent.result || intent.outcome === undefined) {
-    throw new Error('Only a send that ended at its posting deadline takes a manual resend');
-  }
-  return intent;
-}
-
-/**
- * Check a new manual resend of an ended intent with no open resend, and
- * plan it. The caller holds the intent lock. Nothing is encrypted.
- */
-async function planManualResend(
-  intent: StoredOutgoingMessageIntent,
-  content: IntentContent | undefined,
-  userId: string,
-  deviceId: number,
-  withoutGroupContext: (plaintext: string) => string
-): Promise<ManualResendPlan> {
-  if (content === undefined) throw new Error('A new manual resend needs the content');
-  // The intent digests the caller bytes, without the group context.
-  const matches = content.withGroupContext
-    ? await callerBytesMatch(content.content, withoutGroupContext, intent.plaintextDigest)
-    : CryptoUtils.bytesToBase64(await CryptoUtils.sha256(content.content)) ===
-      intent.plaintextDigest;
-  if (!matches) {
-    throw new Error('A clientMessageId cannot identify two different logical sends');
-  }
-  // The last manual resend posts at most RELIABILITY_RECORD_TTL_MS after the
-  // intent, so the drop record of a recipient outlives each copy.
-  if (Date.now() >= intent.createdAt + RELIABILITY_RECORD_TTL_MS) {
-    throw new Error('Only a send younger than 30 days takes a manual resend');
-  }
-  const targets = manualResendTargets(intent, userId, deviceId);
-  if (targets.length === 0) {
-    throw new Error('The Relay accepted each recipient device of this send');
-  }
-  return {
-    intent,
-    content,
-    targets,
-    manualMessageId: manualResendMessageId(
-      intent.clientMessageId,
-      outgoingManualResends(intent).length + 1
-    ),
-    createdAt: Date.now(),
-  };
-}
-
-/** The destinations of a manual resend: one per message, under the manual message ID. */
-function manualResendDestinations(resend: StoredManualResend): SendDestination[] {
-  return sendDestinations(
-    resend.manualMessageId,
-    resend.messages.map(({ message }) => message)
-  );
-}
-
-/** The result of a manual resend that the Relay accepted for each of its devices. */
-function manualResendResult(
-  intent: StoredOutgoingMessageIntent,
-  resend: StoredManualResend,
-  acceptances: readonly SignalProtocolRelayPostAcceptance[]
-): NonNullable<StoredManualResend['result']> {
-  const first = sendResultAcceptance(acceptances);
-  return {
-    clientMessageId: intent.clientMessageId,
-    messageId: first?.messageId ?? resend.manualMessageId,
-    timestamp: first?.serverTimestamp ?? intent.clientTimestamp,
-    recipientDeviceCount: resend.messages.length,
-    ...aggregateSignalProtocolRelayAcceptance(acceptances),
-    ...(intent.kind === 'group' && { groupId: intent.recipientId }),
-  };
-}
-
-/** True when a group post names a list of destinations, as a shared body does. */
-function isDestinationList(
-  destination: SendDestination | readonly SendDestination[]
-): destination is readonly SendDestination[] {
-  return Array.isArray(destination);
-}
-
-/**
- * True when the stored progress of `intent` proves that the Relay refused the
- * message of a device, so that a replay does not post it (`provenRefused`).
- */
-function storedRefusal(
-  intent: StoredOutgoingMessageIntent,
-  message: StoredOutgoingDeviceMessage
-): boolean {
-  const [destination] = sendDestinations(intent.clientMessageId, [message]);
-  return provenRefused(
-    intent.destinationProgress?.[
-      outgoingDestinationProgressKey(destination!.postMessageId, destination!.device)
-    ]
-  );
-}
-
-/**
- * The destination of the sync copy of a send to one own device. Its post
- * message ID is the sync ID of the device, also after a repair gave the copy
- * a repair ID, so the stored progress of the copy keeps one key.
- */
-function syncDestination(
-  clientMessageId: string,
-  message: StoredOutgoingDeviceMessage
-): SendDestination {
-  return {
-    device: { userId: message.recipientUserId, deviceId: message.recipientDeviceId },
-    postMessageId: syncMessageId(clientMessageId, message),
-  };
-}
-
-/**
- * How old a recipient's device list can be for a direct send to post before
- * it reads the list again. Only a relay that refuses a removed device's
- * mailbox allows it, so the age bounds how long the client posts first on a
- * list that no read confirmed, not how long a removed device receives.
- */
-const RECIPIENT_DEVICE_LIST_MAXIMUM_AGE_MILLISECONDS = 300_000;
-
-/** How one device post of a send runs. */
-interface DevicePostControl {
-  /** The stop signal of the send. No post starts after it aborts. */
-  readonly stopSignal?: AbortSignal;
-  /** Runs just before the relay request, and refuses the post by throwing. */
-  readonly admit?: () => void;
-  /**
-   * The operation epoch that the relay admits the post by. Without it, the
-   * post uses the message timestamp.
-   */
-  readonly operationEpochMilliseconds?: number;
-  /** The delivery class of the post. Without it, the post is user-visible. */
-  readonly deliveryClass?: DeliveryClass;
-  /**
-   * The device IDs that the post declares for its recipient account. Only a
-   * relay that compares device sets gets a declaration. Without it, the
-   * relay does not compare.
-   */
-  readonly declaredDeviceIds?: readonly number[];
-  /**
-   * Runs before each relay request of the post, also before a fallback
-   * request, and refuses the request by rejecting. The request starts only
-   * after it resolves. The transport runs it before a repeat request too.
-   */
-  readonly beforeRequest?: () => Promise<void>;
-  /**
-   * Runs when a relay request of the post starts, after `beforeRequest`.
-   * For a transport repeat, it gets the answer that the repeat follows.
-   */
-  readonly onRequest?: (repeat?: RepeatRequest['after']) => void;
-  /**
-   * Runs before the relay request of a sync copy, and refuses the post by
-   * throwing. The error of the check rejects the send unchanged.
-   */
-  readonly checkCopy?: (copy: StoredOutgoingDeviceMessage) => void;
-}
-
-/** The stored sealed body of one device post. */
-interface PreparedSealedBody {
-  readonly sentMessageBase64: string;
-  readonly auth: SealedSenderAuth;
-  readonly deliveryMode: 'preferred' | 'required';
-  /**
-   * The signed expiration of the sender certificate in the body. Undefined
-   * when the stored record names none.
-   */
-  readonly certificateExpiresAt: number | undefined;
-  /** The hint in the seal. A new seal of the body keeps it. */
-  readonly sealHint: ContentHint | undefined;
-}
-
-/** A distribution plaintext and the sender key that it gives. */
-interface SenderKeyHandoffDistribution {
-  key: SenderKeyHandoffKey;
-  /**
-   * The plaintext. A replay serializes it only when a device needs the key,
-   * so a replay that gives the key to no device never reads it.
-   */
-  bytes: () => Uint8Array;
-}
-
-/** What a group send attempt holds for the repair of a refused post. */
-interface PreMessageRepair {
-  sessions?: SendSessionCallbacks;
-  /**
-   * The distribution of the attempt that prepared the send, at the chain
-   * index of its group message. Its plaintext holds the sender chain key, so
-   * it stays in memory and never reaches the outbox.
-   */
-  distribution?: SenderKeyHandoffDistribution;
-}
-
-/** What a sync post holds for the repair of a copy that the relay refuses as stale. */
-interface SyncCopyRepair {
-  /** The session callbacks that refresh the session of the own device. */
-  sessions: SendSessionCallbacks | undefined;
-  /** The intent that stores the copy, when the send has one. */
-  intentId?: string;
-  /**
-   * Encrypt the transcript again for one own device. Resolves to undefined
-   * when the device has no session, and the repair then throws. Resolves to
-   * `no-transcript` when the send has no transcript, and the copy then
-   * leaves the intent.
-   */
-  rebuild(deviceId: number): Promise<SyncCopyRebuild>;
-}
-
-/**
- * One declared phase of a send, as the cipher runs it (§5.3 of the device-set
- * contract). Each post declares every device of its account that the phase
- * addresses.
- */
-interface DeclaredPhaseRun<T> {
-  phase: DeviceSetPhase;
-  /** The operation ID of the send, for the reconciliation error. */
-  clientMessageId: string;
-  /**
-   * The stored intent of the send. With it, each repair and the new restart
-   * count commit in one write. Without it, the repair changes only the
-   * messages of this run.
-   */
-  intentId?: string;
-  /** The restart count that the outbox holds for the phase. */
-  restarts: number;
-  messages: readonly StoredOutgoingDeviceMessage[];
-  /**
-   * The listed devices that had no prekey bundle at the last repair of the
-   * phase, as the intent stores them. The first pass refuses each of them
-   * as missing, so the repair starts a session with it again.
-   */
-  bundleMissing?: readonly DeviceSetDevice[];
-  /**
-   * The devices that the phase posts nothing to. Each pass declares them
-   * beside the posts of their account, so the relay accepts the posts to
-   * the other devices of the account. `encrypt` resolves to `no-transcript`
-   * for each of them.
-   */
-  uncopied?: readonly DeviceSetDevice[];
-  /**
-   * The recipient account, when a pass with no message and no
-   * bundle-missing device is an error, not a completed phase.
-   */
-  requirePostTo?: string;
-  /** Post one message with the declared device IDs of its account. */
-  post(message: StoredOutgoingDeviceMessage, declaredDeviceIds: readonly number[]): Promise<T>;
-  /**
-   * Encrypt the message of the phase again for one device that has a
-   * current session. Resolves to undefined when the device has no session.
-   * Resolves to `no-transcript` when a sync phase has no transcript: the
-   * device then gets no message and is not bundle-missing, and each later
-   * pass declares it.
-   */
-  encrypt(device: DeviceSetDevice): Promise<SyncCopyRebuild>;
-  /** Forget a device that leaves the send, or whose registration changed. */
-  forget?(device: DeviceSetDevice): Promise<void>;
-  /**
-   * Take the stored progress entry of a device whose message a repair in
-   * this run appended or replaced. It runs after the store write.
-   */
-  repaired?(device: DeviceSetDevice, entry: StoredDestinationProgress): void;
-  /**
-   * The evidence of the send call of a recipient phase. With it, an
-   * unresolved end of the phase stores the outcome of the send.
-   */
-  evidence?: SendCallEvidence;
-  sessions: SendSessionCallbacks | undefined;
-  stopSignal: AbortSignal | undefined;
-}
-
-/** The stored form of the terminal record of a declared phase. */
-function storedDeviceSetUnresolved(unresolved: DeviceSetUnresolved): StoredDeviceSetUnresolved {
-  return {
-    phase: unresolved.phase,
-    reason: unresolved.reason,
-    restarts: unresolved.restarts,
-    ...(unresolved.lastRefusal && {
-      lastRefusal: {
-        code: unresolved.lastRefusal.code,
-        accounts: unresolved.lastRefusal.accounts.map((account) => ({
-          userId: account.userId,
-          missingDeviceIds: [...account.missingDeviceIds],
-          extraDeviceIds: [...account.extraDeviceIds],
-          staleDeviceIds: [...account.staleDeviceIds],
-        })),
-      },
-    }),
-  };
-}
-
-function declaredDeviceKey(device: DeviceSetDevice): string {
-  return `${device.userId}\u0000${String(device.deviceId)}`;
-}
-
-/** The own devices that a sync payload send posts to. */
-interface SyncPayloadTarget {
-  /** Post only to these own devices. Without it, post to each own device. */
-  readonly deviceIds?: readonly number[];
-  /**
-   * On a relay that compares device sets, read the own list once when this
-   * device holds no own device record.
-   */
-  readonly readOwnListWithoutRecord?: boolean;
-  /**
-   * The stop signal of the send. No post or wait starts after it aborts,
-   * and the send then rejects with SignalProtocolRelayWorkStopped.
-   */
-  readonly stopSignal?: AbortSignal;
-  /**
-   * The own devices whose copy the relay accepted, also of a send that
-   * fails. Each post that the relay accepts adds its device, with the
-   * registration that the copy named. A copy that names no registration
-   * adds no device.
-   */
-  readonly accepted?: GroupKeySyncDevice[];
-  /**
-   * The own devices whose copy the relay accepted, by device ID only. Each
-   * accepted post adds its device, also when the copy names no
-   * registration.
-   */
-  readonly acceptedDeviceIds?: number[];
-  /** Runs before each post of a copy, and refuses the post by throwing. */
-  readonly checkCopy?: (copy: StoredOutgoingDeviceMessage) => void;
-}
-
-/** The byte length of a group master key that a `GroupKeySync` applies. */
-const GROUP_KEY_SYNC_MASTER_KEY_LENGTH = 32;
-
-/** The own devices of accepted sync copies that name a registration. */
-function acceptedSyncDevices(
-  copies: ReadonlyArray<StoredOutgoingDeviceMessage | undefined>
-): GroupKeySyncDevice[] {
-  return copies.flatMap((copy) =>
-    copy?.recipientRegistrationId !== undefined
-      ? [{ deviceId: copy.recipientDeviceId, registrationId: copy.recipientRegistrationId }]
-      : []
-  );
-}
-
-/**
- * The device IDs of a user record that are not marked removed. A removed
- * record gets no fan-out, so a declared send neither declares it nor counts
- * it as a held device.
- */
-function unremovedDeviceIds(record: UserRecord | null): number[] {
-  return Array.from(record?.devices.entries() ?? [])
-    .filter(([, device]) => !isRemovedDevice(device))
-    .map(([deviceId]) => deviceId);
-}
-
-/** A send-first post that waits for the reconcile pass. */
-class DeferredPost extends Error {
-  constructor() {
-    super('The post waits for the device-list read');
-    this.name = 'DeferredPost';
-  }
-}
-
-/** The posts of a send-first pass, by recipient device. */
-interface DirectIntentPosts {
-  readonly accepted: Map<number, SignalProtocolRelayPostAcceptance>;
-  readonly refused: Map<number, { error: unknown }>;
-}
-
-/** The result of a successful device-list read. */
-interface RecipientDeviceList {
-  readonly listed: ReadonlySet<number>;
-  readonly established: readonly number[];
-}
-
-/**
- * Sort envelopes so PreKeyMessages are processed first
- *
- * PreKeyMessages establish new sessions, so they must be processed before
- * ciphertexts that depend on those sessions. That order keeps SESAME session
- * convergence correct.
- *
- * @param envelopes - Array of encrypted envelopes to sort
- * @returns New sorted array (does not mutate input)
- *
- * @internal Used by DefaultSignalProtocolClient.processIncomingEnvelopes and background sync
- * @see https://signal.org/docs/specifications/sesame/ Section 3.4
- */
-export {};
-export function sortEnvelopesForDecryption<T extends { messageType?: string }>(
-  envelopes: T[]
-): T[] {
-  return [...envelopes].sort((a, b) => {
-    // Treat undefined messageType as non-prekey (ciphertext comes after prekey_bundle)
-    const aIsPreKey = a.messageType === 'prekey_bundle' ? 0 : 1;
-    const bIsPreKey = b.messageType === 'prekey_bundle' ? 0 : 1;
-    return aIsPreKey - bIsPreKey;
-  });
-}
-
-/**
- * Detect actual message type from ciphertext for envelope metadata
- *
- * PreKeyMessages (first messages) should have messageType: 'prekey_bundle'
- * Regular ratchet messages should have messageType: 'ciphertext'
- *
- * @param ciphertext - The encrypted message content (string or Uint8Array)
- * @returns 'prekey_bundle' for PreKeyMessages, 'ciphertext' for regular messages
- */
-function getEnvelopeMessageType(ciphertext: string | Uint8Array): 'prekey_bundle' | 'ciphertext' {
-  const text = typeof ciphertext === 'string' ? ciphertext : utf8Decode(ciphertext);
-
-  // Binary protobuf format: base64 decode, check first protobuf tag
-  try {
-    const bytes = CryptoUtils.base64ToBytes(text as Base64);
-    if (bytes.length >= 2) {
-      const firstTag = bytes[1];
-      // PreKeySignalProtocolMessage: first tag is 0x08 (field 1 uint32) or 0x12 (field 2 bytes)
-      if (firstTag === 0x08 || firstTag === 0x12) {
-        return 'prekey_bundle';
-      }
-    }
-  } catch {
-    // Not valid base64 binary
-  }
-
-  return 'ciphertext';
-}
-
-/**
- * Give a send error the logical-send identifier of its send, so
- * `isOutgoingMessageError` is true for it.
- */
-export function attachClientMessageId(error: unknown, clientMessageId: string): Error {
-  const normalized = error instanceof Error ? error : new Error(String(error));
-  try {
-    Object.defineProperty(normalized, 'clientMessageId', {
-      configurable: true,
-      enumerable: true,
-      value: clientMessageId,
-    });
-    return normalized;
-  } catch {
-    const wrapped = new Error(normalized.message);
-    wrapped.name = normalized.name;
-    Object.defineProperty(wrapped, 'clientMessageId', {
-      enumerable: true,
-      value: clientMessageId,
-    });
-    return wrapped;
-  }
-}
-
-/**
- * Detect if an error is a stale session error from the server
- *
- * The relay returns STALE_DEVICE when a PreKeyMessage uses an outdated
- * registration ID.
- *
- * This SDK validates registration IDs at the relay boundary. Stale-prekey
- * detection remains client-side through authentication failure and retry.
- *
- * @param error - The error to check
- * @returns True if error indicates stale session requiring bundle refresh
- */
-function isStaleSessionError(error: unknown): error is { data: StaleSessionErrorData } {
-  if (error && typeof error === 'object' && 'data' in error) {
-    const data = (error as { data: unknown }).data;
-    if (data && typeof data === 'object' && 'code' in data) {
-      const code = (data as { code: string }).code;
-      return code === 'STALE_DEVICE';
-    }
-  }
-  return false;
-}
-
-class SealedSenderRecipientRejectedError extends Error {
-  constructor() {
-    super('Sealed sender recipient was not accepted');
-    this.name = 'SealedSenderRecipientRejectedError';
-  }
-}
-
-function isConclusiveDeviceRejection(error: unknown): boolean {
-  return (
-    isStaleSessionError(error) ||
-    error instanceof SealedSenderRecipientRejectedError ||
-    signalRelayDeviceRefusal(error)?.code === 'STALE_DEVICE'
-  );
-}
-
-/** True when the relay refused this post because of the device that it names. */
-function isRefusalOfDevice(error: unknown, message: StoredOutgoingDeviceMessage): boolean {
-  const refusal = signalRelayDeviceRefusal(error);
-  return (
-    refusal?.userId === message.recipientUserId && refusal.deviceId === message.recipientDeviceId
-  );
-}
-
-/**
- * The transport identity of the repair of a refused pre-message or sync copy.
- * The repair payload changed, so it needs an identity that the relay has not
- * seen: `<id>:repair:1` for the first repair, and the next number for each
- * later one.
- */
-function repairMessageId(refusedId: string): string {
-  const repair = /^(.*):repair:(\d+)$/u.exec(refusedId);
-  return repair ? `${repair[1]!}:repair:${Number(repair[2]) + 1}` : `${refusedId}:repair:1`;
-}
-
-/** The encrypted bytes of a resend, without the retry request that it answers. */
-type EncryptedResend = Omit<StoredRetryResend, keyof RetryResendTarget | 'attempt'>;
-
-/**
- * The options of one resend encryption. `senderKeyHandoff` names the own
- * sender key of the raw group that the content carries.
- */
-interface ResendOptions {
-  timestamp: number;
-  contentHint?: ContentHint;
-  senderKeyHandoff?: { groupId: string; senderKeyId: string; generation: number };
-  /** The operation epoch of the resend. Without it, the current time. */
-  operationEpochMilliseconds?: number;
-}
+import { RECIPIENT_DEVICE_LIST_FRESH_MILLISECONDS, syncMessageId, recipientSendEnd, recipientDestinations, manualResendOrderKey, endedManualResendIntent, planManualResend, manualResendDestinations, manualResendResult, isDestinationList, storedRefusal, syncDestination, RECIPIENT_DEVICE_LIST_MAXIMUM_AGE_MILLISECONDS, storedDeviceSetUnresolved, declaredDeviceKey, acceptedSyncDevices, unremovedDeviceIds, DeferredPost, sortEnvelopesForDecryption, getEnvelopeMessageType, attachClientMessageId, SealedSenderRecipientRejectedError, isConclusiveDeviceRejection, isRefusalOfDevice, repairMessageId, retryResendAttemptId, attachmentMetadataFromOptions, pointerHasAttachmentMetadata, attachmentPointerOf, type OwnDeviceListChange, type ManualResendPlan, type DevicePostControl, type PreparedSealedBody, type SenderKeyHandoffDistribution, type PreMessageRepair, type SyncCopyRepair, type DeclaredPhaseRun, type SyncPayloadTarget, type DirectIntentPosts, type RecipientDeviceList, type EncryptedResend, type ResendOptions, type SealedSenderProvider, type SessionEstablisher, type StaleSessionRefresher, type SendSessionCallbacks, type ExpiredSessionReplacer, type ExpiredSessionReplacement, type EndorsementRefresher, type GroupSendBarrierChecker, type ReceiveCommit, type EnvelopeCommitOptions, type CommittedSender, type CommittedContent, type EnvelopeCommit, type GroupContentDecision } from "./cipher-contracts";
 
 
-/** The client message ID of one attempt of a stored resend or null message. */
-function retryResendAttemptId(resend: StoredRetryResend): string {
-  const id =
-    resend.kind === 'resend'
-      ? retryResendClientMessageId(resend.retryId)
-      : retryNullMessageClientMessageId(resend.retryId);
-  return retryAttemptClientMessageId(id, resend.attempt);
-}
-
-/**
- * The pointer metadata that a binary send takes from its options. The upload
- * puts each field in the pointer unchanged, and a repeat compares the fields
- * with the stored pointer.
- */
-function attachmentMetadataFromOptions(options?: SendOptions) {
-  return {
-    contentType: options?.mimeType || 'application/octet-stream',
-    blurHash: options?.blurHash,
-    thumbnail: options?.thumbnail,
-    width: options?.width,
-    height: options?.height,
-    durationMs: options?.durationMs,
-    waveform: options?.waveform,
-    fileName: options?.fileName,
-    caption: options?.caption,
-    isViewOnce: options?.isViewOnce,
-    flags: options?.flags,
-    clientUuid: options?.clientUuid,
-    cdnNumber: options?.cdnNumber,
-  };
-}
-
-/**
- * Whether a stored pointer has the metadata of the options of a repeat. A
- * field that the options omit must be absent from the pointer, except
- * `clientUuid`: the upload generates one when the options give none.
- */
-function pointerHasAttachmentMetadata(
-  pointer: MediaAttachmentPointer,
-  metadata: ReturnType<typeof attachmentMetadataFromOptions>
-): boolean {
-  const fields = pointer as unknown as Record<string, unknown>;
-  return Object.entries(metadata).every(
-    ([key, value]) =>
-      (key === 'clientUuid' && value === undefined) ||
-      JSON.stringify(fields[key]) === JSON.stringify(value)
-  );
-}
-
-/** The pointer of a serialized attachment message. */
-function attachmentPointerOf(message: string): MediaAttachmentPointer {
-  const pointer = parseMediaAttachmentMessage(message)?.attachment;
-  if (!pointer) throw new Error('The attachment message of the send is not valid');
-  return pointer;
-}
-
-/**
- * Sealed sender context provider callback
- *
- * Provides the sender certificate and identity key pair needed for sealing.
- * Injected by SignalProtocolClient so the cipher does not need to manage certificate
- * caching or key lookup directly.
- *
- * @returns Sender certificate (base64), sender private key (bytes), and config
- */
-export type SealedSenderProvider = SealedSenderProviderContract;
-
-/**
- * Callback for reconciling a recipient's sessions with the relay's device list
- * Allows SignalProtocolClient to inject its session establishment logic. When
- * the send already read the recipient's devices, it passes them, and the
- * callback does not read the list again.
- */
-export type SessionEstablisher = (
-  recipientUserId: string,
-  listedDevices?: readonly GroupMemberDevice[]
-) => Promise<{
-  /** Device IDs the relay lists as receiving for the recipient */
-  activeDevices: number[];
-  establishedDevices: number[];
-  failedDevices: number[];
-  failedDeviceErrors: Array<{ deviceId: number; error: Error }>;
-}>;
-
-/**
- * Callback for refreshing a stale session after STALE_DEVICE error
- *
- * Stale-device recovery:
- * 1. Archive the stale session (preserves for delayed message decryption)
- * 2. Fetch fresh prekey bundle from server
- * 3. Establish new session with fresh keys
- *
- * @param recipientUserId - User ID whose session needs refresh
- * @param recipientDeviceId - Device ID that returned stale error
- * @returns True if session was successfully refreshed
- */
-export type StaleSessionRefresher = (
-  recipientUserId: string,
-  recipientDeviceId: number
-) => Promise<boolean>;
-
-/**
- * The session callbacks of a send. The client binds them to the hooks of the
- * work that sends, so a resend in relay work calls the app through that work.
- */
-export interface SendSessionCallbacks {
-  establishSessions: SessionEstablisher;
-  refreshStaleSession: StaleSessionRefresher;
-  replaceExpiredSession: ExpiredSessionReplacer;
-}
-
-/**
- * Callbacks for replacing a session that Sesame refuses for a send because it
- * is unacknowledged and older than the send limit (SESAME §4.2, MAXSEND).
- * The send fetches each bundle that it needs before it starts the first
- * session, so a failed fetch changes no session.
- */
-export interface ExpiredSessionReplacer {
-  /**
-   * Fetch a fresh prekey bundle of the device. Resolves to null when the
-   * Relay has none. Writes nothing.
-   */
-  fetchBundle(recipientUserId: string, recipientDeviceId: number): Promise<PreKeyBundle | null>;
-  /**
-   * Replace the sessions, all or none. Each replacement names the base key
-   * of the refused session. A session that no longer has that base key, or
-   * that received a message, is kept. Each new session archives the old
-   * session in its record write, so a late reply on the old session still
-   * decrypts. A failure before the first write changes no session.
-   */
-  replaceSessions(
-    recipientUserId: string,
-    replacements: readonly ExpiredSessionReplacement[]
-  ): Promise<void>;
-}
-
-/** One refused session and the bundle of its replacement. */
-export interface ExpiredSessionReplacement {
-  deviceId: number;
-  baseKey: string;
-  bundle: PreKeyBundle;
-}
-
-/**
- * Callback for refreshing group send endorsements before V2 sealed sender send.
- *
- * Called when `shouldRefreshEndorsements()` indicates refresh is needed.
- * The implementation should fetch endorsements from the server and cache them.
- *
- * @param groupId - Group identifier
- * @param memberUserIds - User IDs of all group members to endorse (excluding self)
- * @returns true if endorsements were refreshed, false on failure
- *
- */
-export type EndorsementRefresher = (groupId: string, memberUserIds: string[]) => Promise<boolean>;
-export type GroupSendBarrierChecker = (groupId: string) => Promise<void>;
-
-/**
- * The receive record that a decrypt commits with its ratchet step, and the
- * admission that runs the decrypt.
- */
-export interface ReceiveCommit {
-  /** The receive record ID: the delivered fingerprint of the envelope. */
-  readonly workId: string;
-  /**
-   * Build the record seed for the envelope that the decrypt opens. The
-   * envelope is the inner envelope of a seal. It never throws.
-   */
-  readonly seed: (envelope: Envelope, arrivedSealed: boolean) => ReceiveWorkSeed;
-  /**
-   * Run the decrypt under the receive admission. Null when the queue has no
-   * room: then nothing is decrypted.
-   *
-   * @param groupId - The raw group of a sender-key message, or null
-   */
-  readonly admit: <T>(groupId: string | null, decrypt: () => Promise<T>) => Promise<{ value: T } | null>;
-}
-
-/** The options of one envelope commit. */
-export interface EnvelopeCommitOptions {
-  /** The trust roots of an unidentified_sender envelope. */
-  sealedSender?: import('./config').SealedSenderConfig | undefined;
-  /** When it aborts while the commit waits for a lock, the commit throws SignalProtocolRelayWorkStopped. */
-  stopSignal?: AbortSignal | undefined;
-  /** The receive record to commit. Without it, the decrypt commits no record. */
-  work?: ReceiveCommit | undefined;
-}
-
-/** The sender of committed content. */
-export interface CommittedSender {
-  /** The envelope ID, or the sender and the admission time for an envelope with no ID. */
-  readonly messageId: string;
-  readonly senderUserId: string;
-  readonly senderDeviceId: number;
-}
-
-/** Content that a decrypt committed, checked, and whose distribution installed. */
-export interface CommittedContent extends CommittedSender {
-  readonly messageType: DecryptedEnvelope['messageType'];
-  readonly serverTimestamp?: number;
-  readonly arrivedSealed: boolean;
-  readonly plaintext: string;
-  readonly inspected: InspectedSignalProtocolContent;
-  /** The raw group of the sender key that decrypted the content, or null. */
-  readonly transportGroupId: string | null;
-  /** The raw group of a distribution that the content carries, or null. */
-  readonly distributionGroupId: string | null;
-  /** The time of the first durable admission. */
-  readonly receivedAt: number;
-}
-
-/** The result of one envelope commit. */
-export type EnvelopeCommit =
-  | {
-      readonly kind: 'committed';
-      /** The committed receive record. Null with no `work`. */
-      readonly record: ReceiveWorkRecord | null;
-      /** True when a stored record gave the content, with no ratchet step. */
-      readonly reused: boolean;
-      readonly content: CommittedContent;
-    }
-  /** The queue has no room. Nothing is decrypted. */
-  | { readonly kind: 'refused' }
-  /** The record holds no content any more: the application got it. */
-  | { readonly kind: 'settled'; readonly record: ReceiveWorkRecord }
-  /**
-   * The content failed a check after its commit. The ratchet step is spent,
-   * and no distribution installed.
-   */
-  | ({
-      readonly kind: 'denied';
-      readonly error: Error;
-      readonly record: ReceiveWorkRecord | null;
-    } & CommittedSender);
-
-/** The group decision on committed content. */
-export type GroupContentDecision =
-  | { readonly kind: 'authorized'; readonly groupId: string | null }
-  | { readonly kind: 'denied'; readonly error: GroupReceiveRefusedError }
-  | {
-      readonly kind: 'unavailable';
-      readonly error: GroupReceiveUnavailableError;
-      /** The raw group whose state must update first. */
-      readonly groupId: string;
-    };
+export {
+  RECIPIENT_DEVICE_LIST_FRESH_MILLISECONDS,
+  sortEnvelopesForDecryption,
+  attachClientMessageId,
+  type OwnDeviceListChange,
+  type SealedSenderProvider,
+  type SessionEstablisher,
+  type StaleSessionRefresher,
+  type SendSessionCallbacks,
+  type ExpiredSessionReplacer,
+  type ExpiredSessionReplacement,
+  type EndorsementRefresher,
+  type GroupSendBarrierChecker,
+  type ReceiveCommit,
+  type EnvelopeCommitOptions,
+  type CommittedSender,
+  type CommittedContent,
+  type EnvelopeCommit,
+  type GroupContentDecision,
+} from "./cipher-contracts";
 
 /**
  * SignalProtocolServiceCipher - Routes encryption and decryption to appropriate ciphers
@@ -1234,112 +308,50 @@ export class SignalProtocolServiceCipher {
     return CryptoUtils.bytesToBase64(plaintextBytes);
   }
 
-  /**
-   * Post sync copies to own devices, with no intent.
-   *
-   * @returns Each own device whose copy the relay accepted, with the
-   *   registration that the accepted copy named. A copy that named no
-   *   registration, or that left the send, gives no device.
-   * @throws The error of the first failed device. The `accepted` list of
-   *   the target holds the devices whose copy the relay accepted before the
-   *   failure.
-   */
-  private async uploadSyncMessages(
-    syncMessages: SesameMessage[],
-    payloadBytes: Uint8Array,
-    timestamp: number,
-    target?: SyncPayloadTarget
-  ): Promise<GroupKeySyncDevice[]> {
-    const stopSignal = target?.stopSignal;
-    const signalProtocolRelay = this.signalProtocolRelay;
-    if (!signalProtocolRelay || syncMessages.length === 0) {
-      return [];
-    }
-
-    const prepared = await Promise.all(
-      syncMessages.map((message) => this.prepareStoredSyncMessage(message))
-    );
-    // The copy that a stale repair posts in place of the first copy.
-    const replacements = new Map<number, StoredOutgoingDeviceMessage>();
-    const repair: SyncCopyRepair = {
-      sessions: this.sessionCallbacks,
-      rebuild: async (deviceId) => {
-        const [message] = await this.sesameManager.sendToLocalOtherDevices(payloadBytes, {
-          clientTimestamp: timestamp,
-          includeSyncMessages: false,
-          listedDeviceIds: [deviceId],
-        });
-        const fresh = message && (await this.prepareStoredSyncMessage(message));
-        if (fresh) replacements.set(deviceId, fresh);
-        return fresh;
+  private cipherSyncHost(): CipherSyncOps.CipherSyncHost {
+    const self = this;
+    return {
+      userId: this.userId,
+      deviceId: this.deviceId,
+      lock: this.lock,
+      storage: this.storage,
+      sesameManager: this.sesameManager,
+      signalProtocolRelay: this.signalProtocolRelay,
+      logger: this.logger,
+      get sessionCallbacks() {
+        return self.sessionCallbacks;
       },
+      get groupKeySyncReceiver() {
+        return self.groupKeySyncReceiver;
+      },
+      get firstSyncReceiver() {
+        return self.firstSyncReceiver;
+      },
+      getResolvedContentAdapter: () => this.getResolvedContentAdapter(),
+      declaresDeviceSets: () => this.declaresDeviceSets(),
+      localOwnDevices: () => this.localOwnDevices(),
+      readOwnDeviceList: (sessions, stopSignal) => this.readOwnDeviceList(sessions, stopSignal),
+      sendDeclaredSyncPayload: (payloadBytes, timestamp, target) =>
+        this.sendDeclaredSyncPayload(payloadBytes, timestamp, target),
+      sendPhase: (messages, task, phase, stopSignal) =>
+        this.sendPhase(messages, task, phase, stopSignal),
+      postToSignalProtocolRelay: (send, sealed, control) =>
+        this.postToSignalProtocolRelay(send, sealed, control),
+      inRepairTurn: (userId, operation) => this.inRepairTurn(userId, operation),
+      archiveDeviceSession: (userId, deviceId, stopSignal) =>
+        this.archiveDeviceSession(userId, deviceId, stopSignal),
+      postSyncCopy: (signalProtocolRelay, message, control) =>
+        this.postSyncCopy(signalProtocolRelay, message, control),
     };
-    const posted = await this.sendPhase(
-      prepared,
-      async (message) => {
-        const control = {
-          ...(stopSignal && { stopSignal }),
-          ...(target?.checkCopy && { checkCopy: target.checkCopy }),
-        };
-        if (!(await this.postSyncMessage(signalProtocolRelay, message, control, repair))) return undefined;
-        const copy = replacements.get(message.recipientDeviceId) ?? message;
-        target?.accepted?.push(...acceptedSyncDevices([copy]));
-        target?.acceptedDeviceIds?.push(copy.recipientDeviceId);
-        return copy;
-      },
-      'sync',
-      stopSignal
-    );
-    return acceptedSyncDevices(posted);
   }
 
-  /** A stored sync copy that names the registration of the own device's current session. */
   private async prepareStoredSyncMessage(
     message: SesameMessage,
     clientMessageId?: string
   ): Promise<StoredOutgoingDeviceMessage> {
-    const stored: StoredOutgoingDeviceMessage = {
-      recipientUserId: message.recipientUserId,
-      recipientDeviceId: message.recipientDeviceId,
-      timestamp: message.timestamp,
-      ...(clientMessageId !== undefined && { clientMessageId }),
-      ciphertext:
-        typeof message.ciphertext === 'string'
-          ? message.ciphertext
-          : CryptoUtils.bytesToBase64(message.ciphertext),
-      messageType: getEnvelopeMessageType(message.ciphertext),
-    };
-    const registrationId = await this.sesameManager.getRemoteRegistrationId(
-      message.recipientUserId,
-      message.recipientDeviceId
-    );
-    if (registrationId !== undefined) stored.recipientRegistrationId = registrationId;
-    return stored;
+    return CipherSyncOps.prepareStoredSyncMessage(this.cipherSyncHost(), message, clientMessageId);
   }
 
-  /**
-   * Post one sync copy to an own device, identified, with the registration
-   * of the device's session. When the relay refuses the device as stale, the
-   * session of the device is refreshed once, `repair.rebuild` encrypts the
-   * transcript again for the device, the new copy replaces the refused copy
-   * in the intent named by `repair.intentId`, and the new copy is posted
-   * under a repair ID. When the relay refuses the new copy as stale too, the
-   * session of the device is archived, the copy leaves the intent, and a
-   * warning is logged. The post then resolves, so the send completes without
-   * the copy.
-   *
-   * `gate` gives the `beforeRequest` of each copy by its client message ID,
-   * or by `undefined` for a copy that has no ID. Without `gate`, each copy
-   * uses the `beforeRequest` of `control`.
-   *
-   * @returns The relay receipt of the copy or of its repaired copy, or
-   *   undefined when the copy left the intent. A copy leaves the intent when
-   *   the relay refuses its repaired copy too, or when the send has no
-   *   transcript to repair it with.
-   * @throws {EncryptionError} SESSION_ESTABLISHMENT_FAILED when the refresh
-   *   fails or the rebuild gives the device no copy. The copy stays in the
-   *   intent, so a replay posts it again.
-   */
   private async postSyncMessage(
     signalProtocolRelay: SignalProtocolRelayServer,
     message: StoredOutgoingDeviceMessage,
@@ -1347,148 +359,22 @@ export class SignalProtocolServiceCipher {
     repair: SyncCopyRepair,
     gate?: (postMessageId: string | undefined) => () => Promise<void>
   ): Promise<SignalProtocolRelayPostAcceptance | undefined> {
-    const controlOf = (copy: StoredOutgoingDeviceMessage): DevicePostControl =>
-      gate ? { ...control, beforeRequest: gate(copy.clientMessageId) } : control;
-    try {
-      return await this.postSyncCopy(signalProtocolRelay, message, controlOf(message));
-    } catch (error) {
-      if (!isConclusiveDeviceRejection(error)) throw error;
-    }
-    let refused = message;
-    const sessions = repair.sessions;
-    const replacement = sessions
-      ? await this.inRepairTurn(message.recipientUserId, () =>
-          this.repairRefusedSyncCopyInTurn(message, repair, sessions)
-        )
-      : undefined;
-    if (replacement === 'no-transcript') return undefined;
-    if (replacement) {
-      try {
-        return await this.postSyncCopy(signalProtocolRelay, replacement, controlOf(replacement));
-      } catch (error) {
-        if (!isConclusiveDeviceRejection(error)) throw error;
-      }
-      refused = replacement;
-    }
-    await this.archiveDeviceSession(
-      refused.recipientUserId,
-      refused.recipientDeviceId,
-      control.stopSignal
+    return CipherSyncOps.postSyncMessage(
+      this.cipherSyncHost(),
+      signalProtocolRelay,
+      message,
+      control,
+      repair,
+      gate
     );
-    if (repair.intentId !== undefined) {
-      const removed = [refused.recipientDeviceId];
-      await reconcileOutgoingSyncMessages(this.storage, repair.intentId, removed, []);
-    }
-    this.logger.warn('The relay refused a sync copy to a stale own device', {
-      category: 'E2EE',
-      data: { deviceId: refused.recipientDeviceId },
-    });
-    return undefined;
   }
 
-  /**
-   * Refresh the session of an own device that refused a sync copy as stale,
-   * encrypt the transcript again for the device, and replace the stored copy
-   * before its post. The refused ciphertext is never posted again. When the
-   * send has no transcript, the stored copy leaves the intent and the
-   * refreshed session stays.
-   *
-   * @returns The new copy, or `no-transcript` when the copy left the intent
-   * @throws {EncryptionError} SESSION_ESTABLISHMENT_FAILED when the refresh
-   *   fails or the rebuild gives the device no copy. The stored copy stays,
-   *   and the refreshed session is not archived.
-   */
-  private async repairRefusedSyncCopyInTurn(
-    refused: StoredOutgoingDeviceMessage,
-    repair: SyncCopyRepair,
-    sessions: SendSessionCallbacks
-  ): Promise<StoredOutgoingDeviceMessage | 'no-transcript'> {
-    const refreshed = await sessions.refreshStaleSession(
-      refused.recipientUserId,
-      refused.recipientDeviceId
-    );
-    if (!refreshed) {
-      throw new EncryptionError(
-        'Failed to refresh a rejected own device',
-        EncryptionErrorCode.SESSION_ESTABLISHMENT_FAILED,
-        { recipientUserId: refused.recipientUserId }
-      );
-    }
-    const fresh = await repair.rebuild(refused.recipientDeviceId);
-    if (fresh === 'no-transcript') {
-      if (repair.intentId !== undefined) {
-        const removed = [refused.recipientDeviceId];
-        await reconcileOutgoingSyncMessages(this.storage, repair.intentId, removed, []);
-      }
-      return fresh;
-    }
-    if (!fresh) {
-      throw new EncryptionError(
-        'Failed to encrypt a sync copy again for a refreshed own device',
-        EncryptionErrorCode.SESSION_ESTABLISHMENT_FAILED,
-        { recipientUserId: refused.recipientUserId }
-      );
-    }
-    if (refused.clientMessageId !== undefined) {
-      fresh.clientMessageId = repairMessageId(refused.clientMessageId);
-    }
-    if (repair.intentId !== undefined) {
-      const removed = [refused.recipientDeviceId];
-      await reconcileOutgoingSyncMessages(this.storage, repair.intentId, removed, [fresh]);
-    }
-    return fresh;
-  }
-
-  /**
-   * Send one relay request of a sync copy to an own device.
-   *
-   * @returns The relay receipt of the post
-   */
   private async postSyncCopy(
     signalProtocolRelay: SignalProtocolRelayServer,
     message: StoredOutgoingDeviceMessage,
     control: DevicePostControl
   ): Promise<SignalProtocolRelayPostAcceptance> {
-    control.checkCopy?.(message);
-    // The transport gates a repeat by the ID that the posted envelope carries.
-    const release =
-      control.beforeRequest && message.clientMessageId !== undefined
-        ? admitRequestsFor(signalProtocolRelay, message.clientMessageId, control.beforeRequest)
-        : undefined;
-    try {
-      return await this.postSyncCopyRequest(signalProtocolRelay, message, control);
-    } finally {
-      release?.();
-    }
-  }
-
-  private postSyncCopyRequest(
-    signalProtocolRelay: SignalProtocolRelayServer,
-    message: StoredOutgoingDeviceMessage,
-    control: DevicePostControl
-  ): Promise<SignalProtocolRelayPostAcceptance> {
-    return this.postToSignalProtocolRelay(
-      () =>
-        signalProtocolRelay.send({
-          targetUserId: message.recipientUserId,
-          targetDeviceId: message.recipientDeviceId,
-          senderUserId: this.userId,
-          senderDeviceId: this.deviceId,
-          ciphertext: message.ciphertext,
-          messageType: message.messageType,
-          deliveryClass: 'background-sync',
-          timestamp: message.timestamp,
-          ...(message.clientMessageId !== undefined && {
-            clientMessageId: message.clientMessageId,
-          }),
-          ...(message.recipientRegistrationId !== undefined && {
-            recipientRegistrationId: message.recipientRegistrationId,
-          }),
-          ...(control.declaredDeviceIds && { declaredDeviceIds: control.declaredDeviceIds }),
-        }),
-      false,
-      control
-    );
+    return CipherSyncOps.postSyncCopy(this.cipherSyncHost(), signalProtocolRelay, message, control);
   }
 
   /**
@@ -1551,102 +437,34 @@ export class SignalProtocolServiceCipher {
   }
 
   /**
-   * Post a sync payload to this account's other devices. The timestamp is the
-   * epoch of the sync. A caller that passes an application-supplied time
-   * checks it first, as a new send checks its timestamp.
-   */
-  private async sendSyncPayloadToLocalOtherDevices(
-    payloadBytes: Uint8Array,
-    timestamp: number,
-    target?: SyncPayloadTarget
-  ): Promise<GroupKeySyncDevice[]> {
-    if (!this.signalProtocolRelay) {
-      return [];
-    }
-    if (this.declaresDeviceSets()) {
-      return this.sendDeclaredSyncPayload(payloadBytes, timestamp, target);
-    }
-
-    const listed = await this.readOwnDeviceList(this.sessionCallbacks, target?.stopSignal);
-    const syncMessages = await this.sesameManager.sendToLocalOtherDevices(payloadBytes, {
-      clientTimestamp: timestamp,
-      includeSyncMessages: false,
-      listedDeviceIds: listed
-        .map((device) => device.deviceId)
-        .filter((deviceId) => target?.deviceIds?.includes(deviceId) ?? true),
-    });
-    return this.uploadSyncMessages(syncMessages, payloadBytes, timestamp, target);
-  }
-
-  /**
    * The other own devices that have a local device record not marked
    * removed, each with the registration of its current session when the
    * session names one.
    */
   async localOwnSyncDevices(): Promise<Array<{ deviceId: number; registrationId?: number }>> {
-    const devices = [];
-    for (const { deviceId } of await this.localOwnDevices()) {
-      const registrationId = await this.sesameManager.getRemoteRegistrationId(
-        this.userId,
-        deviceId
-      );
-      devices.push({ deviceId, ...(registrationId !== undefined && { registrationId }) });
-    }
-    return devices;
+    return CipherSyncOps.localOwnSyncDevices(this.cipherSyncHost());
   }
 
   /**
    * Post the key of one managed group to the other own devices, through
-   * the identified sync copy path. On a relay that compares device sets, a
-   * send to every own device reads the own list once when this device holds
-   * no own device record, because a sync post alone never learns of an own
-   * device.
-   *
-   * @param input - The group master key and the revision at the send
-   * @param deviceIds - The own devices to post to. Without it, the send
-   *   posts to each own device.
-   * @param stopSignal - The stop signal of the send. No post or wait starts
-   *   after it aborts.
-   * @returns Each own device whose copy the relay accepted, with the
-   *   registration that the accepted copy named
-   * @throws When the send fails or stops. Each error of the send, also one
-   *   from before the first post, carries the devices whose copy the relay
-   *   accepted before the failure, which `syncDevicesAcceptedBefore` reads.
+   * the identified sync copy path.
    */
   async sendGroupKeySyncToLocalOtherDevices(
     input: GroupKeySyncInput,
     deviceIds?: readonly number[],
     stopSignal?: AbortSignal
   ): Promise<GroupKeySyncDevice[]> {
-    const accepted: GroupKeySyncDevice[] = [];
-    try {
-      const timestamp = Date.now();
-      const payloadBytes = this.getResolvedContentAdapter().serializeGroupKeySync(input);
-      return await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, timestamp, {
-        ...(deviceIds && { deviceIds }),
-        readOwnListWithoutRecord: deviceIds === undefined,
-        ...(stopSignal && { stopSignal }),
-        accepted,
-      });
-    } catch (error) {
-      throw withAcceptedSyncDevices(error, accepted);
-    }
+    return CipherSyncOps.sendGroupKeySyncToLocalOtherDevices(
+      this.cipherSyncHost(),
+      input,
+      deviceIds,
+      stopSignal
+    );
   }
 
   /**
    * Send a serialized first sync to one listed own device (wire contract
-   * section 11.4). The send reads the own device list first, which also
-   * opens a session with each listed own device. On a relay that compares
-   * device sets, the copy declares each recorded own device.
-   *
-   * @param payloadBytes - The serialized first-sync content
-   * @param deviceId - The own device that gets the copy
-   * @param timestamp - The epoch of the copy
-   * @returns `accepted` when the relay accepted the copy of the device,
-   *   `unlisted` when the own list does not name the device, and
-   *   `not-accepted` when the device got no accepted copy
-   * @throws SignalProtocolRelayWorkStopped when the stop signal aborts before a request
-   * @throws The error of `checkCopy`, before the post that it refuses
+   * section 11.4).
    */
   async sendFirstSyncToOwnDevice(
     payloadBytes: Uint8Array,
@@ -1657,54 +475,44 @@ export class SignalProtocolServiceCipher {
       readonly checkCopy?: (copy: StoredOutgoingDeviceMessage) => void;
     } = {}
   ): Promise<'accepted' | 'unlisted' | 'not-accepted'> {
-    const { stopSignal, checkCopy } = options;
-    if (!this.signalProtocolRelay) return 'not-accepted';
-    if (stopSignal?.aborted) throw new SignalProtocolRelayWorkStopped();
-    const listed = await this.readOwnDeviceList(this.sessionCallbacks, stopSignal);
-    if (!listed.some((device) => device.deviceId === deviceId)) return 'unlisted';
-    if (stopSignal?.aborted) throw new SignalProtocolRelayWorkStopped();
-    const acceptedDeviceIds: number[] = [];
-    const target: SyncPayloadTarget = {
-      deviceIds: [deviceId],
-      acceptedDeviceIds,
-      ...(stopSignal && { stopSignal }),
-      ...(checkCopy && { checkCopy }),
-    };
-    if (this.declaresDeviceSets()) {
-      await this.sendDeclaredSyncPayload(payloadBytes, timestamp, target);
-    } else {
-      const syncMessages = await this.sesameManager.sendToLocalOtherDevices(payloadBytes, {
-        clientTimestamp: timestamp,
-        includeSyncMessages: false,
-        listedDeviceIds: [deviceId],
-      });
-      await this.uploadSyncMessages(syncMessages, payloadBytes, timestamp, target);
-    }
-    return acceptedDeviceIds.includes(deviceId) ? 'accepted' : 'not-accepted';
+    return CipherSyncOps.sendFirstSyncToOwnDevice(
+      this.cipherSyncHost(),
+      payloadBytes,
+      deviceId,
+      timestamp,
+      options
+    );
   }
 
   async sendReadSyncToLocalOtherDevices(entries: ReadSyncEntryInput[]): Promise<void> {
-    if (entries.length === 0) {
-      return;
-    }
-
+    if (entries.length === 0) return;
     const timestamp = Date.now();
     const payloadBytes = this.getResolvedContentAdapter().serializeReadSync(entries);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, timestamp);
+    await CipherSyncOps.sendSyncPayloadToLocalOtherDevices(
+      this.cipherSyncHost(),
+      payloadBytes,
+      timestamp
+    );
   }
 
   async sendViewOnceOpenSyncToLocalOtherDevices(entry: ViewOnceOpenSyncInput): Promise<void> {
     const timestamp = Date.now();
     const payloadBytes = this.getResolvedContentAdapter().serializeViewOnceOpenSync(entry);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, timestamp);
+    await CipherSyncOps.sendSyncPayloadToLocalOtherDevices(
+      this.cipherSyncHost(),
+      payloadBytes,
+      timestamp
+    );
   }
 
   async sendMediaAttachmentDeleteSyncToLocalOtherDevices(
     entry: MediaAttachmentDeleteSyncInput
   ): Promise<void> {
-    checkNewSendTimestamp({ timestamp: entry.deletedAt });
-    const payloadBytes = this.getResolvedContentAdapter().serializeMediaAttachmentDeleteSync(entry);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, entry.deletedAt);
+    await CipherSyncOps.sendCheckedTimestampSyncPayload(
+      this.cipherSyncHost(),
+      entry.deletedAt,
+      (adapter) => adapter.serializeMediaAttachmentDeleteSync(entry)
+    );
   }
 
   async sendConfigurationSyncToLocalOtherDevices(
@@ -1712,7 +520,11 @@ export class SignalProtocolServiceCipher {
   ): Promise<void> {
     const timestamp = Date.now();
     const payloadBytes = this.getResolvedContentAdapter().serializeConfigurationSync(configuration);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, timestamp);
+    await CipherSyncOps.sendSyncPayloadToLocalOtherDevices(
+      this.cipherSyncHost(),
+      payloadBytes,
+      timestamp
+    );
   }
 
   async sendUsernameStateSyncToLocalOtherDevices(
@@ -1720,41 +532,51 @@ export class SignalProtocolServiceCipher {
   ): Promise<void> {
     const timestamp = Date.now();
     const payloadBytes = this.getResolvedContentAdapter().serializeUsernameStateSync(usernameState);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, timestamp);
+    await CipherSyncOps.sendSyncPayloadToLocalOtherDevices(
+      this.cipherSyncHost(),
+      payloadBytes,
+      timestamp
+    );
   }
 
   async sendRecipientUsernameSyncToLocalOtherDevices(
     recipientUsername: RecipientUsernameSyncInput
   ): Promise<void> {
-    checkNewSendTimestamp({ timestamp: recipientUsername.learnedAt });
-    const payloadBytes =
-      this.getResolvedContentAdapter().serializeRecipientUsernameSync(recipientUsername);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, recipientUsername.learnedAt);
+    await CipherSyncOps.sendCheckedTimestampSyncPayload(
+      this.cipherSyncHost(),
+      recipientUsername.learnedAt,
+      (adapter) => adapter.serializeRecipientUsernameSync(recipientUsername)
+    );
   }
 
   async sendVerificationStateSyncToLocalOtherDevices(
     verificationState: VerificationStateSyncInput
   ): Promise<void> {
-    checkNewSendTimestamp({ timestamp: verificationState.changedAt });
-    const payloadBytes =
-      this.getResolvedContentAdapter().serializeVerificationStateSync(verificationState);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, verificationState.changedAt);
+    await CipherSyncOps.sendCheckedTimestampSyncPayload(
+      this.cipherSyncHost(),
+      verificationState.changedAt,
+      (adapter) => adapter.serializeVerificationStateSync(verificationState)
+    );
   }
 
   async sendTaskNotificationAckSyncToLocalOtherDevices(
     ack: TaskNotificationAckSyncInput
   ): Promise<void> {
-    checkNewSendTimestamp({ timestamp: ack.acknowledgedAt });
-    const payloadBytes = this.getResolvedContentAdapter().serializeTaskNotificationAckSync(ack);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, ack.acknowledgedAt);
+    await CipherSyncOps.sendCheckedTimestampSyncPayload(
+      this.cipherSyncHost(),
+      ack.acknowledgedAt,
+      (adapter) => adapter.serializeTaskNotificationAckSync(ack)
+    );
   }
 
   async sendBlockedRecipientsSyncToLocalOtherDevices(
     blocked: BlockedRecipientsSyncInput
   ): Promise<void> {
-    checkNewSendTimestamp({ timestamp: blocked.syncedAt });
-    const payloadBytes = this.getResolvedContentAdapter().serializeBlockedRecipientsSync(blocked);
-    await this.sendSyncPayloadToLocalOtherDevices(payloadBytes, blocked.syncedAt);
+    await CipherSyncOps.sendCheckedTimestampSyncPayload(
+      this.cipherSyncHost(),
+      blocked.syncedAt,
+      (adapter) => adapter.serializeBlockedRecipientsSync(blocked)
+    );
   }
 
   /**
@@ -2061,34 +883,7 @@ export class SignalProtocolServiceCipher {
    *   then completes with no delivery. False for other content.
    */
   async consumeGroupKeySync(content: CommittedContent): Promise<boolean> {
-    const sync = content.inspected.sync;
-    if (sync?.type !== 'groupKeySync') return false;
-    const key = sync.groupKey;
-    if (!key || !this.groupKeySyncReceiver) return true;
-    if (
-      !(key.masterKey instanceof Uint8Array) ||
-      key.masterKey.length !== GROUP_KEY_SYNC_MASTER_KEY_LENGTH ||
-      !Number.isSafeInteger(key.revision) ||
-      key.revision < 0
-    ) {
-      this.logger.warn('A group key sync carried a malformed group key', {
-        category: 'E2EE',
-        data: {
-          behavior: 'GROUP_KEY_SYNC_MALFORMED',
-          senderDeviceId: content.senderDeviceId,
-        },
-      });
-      return true;
-    }
-    const registrationId = await this.sesameManager.getRemoteRegistrationId(
-      content.senderUserId,
-      content.senderDeviceId
-    );
-    await this.groupKeySyncReceiver(key, {
-      deviceId: content.senderDeviceId,
-      ...(registrationId !== undefined && { registrationId }),
-    });
-    return true;
+    return CipherSyncOps.consumeGroupKeySyncContent(this.cipherSyncHost(), content);
   }
 
   /**
@@ -2099,64 +894,15 @@ export class SignalProtocolServiceCipher {
     this.firstSyncReceiver = receive;
   }
 
-  /**
-   * Consume committed content that carries a first sync (wire contract
-   * section 11.4). `processIncomingEnvelope`, the Relay subscription and
-   * the receive queue call this method, so they never give that content to
-   * the application. The raw decrypt methods return it unapplied.
-   *
-   * The checks, the callback, and the apply-once record write run under
-   * one lock, so two deliveries of one bundle give one callback.
-   *
-   * The commit of the content refuses a sync message from another account
-   * (`refuseSyncFromOtherAccount`), so this method checks only that the
-   * sender is device 1.
-   *
-   * @param work - The receive work of the queue. The callback then runs as
-   *   app code of that work.
-   * @returns True when the content is a first sync, which the caller then
-   *   completes with no delivery. False for other content.
-   * @throws The error of the callback, with no record written. The caller
-   *   does not complete the content, so it arrives again.
-   */
   async consumeFirstSync(
     content: CommittedContent,
     work?: SignalProtocolRelayWork
   ): Promise<boolean> {
-    const sync = content.inspected.sync;
-    if (sync?.type !== 'firstSync') return false;
-    await acquireUntilStopped(
-      this.lock,
-      'first-sync',
-      () =>
-        consumeFirstSync({
-          storage: this.storage,
-          logger: this.logger,
-          receiver: this.firstSyncReceiver,
-          input: sync.firstSync,
-          senderDeviceId: content.senderDeviceId,
-          ...(work && { call: (receive: () => void | Promise<void>) => work.callApp(receive) }),
-        }),
-      work?.stopSignal
-    );
-    return true;
+    return CipherSyncOps.consumeFirstSyncContent(this.cipherSyncHost(), content, work);
   }
 
-  /**
-   * Apply committed content that carries a verification state sync from
-   * another own device to the pinned identity of its target. See
-   * `applyVerificationStateSync` for the rules. `processIncomingEnvelope`,
-   * the Relay subscription and the receive queue call this method. The
-   * content still goes to the application. Other content is not changed.
-   */
   async applyVerificationStateSync(content: CommittedContent): Promise<void> {
-    await applyVerificationStateSync({
-      storage: this.storage,
-      ownUserId: this.userId,
-      senderUserId: content.senderUserId,
-      sync: content.inspected.sync,
-      logger: this.logger,
-    });
+    return CipherSyncOps.applyVerificationStateSyncContent(this.cipherSyncHost(), content);
   }
 
   /**
@@ -2220,274 +966,39 @@ export class SignalProtocolServiceCipher {
     envelope: Envelope,
     options: EnvelopeCommitOptions = {}
   ): Promise<EnvelopeCommit> {
-    return this.commitAt(envelope, false, options);
+    return CipherReceiveOps.commitEnvelopeAt(this.cipherReceiveHost(), envelope, false, options);
   }
 
-  private async commitAt(
-    envelope: Envelope,
-    arrivedSealed: boolean,
-    options: EnvelopeCommitOptions
-  ): Promise<EnvelopeCommit> {
-    const { stopSignal, work } = options;
-    // Handle sealed sender (unidentified_sender) envelopes by unsealing first
-    if (envelope.messageType === 'unidentified_sender') {
-      const innerEnvelope = await this.unsealEnvelope(envelope, options.sealedSender);
-      // A retry request has no ratchet ciphertext. The caller routes it.
-      if (innerEnvelope.messageType === 'retry_request') {
-        throw new SealedRetryRequestReceived(innerEnvelope);
-      }
-      try {
-        return await this.commitAt(innerEnvelope, true, { ...options, sealedSender: undefined });
-      } catch (error) {
-        attachUnsealedEnvelope(error, innerEnvelope);
-        throw error;
-      }
-    }
-
-    // Validate message type before processing
-    // Server only sends the 5 envelope types. Client-to-client types (typing_indicator,
-    // delivery_receipt, sender_key_distribution) are encrypted Content inside ciphertext.
-    const validMessageTypes = [
-      'prekey_bundle',
-      'ciphertext',
-      'sender_key',
-      'unidentified_sender',
-    ] as const;
-    if (!validMessageTypes.includes(envelope.messageType as (typeof validMessageTypes)[number])) {
-      throw new EncryptionError(
-        `Unknown message type: ${envelope.messageType}`,
-        EncryptionErrorCode.INVALID_CIPHERTEXT,
-        { messageType: envelope.messageType, senderId: envelope.senderUserId }
-      );
-    }
-
-    const lockKey = `decrypt:${envelope.senderUserId}:${envelope.senderDeviceId}`;
-
-    return acquireUntilStopped(this.lock, lockKey, async (): Promise<EnvelopeCommit> => {
-      this.logger.debug('Handling incoming envelope', {
-        category: 'E2EE',
-        data: {
-          envelopeId: envelope.id,
-          senderId: envelope.senderUserId,
-          senderDeviceId: envelope.senderDeviceId,
-          messageType: envelope.messageType,
-        },
-      });
-
-      const existing = work ? await this.storage.getReceiveWork(work.workId) : null;
-      // The application got the content. Only its receipt can wait.
-      if (existing && existing.plaintext === undefined) return { kind: 'settled', record: existing };
-      const seed = work?.seed(envelope, arrivedSealed);
-
-      let plaintext: string;
-      // Set for group messages once the frame's distribution identifier has
-      // been resolved against the local sender key store. The envelope carries
-      // no group, so this is the only place a group becomes known on receive.
-      let transportGroupId: string | null = null;
-      let record: ReceiveWorkRecord | null = existing;
-      if (existing) {
-        // A redelivery of committed content spends no ratchet step.
-        plaintext = existing.plaintext!;
-        if (envelope.messageType === 'sender_key') {
-          transportGroupId =
-            existing.groupId ??
-            (await this.resolveFramedGroup(envelope, envelopeCiphertextBytes(envelope.ciphertext)));
-        }
-      } else {
-        // Route on the envelope type. `sender_key` says "decrypt this as a
-        // framed SenderKeyMessage". It does not say which group, and cannot.
-        // That is the point of not putting a group on the envelope.
-        if (envelope.messageType === 'sender_key') {
-          const group = await this.decryptGroup(envelope, seed, work?.admit, stopSignal);
-          if (group === null) return { kind: 'refused' };
-          plaintext = group.plaintext;
-          transportGroupId = group.groupId;
-        } else {
-          // Pairwise message - use SESAME for session convergence
-          const sesameMessage = this.toSesameMessage(envelope);
-          const decrypt = () => this.decryptPairwise(sesameMessage, seed);
-          const pairwise = work ? await work.admit(null, decrypt) : { value: await decrypt() };
-          if (pairwise === null) return { kind: 'refused' };
-          plaintext = pairwise.value;
-        }
-        if (work) {
-          record = await this.storage.getReceiveWork(work.workId);
-          // An ack after this point must find the content stored.
-          if (!record) throw new Error('The store did not commit the receive record');
-        }
-      }
-
-      // The admission time is the time of the first commit. A retry, a
-      // redelivery, and a restart read the same value, so the receipt
-      // fallback timestamp and the age of waiting content stay fixed.
-      const receivedAt = record?.receivedAt ?? Date.now();
-      const sender = {
-        messageId: envelope.id || `${envelope.senderUserId}-${receivedAt}`,
-        senderUserId: envelope.senderUserId,
-        senderDeviceId: envelope.senderDeviceId,
-      };
-
-      let inspected: InspectedSignalProtocolContent;
-      try {
-        inspected = this.getResolvedContentAdapter().inspectContent(plaintext);
-        this.checkCommittedContent(
-          envelope.senderUserId,
-          envelope.timestamp,
-          inspected,
-          transportGroupId
-        );
-      } catch (error) {
-        // The ratchet step is spent, so a resend cannot repair the content.
-        return { kind: 'denied', error: error as Error, record, ...sender };
-      }
-
-      // Signal installs a distribution from an authenticated session before
-      // it looks at the group: the key decrypts nothing until group content
-      // that names it passes the group checks. A caller record installs
-      // nothing, as in restoreCommitted, so a Relay redelivery that reuses
-      // it gives the distribution to the caller only.
-      const distribution = inspected.senderKeyDistribution;
-      let distributionGroupId: string | null = null;
-      if (distribution && (record === null || isSignalProtocolRelayOrigin(record.origin))) {
-        distributionGroupId = await this.installDistribution(
-          envelope.senderUserId,
-          envelope.senderDeviceId,
-          distribution,
-          stopSignal
-        );
-      } else if (distribution) {
-        distributionGroupId = extractGroupId(distribution.groupId);
-      }
-
-      recordServerClockSample(envelope.serverTimestamp, receivedAt);
-
-      return {
-        kind: 'committed',
-        record,
-        reused: existing !== null,
-        content: {
-          ...sender,
-          messageType: envelope.messageType as CommittedContent['messageType'],
-          ...(envelope.serverTimestamp !== undefined && {
-            serverTimestamp: envelope.serverTimestamp,
-          }),
-          arrivedSealed,
-          plaintext,
-          inspected,
-          transportGroupId,
-          distributionGroupId,
-          receivedAt,
-        },
-      };
-    }, stopSignal);
+  private cipherReceiveHost(): CipherReceiveOps.CipherReceiveHost {
+    const self = this;
+    return {
+      userId: this.userId,
+      deviceId: this.deviceId,
+      lock: this.lock,
+      storage: this.storage,
+      sesameManager: this.sesameManager,
+      senderKeyManager: this.senderKeyManager,
+      groupSenderKeys: this.groupSenderKeys,
+      logger: this.logger,
+      get groupReceiveEvaluator() {
+        return self.groupReceiveEvaluator;
+      },
+      getResolvedContentAdapter: () => this.getResolvedContentAdapter(),
+      getDirectConversationId: (otherUserId) => this.getDirectConversationId(otherUserId),
+      encodeLosslessPlaintext: (bytes) => this.encodeLosslessPlaintext(bytes),
+      installDistribution: (senderUserId, senderDeviceId, distribution, stopSignal) =>
+        this.installDistribution(senderUserId, senderDeviceId, distribution, stopSignal),
+      decryptPairwise: (sesameMessage, seed) => this.decryptPairwise(sesameMessage, seed),
+    };
   }
 
-  /** Open a sealed envelope and return the envelope that it holds. */
-  private async unsealEnvelope(
-    envelope: Envelope,
-    sealedSenderConfig: import('./config').SealedSenderConfig | undefined
-  ): Promise<Envelope> {
-    if (!sealedSenderConfig || sealedSenderConfig.trustRoots.length === 0) {
-      throw new EncryptionError(
-        'Received sealed sender message but no trust roots configured',
-        EncryptionErrorCode.INVALID_CIPHERTEXT,
-        { messageType: envelope.messageType }
-      );
-    }
-
-    // Get recipient's X25519 identity private key for unsealing
-    const identityKeyPair = await this.storage.getIdentityKey();
-    if (!identityKeyPair) {
-      throw new EncryptionError(
-        'No identity key pair for sealed sender decryption',
-        EncryptionErrorCode.DECRYPTION_FAILED
-      );
-    }
-
-    // Convert branded Base64 private key to Uint8Array for sealed sender
-    const recipientPrivateKeyBytes = base64ToBytes(identityKeyPair.dhKey.privateKey);
-
-    const ciphertextStr =
-      typeof envelope.ciphertext === 'string'
-        ? envelope.ciphertext
-        : CryptoUtils.bytesToBase64(envelope.ciphertext);
-
-    const unsealed = await unsealMessage(
-      ciphertextStr,
-      recipientPrivateKeyBytes,
-      this.userId,
-      this.deviceId,
-      sealedSenderConfig,
-      envelope.serverTimestamp,
-      this.logger
-    );
-
-    // Reconstruct envelope with revealed sender identity
-    return reconstructEnvelope(envelope, unsealed);
-  }
-
-  /**
-   * The checks of committed content that run before its distribution
-   * installs: the replay check, sync content from another account, and a
-   * distribution inside a sender-key message.
-   */
-  private checkCommittedContent(
-    senderUserId: string,
-    envelopeTimestamp: number | undefined,
-    inspected: InspectedSignalProtocolContent,
-    transportGroupId: string | null
-  ): void {
-    // Replay attack prevention
-    // Validate envelope.timestamp matches content timestamp after decryption.
-    // A replayed envelope installs no sender key, so the check runs first.
-    const contentTimestamp = inspected?.timestamp;
-    if (
-      envelopeTimestamp !== undefined &&
-      typeof contentTimestamp === 'number' &&
-      envelopeTimestamp !== contentTimestamp
-    ) {
-      throw new EncryptionError(
-        `Timestamp mismatch: envelope=${envelopeTimestamp}, content=${contentTimestamp}. Potential replay attack.`,
-        EncryptionErrorCode.REPLAY_DETECTED
-      );
-    }
-
-    // Sync content is content of the own account. Content from another
-    // account that carries a sync message is refused before it installs a
-    // distribution or any group decision runs.
-    refuseSyncFromOtherAccount(inspected, senderUserId, this.userId);
-
-    if (inspected.senderKeyDistribution && transportGroupId !== null) {
-      throw new EncryptionError(
-        'Sender-key distributions require pairwise encryption',
-        EncryptionErrorCode.INVALID_CIPHERTEXT
-      );
-    }
+  private toSesameMessage(envelope: Envelope): SesameMessage {
+    return CipherReceiveOps.toSesameMessage(this.cipherReceiveHost(), envelope);
   }
 
   /**
    * The committed content of a stored receive record, for the receive queue
    * after the release of the record and for a helper receive. It decrypts nothing.
-   * It runs the content checks again, so a crash between a failed check and
-   * its denied record denies again.
-   *
-   * For a Relay record it installs the distribution of the content again.
-   * One Signal client puts the install in the buffered store of the ratchet step
-   * and writes both in one transaction before the acknowledgment. The local
-   * store contract commits a session
-   * with its receive record, and sender keys apart from it under the group
-   * lock, so the commit stores the record before its install, and an install
-   * can fail after the commit. A redelivery replays the install, but a pass
-   * can complete the record before the redelivery comes, and the key is then
-   * lost. A replay of an installed distribution changes nothing while its
-   * key is the current state or one of the kept previous states. When the
-   * key is neither, the replay installs it again as the current state, and
-   * when the record already holds 5 states, the oldest state goes. Test: "the
-   * subscription handler returns true only after the commit, the sender key
-   * install, and the outcome-1 write". A caller record installs nothing: its
-   * commit gives the distribution to the caller and installs no sender key.
-   * Test: "gives the content once, and the failed message is a duplicate
-   * after a restart".
    *
    * @param record - A record that holds plaintext and its sender.
    * @param stopSignal - Stops the wait for the sender key lock.
@@ -2497,53 +1008,7 @@ export class SignalProtocolServiceCipher {
     record: ReceiveWorkRecord,
     stopSignal?: AbortSignal
   ): Promise<Extract<EnvelopeCommit, { kind: 'committed' | 'denied' }>> {
-    const { plaintext, senderUserId, senderDeviceId, messageType, messageId } = record;
-    if (
-      plaintext === undefined ||
-      senderUserId === undefined ||
-      senderDeviceId === undefined ||
-      messageType === undefined ||
-      messageId === undefined
-    ) {
-      throw new Error('A receive record without content or sender cannot be restored');
-    }
-    const sender = { messageId, senderUserId, senderDeviceId };
-    const transportGroupId = messageType === 'sender_key' ? (record.groupId ?? null) : null;
-    let inspected: InspectedSignalProtocolContent;
-    try {
-      inspected = this.getResolvedContentAdapter().inspectContent(plaintext);
-      this.checkCommittedContent(senderUserId, record.senderTimestamp, inspected, transportGroupId);
-    } catch (error) {
-      return { kind: 'denied', error: error as Error, record, ...sender };
-    }
-    const distribution = inspected.senderKeyDistribution;
-    let distributionGroupId: string | null = null;
-    if (distribution && isSignalProtocolRelayOrigin(record.origin)) {
-      distributionGroupId = await this.installDistribution(
-        senderUserId,
-        senderDeviceId,
-        distribution,
-        stopSignal
-      );
-    } else if (distribution) {
-      distributionGroupId = extractGroupId(distribution.groupId);
-    }
-    return {
-      kind: 'committed',
-      record,
-      reused: true,
-      content: {
-        ...sender,
-        messageType,
-        ...(record.serverTimestamp !== undefined && { serverTimestamp: record.serverTimestamp }),
-        arrivedSealed: record.arrivedSealed === true,
-        plaintext,
-        inspected,
-        transportGroupId,
-        distributionGroupId,
-        receivedAt: record.receivedAt,
-      },
-    };
+    return CipherReceiveOps.restoreCommittedRecord(this.cipherReceiveHost(), record, stopSignal);
   }
 
   /**
@@ -2586,38 +1051,7 @@ export class SignalProtocolServiceCipher {
    *   group whose state must update first.
    */
   async decideGroupContent(content: CommittedContent): Promise<GroupContentDecision> {
-    // Content beside a distribution is content of that group: a retry
-    // resend carries the logged group message with the current sender key.
-    const resolvedGroupId =
-      content.transportGroupId ??
-      (content.inspected.senderKeyDistributionOnly === false ? content.distributionGroupId : null);
-    // Managed-group content is delivered only when verified group state at
-    // the revision of its context authorizes it.
-    const claim = classifyGroupContent(
-      content.messageType === 'sender_key' ? content.transportGroupId : null,
-      content.inspected
-    );
-    if (!claim) return { kind: 'authorized', groupId: resolvedGroupId };
-    if (!this.groupReceiveEvaluator) {
-      return { kind: 'denied', error: new GroupReceiveRefusedError('configuration') };
-    }
-    const verdict = await this.groupReceiveEvaluator({
-      claim,
-      senderId: content.senderUserId,
-      senderDeviceId: content.senderDeviceId,
-    });
-    if (verdict.kind === 'authorized') {
-      return { kind: 'authorized', groupId: claim.transcript ? resolvedGroupId : verdict.groupId };
-    }
-    if (verdict.kind === 'denied') {
-      return { kind: 'denied', error: new GroupReceiveRefusedError(verdict.reason) };
-    }
-    const group = groupOfContext(claim);
-    return {
-      kind: 'unavailable',
-      error: new GroupReceiveUnavailableError(verdict.reason, verdict.retryAfterMs, content.messageId),
-      groupId: 'groupId' in group ? group.groupId : claim.groupId!,
-    };
+    return CipherReceiveOps.decideCommittedGroupContent(this.cipherReceiveHost(), content);
   }
 
   /**
@@ -2626,38 +1060,11 @@ export class SignalProtocolServiceCipher {
    * @param resolvedGroupId - The group of the content, from `decideGroupContent`
    */
   decryptedEnvelopeOf(content: CommittedContent, resolvedGroupId: string | null): DecryptedEnvelope {
-    // For DMs, compute canonical conversation ID: dm:${sorted(user1, user2)}
-    // Groups, and group content beside a distribution, use their group ID
-    // directly. A sent sync transcript of this account overrides this with
-    // the transcript's destination conversation. Sender-key content from
-    // another account is content of its transport group.
-    const transportGroupOnly =
-      content.messageType === 'sender_key' && content.senderUserId !== this.userId;
-    const conversationId =
-      (transportGroupOnly ? resolvedGroupId : content.inspected?.conversationId) ||
-      resolvedGroupId ||
-      this.getDirectConversationId(content.senderUserId);
-    // Extract client timestamp from decrypted content
-    // Text messages: dataMessage.timestamp, Attachments: timestamp at top level
-    const contentTimestamp = content.inspected?.timestamp;
-
-    return {
-      messageId: content.messageId,
-      sessionId: ProtocolAddress.toString(
-        ProtocolAddress.create(content.senderUserId, content.senderDeviceId)
-      ),
-      senderId: content.senderUserId,
-      senderDeviceId: content.senderDeviceId,
-      conversationId,
-      content: content.plaintext,
-      // Use client timestamp for receipt matching
-      timestamp: typeof contentTimestamp === 'number' ? contentTimestamp : content.receivedAt,
-      ...(content.serverTimestamp !== undefined && { serverTimestamp: content.serverTimestamp }),
-      receivedAt: content.receivedAt,
-      isGroup: resolvedGroupId !== null,
-      arrivedSealed: content.arrivedSealed,
-      messageType: content.messageType,
-    };
+    return CipherReceiveOps.buildDecryptedEnvelope(
+      this.cipherReceiveHost(),
+      content,
+      resolvedGroupId
+    );
   }
 
   /**
@@ -3069,28 +1476,6 @@ export class SignalProtocolServiceCipher {
   // ============================================================================
 
   /**
-   * Convert Envelope to SesameMessage for SESAME receive path
-   */
-  private toSesameMessage(envelope: Envelope): SesameMessage {
-    // SessionID format is "userId:deviceId" (from ProtocolAddress.toString())
-    const sessionId = `${envelope.senderUserId}:${envelope.senderDeviceId}`;
-
-    return {
-      senderUserId: envelope.senderUserId,
-      senderDeviceId: envelope.senderDeviceId,
-      recipientUserId: this.userId, // We are the recipient
-      recipientDeviceId: this.deviceId,
-      sessionId,
-      // Ciphertext is base64-encoded on relay, convert back to Uint8Array
-      // SESAME will deserialize it back to Ciphertext (branded base64 string) internally
-      ciphertext: envelopeCiphertextBytes(envelope.ciphertext),
-      isInitiating: envelope.messageType === 'prekey_bundle',
-      initHeader: null, // Extracted from ciphertext by SESAME
-      timestamp: envelope.timestamp,
-    };
-  }
-
-  /**
    * Archive the session with one device, for the session reset of a retry
    * request that ended as `posting-deadline`.
    *
@@ -3129,144 +1514,7 @@ export class SignalProtocolServiceCipher {
    * @throws {EncryptionError} DECRYPTION_FAILED if decryption fails
    */
   async decryptPairwise(sesameMessage: SesameMessage, seed?: ReceiveWorkSeed): Promise<string> {
-    try {
-      const plaintextBytes = await this.sesameManager.receive(sesameMessage, seed);
-      const plaintext = this.encodeLosslessPlaintext(plaintextBytes);
-
-      this.logger.debug('Message received and decrypted', {
-        category: 'E2EE',
-        data: {
-          senderUserId: sesameMessage.senderUserId,
-          senderDeviceId: sesameMessage.senderDeviceId,
-        },
-      });
-
-      return plaintext;
-    } catch (error) {
-      // Preserve EncryptionError for client-layer handling (e.g., PREKEY_NOT_FOUND triggers key rotation)
-      if (error instanceof EncryptionError) {
-        throw error;
-      }
-      throw new EncryptionError(
-        'Failed to decrypt message',
-        EncryptionErrorCode.DECRYPTION_FAILED,
-        {
-          originalError: error as Error,
-          senderUserId: sesameMessage.senderUserId,
-        }
-      );
-    }
-  }
-
-  /**
-   * Resolve the group of a framed SenderKeyMessage from the distribution
-   * identifier inside the frame.
-   *
-   * @throws {EncryptionError} SESSION_NOT_FOUND when no stored sender key
-   *   claims the identifier
-   */
-  private async resolveFramedGroup(envelope: Envelope, framedBytes: Uint8Array): Promise<string> {
-    const groupId = await this.senderKeyManager.resolveGroupForFramedMessage(
-      framedBytes,
-      envelope.senderUserId,
-      envelope.senderDeviceId
-    );
-    if (groupId === null) {
-      // No stored sender key claims this distribution identifier, so there is
-      // nothing to decrypt against. Same remedy as a missing key: ask the
-      // sender to redistribute.
-      throw new EncryptionError(
-        `No sender key from ${envelope.senderUserId} matches this group message - request key distribution`,
-        EncryptionErrorCode.SESSION_NOT_FOUND
-      );
-    }
-    return groupId;
-  }
-
-  /**
-   * Decrypt a group message via Sender Keys.
-   *
-   * The envelope names no group, so the group is resolved from the opaque
-   * distribution identifier inside the frame and returned alongside the
-   * plaintext. Callers need it for the conversation ID and cannot read it off
-   * the envelope. The admission runs inside the group lock, so it sees the
-   * group before the decrypt.
-   *
-   * @param seed - Builds the receive record that commits with the ratchet step
-   * @param admit - Runs the decrypt under the receive admission
-   * @returns Null when the admission refuses the decrypt
-   * @throws {EncryptionError} DECRYPTION_FAILED if decryption fails
-   */
-  private async decryptGroup(
-    envelope: Envelope,
-    seed?: ReceiveWorkSeed,
-    admit?: ReceiveCommit['admit'],
-    stopSignal?: AbortSignal
-  ): Promise<{
-    plaintext: string;
-    groupId: string;
-  } | null> {
-    // Get the framed SenderKeyMessage bytes
-    const framedBytes = envelopeCiphertextBytes(envelope.ciphertext);
-    const groupId = await this.resolveFramedGroup(envelope, framedBytes);
-
-    return this.groupSenderKeys.run(groupId, async (rawGroupId) => {
-      const decrypt = async () => {
-        try {
-          return await this.senderKeyManager.decryptGroupMessage(
-            rawGroupId,
-            envelope.senderUserId,
-            envelope.senderDeviceId,
-            framedBytes,
-            seed
-          );
-        } catch (error) {
-          const err = error as Error;
-          if (err.message?.includes('SENDER_KEY_NOT_FOUND')) {
-            throw new EncryptionError(
-              `No sender key from ${envelope.senderUserId} for group ${rawGroupId} - request key distribution`,
-              EncryptionErrorCode.SESSION_NOT_FOUND,
-              { originalError: err }
-            );
-          }
-          if (err.message?.includes('INVALID_SIGNATURE')) {
-            throw new EncryptionError(
-              `Invalid signature on group message from ${envelope.senderUserId}`,
-              EncryptionErrorCode.DECRYPTION_FAILED,
-              { originalError: err }
-            );
-          }
-          if (err.message?.includes('MESSAGE_TOO_OLD')) {
-            throw new EncryptionError(
-              'Cannot decrypt old group message (forward secrecy)',
-              EncryptionErrorCode.DECRYPTION_FAILED,
-              { originalError: err }
-            );
-          }
-          throw new EncryptionError(
-            `Failed to decrypt group message from ${envelope.senderUserId}`,
-            EncryptionErrorCode.DECRYPTION_FAILED,
-            { originalError: err }
-          );
-        }
-      };
-      const admitted = admit ? await admit(rawGroupId, decrypt) : { value: await decrypt() };
-      if (admitted === null) return null;
-
-      this.logger.debug('Decrypted group message', {
-        category: 'E2EE',
-        data: {
-          groupId: rawGroupId,
-          senderId: envelope.senderUserId,
-        },
-      });
-
-      return { plaintext: admitted.value, groupId: rawGroupId };
-    }, stopSignal).catch((error: unknown) => {
-      // The retry request record of the failed envelope keeps its group.
-      attachFailedGroup(error, extractGroupId(groupId));
-      throw error;
-    });
+    return CipherReceiveOps.decryptPairwiseMessage(this.cipherReceiveHost(), sesameMessage, seed);
   }
 
   // ============================================================================

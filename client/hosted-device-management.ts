@@ -1,3 +1,4 @@
+import { createHostedSignalProtocolRelayDeviceProvisioningError as provisioningError } from './hosted-device-provisioning-error';
 /**
  * The own devices of a hosted account: approve a device link on the primary
  * device, list the devices, rename a device, remove a device, and report
@@ -32,10 +33,8 @@ import {
   type DeviceLinkIdentityKeyPair,
 } from "./device-link-envelope";
 import type { HostedSignalProtocolRelayConnection } from "./hosted-connection";
-import {
-  HostedSignalProtocolRelayDeviceProvisioningError,
-  type HostedSignalProtocolRelayDeviceProvisioningErrorCode,
-} from "./hosted-device-provisioning-error";
+import { type HostedSignalProtocolRelayDeviceProvisioningErrorCode } from "./hosted-device-provisioning-error";
+
 import { HostedSignalProtocolRelayHttpError } from "./hosted-http-error";
 import {
   deviceLinkUnsupported,
@@ -149,17 +148,6 @@ function deviceManagementRuntime(client: DefaultSignalProtocolClient): DeviceMan
   return runtime;
 }
 
-function provisioningError(
-  code: HostedSignalProtocolRelayDeviceProvisioningErrorCode,
-  message: string,
-  cause?: unknown,
-): HostedSignalProtocolRelayDeviceProvisioningError {
-  return new HostedSignalProtocolRelayDeviceProvisioningError(
-    code,
-    message,
-    cause === undefined ? undefined : { cause },
-  );
-}
 
 /**
  * @internal Throw a Relay refusal of a device link route as its

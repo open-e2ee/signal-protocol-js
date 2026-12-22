@@ -1,4 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
+import { HostedSignalProtocolRelayHttpError } from '../../client/hosted-http-error';
 import { MANAGED_SIGNAL_RELAY_PROFILES } from '../../client/hosted-trust';
 import { signalRelayProtocolHeaders } from '../../client/signal-relay-protocol';
 import type { PublicKey, Signature } from '../../keys';
@@ -90,17 +91,57 @@ export interface VerifiedMemberIdentityStatement {
   readonly notAfterMilliseconds: number;
 }
 
+/** Machine-readable reason code thrown by {@link verifyMemberStatement} on verification failure. */
+export type MemberStatementVerificationFailureReason =
+  | 'INVALID_POLICY'
+  | 'MALFORMED_INPUT'
+  | 'MALFORMED_STATEMENT'
+  | 'SCOPE_MISMATCH'
+  | 'NOT_YET_VALID'
+  | 'EXPIRED'
+  | 'WRAPPER_MISMATCH'
+  | 'EXPECTED_CLAIM_MISMATCH'
+  | 'INVALID_CERTIFICATE'
+  | 'REVOKED_ISSUER'
+  | 'INVALID_SIGNATURE';
+
+/**
+ * Error thrown by {@link verifyMemberStatement} when a signed member identity
+ * statement fails policy, encoding, freshness, claim, certificate, or signature checks.
+ */
+export class MemberStatementVerificationError extends Error {
+  public readonly reason: MemberStatementVerificationFailureReason;
+
+  public constructor(reason: MemberStatementVerificationFailureReason, detail: string) {
+    super(`Member identity statement verification failed (${reason}): ${detail}`);
+    this.name = 'MemberStatementVerificationError';
+    this.reason = reason;
+  }
+}
+
 /** Trust policy for offline verification of a Relay-signed member identity statement. */
 export type VerifyMemberStatementPolicy = (
   | {
       /** Built-in managed Signal Protocol Relay profile whose pinned trust roots verify the statement. */
       readonly profile: ManagedSignalRelayProfileName;
+      readonly relayUrl?: never;
+      readonly trustRoots?: never;
+      readonly revokedIssuerKeyIds?: never;
+    }
+  | {
+      /**
+       * Hosted Signal Protocol Relay connection URL (`OPEN_E2EE_SIGNAL_RELAY_URL`).
+       * Matches its HTTPS origin strictly against built-in pinned Signal Protocol Relay trust roots.
+       */
+      readonly relayUrl: string;
+      readonly profile?: never;
       readonly trustRoots?: never;
       readonly revokedIssuerKeyIds?: never;
     }
   | {
       /** Custom pinned 32-byte Ed25519 trust roots (raw bytes or canonical base64). */
       readonly profile?: never;
+      readonly relayUrl?: never;
       readonly trustRoots: readonly (Uint8Array | Base64)[];
       readonly revokedIssuerKeyIds?: readonly number[];
     }
@@ -187,16 +228,32 @@ export type ResolveMembersOptions = (
   | {
       /** Built-in managed Signal Protocol Relay profile. */
       readonly profile: ManagedSignalRelayProfileName;
+      /** Project environment publishable key (`pk_sandbox_...` or `pk_prod_...`). */
+      readonly publishableKey: string;
       readonly origin?: never;
+      readonly relayUrl?: never;
     }
   | {
       /** Explicit Signal Protocol Relay origin URL (for example `https://signal-relay.example.com`). */
       readonly profile?: never;
       readonly origin: string;
+      /** Project environment publishable key (`pk_sandbox_...` or `pk_prod_...`). */
+      readonly publishableKey: string;
+      readonly relayUrl?: never;
+    }
+  | {
+      /**
+       * Full Signal Protocol Relay connection URL (`OPEN_E2EE_SIGNAL_RELAY_URL`,
+       * e.g. `https://signal-relay.example.com/signal/v1/connection/pk_prod_...`).
+       * Extracts `origin` and `publishableKey` automatically.
+       */
+      readonly profile?: never;
+      readonly origin?: never;
+      readonly relayUrl: string;
+      /** Optional publishable key cross-check; must match the key encoded in `relayUrl` when supplied. */
+      readonly publishableKey?: string;
     }
 ) & {
-  /** Project environment publishable key (`oe_pk_...`). */
-  readonly publishableKey: string;
   /** Private P-256 ECDSA key configured in the project's strict identity profile. */
   readonly privateKey: IdentitySigningCryptoKey | IdentitySigningJwk;
   readonly kid: string;
@@ -285,7 +342,10 @@ function parseScopeBytes(scope: Uint8Array | string): Uint8Array {
     if (decoded && decoded.length !== 16) decoded = undefined;
   }
   if (!decoded) {
-    throw new Error('Signal Protocol Relay scope ID must be a 16-byte scope');
+    throw new MemberStatementVerificationError(
+      'INVALID_POLICY',
+      'Signal Protocol Relay scope ID must be a 16-byte scope',
+    );
   }
   return decoded;
 }
@@ -317,14 +377,74 @@ function parseHttpsOrigin(origin: string): string {
   return parsed.origin;
 }
 
+const CONNECTION_LOCATOR_PATH = /^\/signal\/v1\/connection\/([A-Za-z0-9_-]{1,255})$/u;
+
+function parseSignalRelayConnectionUrl(relayUrl: string): {
+  readonly origin: string;
+  readonly publishableKey: string;
+} {
+  let parsed: ReturnType<typeof parseUrl>;
+  try {
+    parsed = parseUrl(relayUrl);
+  } catch {
+    throw new Error('Signal Protocol Relay relayUrl must be a valid HTTPS connection URL');
+  }
+  const match = CONNECTION_LOCATOR_PATH.exec(parsed.pathname);
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.search !== '' ||
+    parsed.href !== relayUrl ||
+    !match ||
+    !match[1]
+  ) {
+    throw new Error(
+      'Signal Protocol Relay relayUrl must be an HTTPS /signal/v1/connection/<publishableKey> URL',
+    );
+  }
+  return { origin: parsed.origin, publishableKey: match[1] };
+}
+
 function parseTrustRoots(policy: VerifyMemberStatementPolicy): {
   readonly trustRoots: readonly Uint8Array[];
   readonly revokedIssuerKeyIds: readonly number[];
 } {
+  if (policy.relayUrl !== undefined) {
+    let parsed: ReturnType<typeof parseUrl>;
+    try {
+      parsed = parseUrl(policy.relayUrl);
+    } catch {
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        'relayUrl must be a valid HTTPS Signal Protocol Relay URL',
+      );
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        'relayUrl must use HTTPS',
+      );
+    }
+    const matched = Object.values(MANAGED_SIGNAL_RELAY_PROFILES).find(
+      (candidate) => candidate.origin === parsed.origin,
+    );
+    if (!matched) {
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        `relayUrl origin ${parsed.origin} does not match a built-in Signal Protocol Relay profile; pass explicit trustRoots instead`,
+      );
+    }
+    return {
+      trustRoots: matched.trustRoots.map((root) => base64ToBytes(root)),
+      revokedIssuerKeyIds: matched.revokedIssuerKeyIds,
+    };
+  }
   if (policy.profile !== undefined) {
     const managed = MANAGED_SIGNAL_RELAY_PROFILES[policy.profile];
     if (!managed) {
-      throw new Error(`Unknown Signal Protocol Relay profile: ${String(policy.profile)}`);
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        `Unknown Signal Protocol Relay profile: ${String(policy.profile)}`,
+      );
     }
     return {
       trustRoots: managed.trustRoots.map((root) => base64ToBytes(root)),
@@ -332,19 +452,28 @@ function parseTrustRoots(policy: VerifyMemberStatementPolicy): {
     };
   }
   if (!Array.isArray(policy.trustRoots) || policy.trustRoots.length === 0) {
-    throw new Error('Member statement verification requires at least one pinned trust root');
+    throw new MemberStatementVerificationError(
+      'INVALID_POLICY',
+      'Member statement verification requires at least one pinned trust root',
+    );
   }
   const trustRoots = policy.trustRoots.map((root) => {
     const bytes = root instanceof Uint8Array ? root : decodeCanonicalBase64Within(root, 32);
     if (!bytes || !isValidEd25519PublicKey(bytes)) {
-      throw new Error('Member statement trust root must be a valid non-small-order Ed25519 public key');
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        'Member statement trust root must be a valid non-small-order Ed25519 public key',
+      );
     }
     return bytes;
   });
   const revokedIssuerKeyIds = policy.revokedIssuerKeyIds ?? [];
   for (const id of revokedIssuerKeyIds) {
     if (!Number.isSafeInteger(id) || id < 0 || id > 0xffff_ffff) {
-      throw new Error('Member statement revoked issuer key ID is invalid');
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        'Member statement revoked issuer key ID is invalid',
+      );
     }
   }
   return { trustRoots, revokedIssuerKeyIds };
@@ -384,6 +513,19 @@ export function encodeMemberIdentityStatement(fields: MemberIdentityStatementFie
 /**
  * Signs a short-lived ES256 identity assertion (`token_use: "identity"`) for a
  * custom-token Signal Protocol Relay project environment.
+ *
+ * @example
+ * ```ts
+ * const assertion = await issueIdentityAssertion({
+ *   privateKey: identitySigningPrivateKey,
+ *   kid: 'auth-key-2026',
+ *   issuer: 'https://auth.example.com',
+ *   audience: 'chat-prod',
+ *   subject: session.userId,
+ *   purpose: request.purpose,
+ *   assurance: request.assurance,
+ * });
+ * ```
  */
 export async function issueIdentityAssertion(
   options: IssueIdentityAssertionOptions,
@@ -455,12 +597,45 @@ export async function issueIdentityAssertion(
  * account addresses from a customer backend (`POST /signal/v1/backend/members/resolve`).
  * Signs a short-lived ES256 JWS with `token_use: "member-resolve"` using an active
  * key from the project's strict/custom-token identity profile.
+ *
+ * @example
+ * ```ts
+ * const results = await resolveMembers({
+ *   relayUrl: process.env.OPEN_E2EE_SIGNAL_RELAY_URL!,
+ *   privateKey: identitySigningPrivateKey,
+ *   kid: 'auth-key-2026',
+ *   issuer: 'https://auth.example.com',
+ *   audience: 'chat-prod',
+ *   subjects: ['user_alice', 'user_bob'],
+ * });
+ * ```
  */
 export async function resolveMembers(
   options: ResolveMembersOptions,
 ): Promise<readonly MemberResolveResult[]> {
-  if (typeof options.publishableKey !== 'string' || options.publishableKey.length === 0) {
-    throw new Error('Signal Protocol Relay publishableKey is required');
+  let rawOrigin: string | undefined;
+  let publishableKey: string;
+  if (options.relayUrl !== undefined) {
+    const parsedConnection = parseSignalRelayConnectionUrl(options.relayUrl);
+    if (
+      options.publishableKey !== undefined &&
+      options.publishableKey !== parsedConnection.publishableKey
+    ) {
+      throw new Error(
+        'Signal Protocol Relay publishableKey does not match the key in relayUrl',
+      );
+    }
+    rawOrigin = parsedConnection.origin;
+    publishableKey = parsedConnection.publishableKey;
+  } else {
+    if (typeof options.publishableKey !== 'string' || options.publishableKey.length === 0) {
+      throw new Error('Signal Protocol Relay publishableKey is required');
+    }
+    publishableKey = options.publishableKey;
+    rawOrigin =
+      options.profile !== undefined
+        ? MANAGED_SIGNAL_RELAY_PROFILES[options.profile]?.origin
+        : options.origin;
   }
   if (!isMemberText(options.issuer, PROFILE_ISSUER_MAX_UNITS)) {
     throw new Error('Backend member resolve issuer is invalid');
@@ -482,12 +657,8 @@ export async function resolveMembers(
       throw new Error('Backend member resolve subject is invalid');
     }
   }
-  const rawOrigin =
-    options.profile !== undefined
-      ? MANAGED_SIGNAL_RELAY_PROFILES[options.profile]?.origin
-      : options.origin;
   if (!rawOrigin) {
-    throw new Error('A valid Signal Protocol Relay profile or origin is required');
+    throw new Error('A valid Signal Protocol Relay profile, origin, or relayUrl is required');
   }
   const origin = parseHttpsOrigin(rawOrigin);
   const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1_000);
@@ -501,7 +672,7 @@ export async function resolveMembers(
     iss: options.issuer,
     jti: bytesToUrlSafeBase64(await generateRandomBytes(16)),
     nbf: nowSeconds,
-    publishable_key: options.publishableKey,
+    publishable_key: publishableKey,
     token_use: 'member-resolve',
   });
   const fetchFn: IdentityServerFetch | undefined =
@@ -518,15 +689,23 @@ export async function resolveMembers(
       ...signalRelayProtocolHeaders(),
     },
     body: JSON.stringify({
-      publishableKey: options.publishableKey,
+      publishableKey,
       subjects: options.subjects,
     }),
     redirect: 'manual',
   });
   if (response.status >= 300 && response.status < 400) {
-    throw new Error('Signal Protocol Relay backend member resolve refused a redirect');
+    throw new HostedSignalProtocolRelayHttpError(
+      response.status,
+      'REDIRECT_REFUSED',
+      'Signal Protocol Relay backend member resolve refused a redirect',
+      { retryable: false },
+    );
   }
   if (!response.ok) {
+    let code = 'UNKNOWN';
+    let retryable = false;
+    let data: Readonly<Record<string, unknown>> | undefined;
     let detail = `HTTP ${response.status}`;
     try {
       const errorBody: unknown = await response.json();
@@ -534,15 +713,41 @@ export async function resolveMembers(
         typeof errorBody === 'object' &&
         errorBody !== null &&
         'error' in errorBody &&
-        typeof (errorBody as { error?: { code?: unknown; message?: unknown } }).error?.code === 'string'
+        typeof (errorBody as { error?: { code?: unknown } }).error?.code === 'string'
       ) {
-        const err = (errorBody as { error: { code: string; message?: string } }).error;
-        detail = err.message ? `${err.code}: ${err.message}` : err.code;
+        const err = (
+          errorBody as {
+            error: {
+              code: string;
+              message?: unknown;
+              retryable?: unknown;
+              details?: unknown;
+            };
+          }
+        ).error;
+        code = err.code;
+        retryable = err.retryable === true;
+        if (
+          typeof err.details === 'object' &&
+          err.details !== null &&
+          !Array.isArray(err.details)
+        ) {
+          data = err.details as Readonly<Record<string, unknown>>;
+        }
+        detail =
+          typeof err.message === 'string' && err.message.length > 0
+            ? `${err.code}: ${err.message}`
+            : err.code;
       }
     } catch {
       // keep HTTP status detail
     }
-    throw new Error(`Signal Protocol Relay backend member resolve failed (${detail})`);
+    throw new HostedSignalProtocolRelayHttpError(
+      response.status,
+      code,
+      `Signal Protocol Relay backend member resolve failed (${detail})`,
+      { retryable, ...(data !== undefined ? { data } : {}) },
+    );
   }
   const payload: unknown = await response.json();
   const parsed = parseMemberResolveResults(payload, options.subjects);
@@ -552,13 +757,25 @@ export async function resolveMembers(
   return parsed;
 }
 
-function failStatementVerification(): never {
-  throw new Error('Member identity statement verification failed');
+function failStatementVerification(
+  reason: MemberStatementVerificationFailureReason,
+  detail: string,
+): never {
+  throw new MemberStatementVerificationError(reason, detail);
 }
 
 /**
  * Verifies a Relay-signed own-account member identity statement offline against
  * the caller's pinned trust roots (never a downloaded root).
+ *
+ * @example
+ * ```ts
+ * const verified = await verifyMemberStatement(statement, {
+ *   relayUrl: process.env.OPEN_E2EE_SIGNAL_RELAY_URL!,
+ *   signalRelayScopeId,
+ *   expectedSubject: session.userId,
+ * });
+ * ```
  */
 export async function verifyMemberStatement(
   value: SignedMemberIdentityStatement,
@@ -575,10 +792,13 @@ export async function verifyMemberStatement(
     clockSkewMilliseconds < 0 ||
     clockSkewMilliseconds > 60_000
   ) {
-    failStatementVerification();
+    failStatementVerification(
+      'INVALID_POLICY',
+      'nowMilliseconds must be positive and clockSkewMilliseconds must be between 0 and 60,000',
+    );
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    failStatementVerification();
+    failStatementVerification('MALFORMED_INPUT', 'statement payload must be an object');
   }
   const record = value as unknown as Record<string, unknown>;
   const allowedKeys = new Set([
@@ -591,7 +811,9 @@ export async function verifyMemberStatement(
     'statement',
   ]);
   for (const key of Object.keys(record)) {
-    if (!allowedKeys.has(key)) failStatementVerification();
+    if (!allowedKeys.has(key)) {
+      failStatementVerification('MALFORMED_INPUT', `unexpected field "${key}"`);
+    }
   }
   const statementBytes = decodeCanonicalBase64Within(
     record.statement,
@@ -603,13 +825,16 @@ export async function verifyMemberStatement(
     MAXIMUM_SIGNER_CERTIFICATE_BYTES,
   );
   if (!statementBytes || !signatureBytes || signatureBytes.length !== 64 || !signerCertBytes) {
-    failStatementVerification();
+    failStatementVerification(
+      'MALFORMED_INPUT',
+      'statement, 64-byte signature, and signerCertificate must be canonical base64',
+    );
   }
   let decodedTuple: unknown;
   try {
     decodedTuple = JSON.parse(utf8Decode(statementBytes, { fatal: true }));
   } catch {
-    failStatementVerification();
+    failStatementVerification('MALFORMED_STATEMENT', 'statement is not valid UTF-8 JSON');
   }
   if (
     !Array.isArray(decodedTuple) ||
@@ -623,10 +848,12 @@ export async function verifyMemberStatement(
     typeof decodedTuple[6] !== 'number' ||
     typeof decodedTuple[7] !== 'number'
   ) {
-    failStatementVerification();
+    failStatementVerification('MALFORMED_STATEMENT', 'statement tuple fields are invalid');
   }
   const signalRelayScopeId = decodeCanonicalBase64Within(decodedTuple[1], 16);
-  if (!signalRelayScopeId || signalRelayScopeId.length !== 16) failStatementVerification();
+  if (!signalRelayScopeId || signalRelayScopeId.length !== 16) {
+    failStatementVerification('MALFORMED_STATEMENT', 'statement scope ID must be 16 bytes');
+  }
   const fields: MemberIdentityStatementFields = {
     signalRelayScopeId,
     accountAddress: decodedTuple[2],
@@ -640,31 +867,44 @@ export async function verifyMemberStatement(
   try {
     canonicalBytes = encodeMemberIdentityStatement(fields);
   } catch {
-    failStatementVerification();
+    failStatementVerification('MALFORMED_STATEMENT', 'statement fields failed canonical validation');
   }
-  if (
-    !constantTimeEqual(statementBytes, canonicalBytes) ||
-    !constantTimeEqual(fields.signalRelayScopeId, expectedScopeId) ||
-    nowMilliseconds + clockSkewMilliseconds < fields.notBeforeMilliseconds ||
-    nowMilliseconds - clockSkewMilliseconds > fields.notAfterMilliseconds
-  ) {
-    failStatementVerification();
+  if (!constantTimeEqual(statementBytes, canonicalBytes)) {
+    failStatementVerification('MALFORMED_STATEMENT', 'statement bytes are not canonical');
+  }
+  if (!constantTimeEqual(fields.signalRelayScopeId, expectedScopeId)) {
+    failStatementVerification(
+      'SCOPE_MISMATCH',
+      'statement signalRelayScopeId does not match expected environment scope',
+    );
+  }
+  if (nowMilliseconds + clockSkewMilliseconds < fields.notBeforeMilliseconds) {
+    failStatementVerification(
+      'NOT_YET_VALID',
+      'statement notBeforeMilliseconds is in the future beyond allowed clock skew',
+    );
+  }
+  if (nowMilliseconds - clockSkewMilliseconds > fields.notAfterMilliseconds) {
+    failStatementVerification(
+      'EXPIRED',
+      'statement notAfterMilliseconds has expired beyond allowed clock skew',
+    );
   }
   // If the caller passed the full HTTP response wrapper, require every echoed field to match the signed tuple.
   if (record.accountAddress !== undefined && record.accountAddress !== fields.accountAddress) {
-    failStatementVerification();
+    failStatementVerification('WRAPPER_MISMATCH', 'outer accountAddress does not match signed statement');
   }
   if (
     record.notBeforeMilliseconds !== undefined &&
     record.notBeforeMilliseconds !== fields.notBeforeMilliseconds
   ) {
-    failStatementVerification();
+    failStatementVerification('WRAPPER_MISMATCH', 'outer notBeforeMilliseconds does not match signed statement');
   }
   if (
     record.notAfterMilliseconds !== undefined &&
     record.notAfterMilliseconds !== fields.notAfterMilliseconds
   ) {
-    failStatementVerification();
+    failStatementVerification('WRAPPER_MISMATCH', 'outer notAfterMilliseconds does not match signed statement');
   }
   if (record.member !== undefined) {
     const outerMember = record.member as Record<string, unknown>;
@@ -677,23 +917,26 @@ export async function verifyMemberStatement(
       outerMember.issuer !== fields.issuer ||
       outerMember.subject !== fields.subject
     ) {
-      failStatementVerification();
+      failStatementVerification('WRAPPER_MISMATCH', 'outer member object does not match signed statement');
     }
   }
   if (policy.expectedIssuer !== undefined && fields.issuer !== policy.expectedIssuer) {
-    failStatementVerification();
+    failStatementVerification('EXPECTED_CLAIM_MISMATCH', 'statement issuer does not match expectedIssuer');
   }
   if (policy.expectedMode !== undefined && fields.identityMode !== policy.expectedMode) {
-    failStatementVerification();
+    failStatementVerification('EXPECTED_CLAIM_MISMATCH', 'statement mode does not match expectedMode');
   }
   if (policy.expectedSubject !== undefined && fields.subject !== policy.expectedSubject) {
-    failStatementVerification();
+    failStatementVerification('EXPECTED_CLAIM_MISMATCH', 'statement subject does not match expectedSubject');
   }
   if (
     policy.expectedAccountAddress !== undefined &&
     fields.accountAddress !== policy.expectedAccountAddress
   ) {
-    failStatementVerification();
+    failStatementVerification(
+      'EXPECTED_CLAIM_MISMATCH',
+      'statement accountAddress does not match expectedAccountAddress',
+    );
   }
   try {
     const outer = decodeServerCertificate(signerCertBytes);
@@ -702,17 +945,22 @@ export async function verifyMemberStatement(
       encodeBytesField(2, outer.signature),
     );
     if (!constantTimeEqual(signerCertBytes, canonicalOuter)) {
-      failStatementVerification();
+      failStatementVerification('INVALID_CERTIFICATE', 'signer certificate encoding is not canonical');
     }
     const issuer = decodeServerCertificateData(outer.certificate);
+    if (revokedIssuerKeyIds.includes(issuer.id)) {
+      failStatementVerification('REVOKED_ISSUER', `signer certificate issuer key ID ${issuer.id} is revoked`);
+    }
     if (
       !isValidEd25519PublicKey(issuer.key) ||
-      revokedIssuerKeyIds.includes(issuer.id) ||
       fields.notBeforeMilliseconds < issuer.notBefore ||
       fields.notAfterMilliseconds > issuer.notAfter ||
       outer.signature.length !== 64
     ) {
-      failStatementVerification();
+      failStatementVerification(
+        'INVALID_CERTIFICATE',
+        'signer certificate key, validity window, or signature length is invalid',
+      );
     }
     await validateServerCertificate(
       {
@@ -731,9 +979,15 @@ export async function verifyMemberStatement(
       statementBytes,
       bytesToBase64(signatureBytes) as Signature,
     );
-    if (!validSignature) failStatementVerification();
-  } catch {
-    failStatementVerification();
+    if (!validSignature) {
+      failStatementVerification('INVALID_SIGNATURE', 'Ed25519 statement signature is invalid');
+    }
+  } catch (error) {
+    if (error instanceof MemberStatementVerificationError) throw error;
+    failStatementVerification(
+      'INVALID_CERTIFICATE',
+      'signer certificate chain failed validation against pinned trust roots',
+    );
   }
   return {
     signalRelayScopeId: new Uint8Array(fields.signalRelayScopeId),
@@ -751,6 +1005,17 @@ export async function verifyMemberStatement(
 /**
  * Verifies a Relay-signed member identity statement and invokes `bind` with the
  * verified `(member, accountAddress)` mapping.
+ *
+ * @example
+ * ```ts
+ * await verifyAndBind(
+ *   statement,
+ *   { relayUrl: process.env.OPEN_E2EE_SIGNAL_RELAY_URL!, signalRelayScopeId, expectedSubject: session.userId },
+ *   async ({ member, accountAddress }) => {
+ *     await db.saveSignalBinding(member.subject, accountAddress);
+ *   },
+ * );
+ * ```
  */
 export async function verifyAndBind<T>(
   statement: SignedMemberIdentityStatement,

@@ -4,6 +4,12 @@
  * @layer 1 - API
  * @boundary SignalProtocolClient
  *
+ * Concept-owned exception: owns the public `SignalProtocolClient` facade and its
+ * TypeDoc API surface. Heavy protocol workflows live in dedicated collaborator
+ * modules (`messages.ts`, `sessions.ts`, `prekeys.ts`, `groups.ts`, `media.ts`,
+ * `receipts.ts`, `verification.ts`, `key-transparency.ts`, `caller-receive.ts`,
+ * `sender-certificate-cache.ts`, `receive-queue.ts`, `signal-service-cipher.ts`).
+ *
  * Application code should usually create clients with `createSignalProtocolClient()`.
  * Use `DefaultSignalProtocolClient.create()` directly when lower-level integration code already
  * owns the flattened config shape.
@@ -46,7 +52,7 @@ import { initializeManagerFromRetainedIdentities } from '../internal/manager/man
 import { runWipe } from '../internal/session/wipe-epoch';
 import type { RetainedIdentities } from '../internal/manager/retained-identity';
 import { ClientStartupCleanupError } from './startup-cleanup';
-import { utf8Decode } from '../internal/platform';
+
 import AsyncLock from 'async-lock';
 import type { GroupAuthority } from './group-authority';
 import type {
@@ -60,28 +66,20 @@ import { DefaultSignalProtocolManager } from '../internal/manager';
 import { DefaultSesameManager } from '../internal/sesame';
 import type { Ciphertext, IdentityType, PreKeyBundle, PublicKey } from '../keys';
 import { createCompositeIdentityV1, encodeCompositeIdentityV1 } from '../keys/identity';
-import type {
-  PreKeyRotationResult,
-  SendLogDevice,
-  SignalProtocolClient,
-  SignalProtocolLocalStore,
-  SignalProtocolManager,
-  Base64,
-} from '../types';
-import type { ReceiveWorkQuery, ReceiveWorkRecord } from '../types/api';
+import type { PreKeyRotationResult, SendLogDevice, SignalProtocolClient, SignalProtocolLocalStore, SignalProtocolManager } from '../types';
+
+
 import { EncryptionError, EncryptionErrorCode } from '../types';
 import { ContentHint } from '../types/messages';
-import { base64ToBytes, bytesToBase64, constantTimeEqual, generateUuidV4 } from '../internal/crypto';
+import { base64ToBytes, generateUuidV4 } from '../internal/crypto';
+
 import { deriveGroupSecretParams, getGroupPublicParams } from '../internal/protocol/zk/groups';
 import { SERVICE_ID_ACI } from '../internal/protocol/zk/groups/uid-struct';
 import {
   deserializeEndorsementsResponse,
   MIN_ENDORSEMENT_RESPONSE_LIFETIME_SECONDS,
 } from '../internal/protocol/zk/groups/group-send-endorsement';
-import {
-  deserializeSenderCertificate,
-  validateSenderCertificate,
-} from '../internal/protocol/sealed-sender';
+
 import {
   assertHookName,
   callHook,
@@ -95,17 +93,10 @@ import { signalRelayProtocolErrorOf } from './device-set-reconciliation';
 import { DeliveryStatusTracker } from './delivery-status';
 import { signalRelayReceiptIntakeOf, type SignalProtocolRelayDeliveryReceipt } from './signal-relay-receipt-intake';
 import { ProtocolAddress } from '../types/address';
-import {
-  getActiveIdentityTypes,
-  resolveSignalProtocolStrategy,
-  SEALED_SENDER_CERTIFICATE_JITTER_MS,
-  SEALED_SENDER_CERTIFICATE_MARGIN_MS,
-  SEALED_SENDER_RESEAL_SKEW_MS,
-  type ProgressCallback,
-  type SignalProtocolClientConfig,
-} from './config';
+import { getActiveIdentityTypes, resolveSignalProtocolStrategy, type ProgressCallback, type SignalProtocolClientConfig } from './config';
+
 import type { SesameManager, SesameMessage, SesameStats } from '../internal/sesame/types';
-import { estimateServerTimestamp } from '../server-clock';
+
 import { resolveSignalProtocolLogger, type Logger } from '../logger';
 import {
   SenderKeyManager,
@@ -133,19 +124,12 @@ import {
 import { IdentityChangeReporter } from './identity-change';
 import { removeDistributionsFromMessageRecords } from './distribution-records';
 import { GroupSenderKeyOperations } from './group-sender-key-operations';
-import {
-  GroupReceiveRefusedError,
-  classifyGroupContent,
-  createGroupMembershipChecker,
-  createGroupReceiveEvaluator,
-  groupOfContext,
-  type GroupMembershipChecker,
-  type GroupReceiveEvaluator,
-} from './group-receive-authorization';
+import { createGroupMembershipChecker, createGroupReceiveEvaluator, type GroupMembershipChecker, type GroupReceiveEvaluator } from './group-receive-authorization';
+
 import { GroupFetcher } from './group-fetcher';
 import { GroupKeySync, deleteGroupKeySyncWithRecord } from './group-key-sync';
 import { bytesToHex } from '../encoding/hex';
-import { envelopeCiphertextBytes, receiveRefusal, reportReceiveRefusal } from './delivery-error';
+
 import { profileKeyExchange } from './profile-key-exchange';
 import {
   attachClientMessageId,
@@ -156,13 +140,8 @@ import {
 } from './signal-service-cipher';
 import { establishMultiDeviceSessions } from '../internal/sesame/device-registry';
 import { isSessionLockContention } from '../internal/session/session-trust';
-import { isPartialCommitKyberPreKeyUse, isRetryableDecryptionError } from './retry-utils';
-import {
-  envelopeTypeForContent,
-  SealedRetryRequestReceived,
-  sealedSenderSignalProtocolRelayScopeId,
-  unsealMessage,
-} from './sealed-sender';
+
+
 import { ResendableContent } from './resendable-content';
 import {
   decideContentRecovery,
@@ -175,27 +154,20 @@ import type { ContentRecoveryStatus } from '../types/protocol-config';
 import type { DataMessageInput } from './types';
 
 // Import operation modules
-import type {
-  AttachmentTransferOptions,
-  SignalProtocolClientContext,
-  SendOptions,
-  SendResult,
-  SafetyNumber,
-  IncomingEnvelope,
-  PendingReceive,
-  ProcessEnvelopeOptions,
-  ProcessedReceive,
-  ReceiveOutcome,
-} from './types';
+import type { AttachmentTransferOptions, SignalProtocolClientContext, SendOptions, SendResult, SafetyNumber, IncomingEnvelope, PendingReceive, ProcessEnvelopeOptions, ReceiveOutcome } from './types';
+
 import { ReceiptType, TypingAction } from './types';
 import * as MessageOps from './messages';
 import * as FileOps from './files';
 import * as KeyRotationOps from './key-rotation';
 import * as SessionOps from './sessions';
 import * as GroupOps from './groups';
+import * as CallerReceiveOps from './caller-receive';
+import { SenderCertificateCache } from './sender-certificate-cache';
 import * as PreKeyOps from './prekeys';
 import * as RetryOps from './retry';
-import { receiveInRetryFamily, type RetryFamilyReceive } from './retry-family';
+import { type RetryFamilyReceive } from './retry-family';
+
 import { RetryRequestScheduler } from './retry-request-lifecycle';
 import { ResendJobDriver } from './recovery-driver';
 import { retryRequestPost } from './retry-request-envelope';
@@ -226,21 +198,12 @@ import {
   type SendTimestampOriginKind,
 } from './send-timestamp';
 import { deliveredEnvelopeFingerprint } from '../local/store/received-content';
-import {
-  isSignalProtocolRelayOrigin,
-  RECEIVE_WORK_DEFAULT_LIMIT,
-  reportedReceiveWorkOrigin,
-} from '../local/store/receive-work';
-import {
-  awaitReceiveCompletion,
-  blockReceiveWork,
-  completeReceiveWork,
-  denyReceiveWork,
-  ReceiveQueue,
-} from './receive-queue';
-import { receiveExpiresAt } from './receive-expiry';
+
+import { ReceiveQueue } from './receive-queue';
+
+
 import { boundReceiveHooks } from './receive-hook-bound';
-import { createReceiveCommit } from './receive-work-seed';
+
 import * as SignalProtocolRelaySubscriptionOps from './signal-relay-subscription';
 import { signalRelayReceiptJoinOf } from './signal-relay-receipt-join';
 import { SignalProtocolClientState, SIGNAL_PROTOCOL_CLIENT_CONSTANTS } from './state';
@@ -271,7 +234,7 @@ import type {
 import type { GroupId } from '../internal/groups/group-id';
 import { SignalProtocolGroupStateStore } from '../internal/groups/sdk-store';
 import { deriveAccessKey } from '../internal/protocol/sealed-sender/delivery-token';
-import { SealedSenderContentType } from '../internal/protocol/sealed-sender/types';
+
 
 export {};
 
@@ -284,13 +247,6 @@ const storageLock = new AsyncLock({
   timeout: 30000, // 30 second timeout for storage initialization
   maxPending: 100, // Limit pending operations
 });
-
-/** The reason of a `denied` receive outcome. */
-function receiveDenialReason(error: Error): string {
-  if (error instanceof GroupReceiveRefusedError) return error.reason;
-  if (error instanceof EncryptionError) return error.code;
-  return 'invalid';
-}
 
 /**
  * Type guard: DataMessage is a plain object (not string or Uint8Array).
@@ -483,15 +439,8 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
 
   private signalProtocolRelayUnsubscribe?: Unsubscribe;
 
-  /**
-   * Cached sender certificate for sealed sender, fetched lazily.
-   * `cachedCertificateExpiry` is the estimated Relay time until which the
-   * client uses it, not its signed expiration.
-   */
-  private cachedSenderCertificate: string | null = null;
-  private cachedCertificateExpiry: number = 0;
-  /** The certificate fetch that concurrent sends share while it runs. */
-  private senderCertificateFetch: Promise<string> | undefined;
+  /** Cached sender certificate owner for sealed sender, initialized lazily. */
+  private senderCertificateCache?: SenderCertificateCache;
 
   /**
    * Centralized state management for retry/rotation tracking
@@ -1220,104 +1169,14 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
    *   that the client fetches after the wait also expires within the skew
    */
   async fetchSenderCertificate(): Promise<string> {
-    if (this.cachedSenderCertificate && estimateServerTimestamp() < this.cachedCertificateExpiry) {
-      return this.cachedSenderCertificate;
-    }
-    this.senderCertificateFetch ??= this.fetchUsableSenderCertificate().finally(() => {
-      this.senderCertificateFetch = undefined;
+    this.senderCertificateCache ??= new SenderCertificateCache({
+      userId: this.userId,
+      deviceId: this.deviceId,
+      storage: this._storage,
+      sealedSender: this.config.sealedSender,
+      signalProtocolRelay: this.signalProtocolRelay,
     });
-    return this.senderCertificateFetch;
-  }
-
-  /**
-   * Fetch and validate a certificate, and cache it. Wait once for a
-   * certificate that expires within the reseal skew to expire, and fetch a
-   * new one after it.
-   */
-  private async fetchUsableSenderCertificate(): Promise<string> {
-    this.cachedSenderCertificate = null;
-    this.cachedCertificateExpiry = 0;
-    for (let attempt = 0; ; attempt += 1) {
-      const certBase64 = await this.requestSenderCertificate();
-      const signalRelayNow = estimateServerTimestamp();
-      const expires = await this.validatedSenderCertificateExpiry(certBase64, signalRelayNow);
-      const shortUseUntil = expires - SEALED_SENDER_RESEAL_SKEW_MS;
-      if (shortUseUntil > signalRelayNow) {
-        const refreshAt =
-          expires -
-          SEALED_SENDER_CERTIFICATE_MARGIN_MS -
-          Math.floor(Math.random() * SEALED_SENDER_CERTIFICATE_JITTER_MS);
-        this.cachedSenderCertificate = certBase64;
-        this.cachedCertificateExpiry = refreshAt > signalRelayNow ? refreshAt : shortUseUntil;
-        return certBase64;
-      }
-      if (attempt > 0) {
-        throw new EncryptionError(
-          'The sender certificate expires before a post can reach the Relay',
-          EncryptionErrorCode.INITIALIZATION_FAILED
-        );
-      }
-      // The Relay can cap a certificate at a period end and issue the next
-      // one only after it. The wait is at most the skew.
-      await new Promise<void>((resolve) => setTimeout(resolve, expires + 1 - signalRelayNow));
-    }
-  }
-
-  /** Request one sender certificate from the configured provider or the relay. */
-  private async requestSenderCertificate(): Promise<string> {
-    const sealedSender = this.config.sealedSender;
-    if (!sealedSender || sealedSender.trustRoots.length === 0) {
-      throw new EncryptionError(
-        'Sender certificate trust is not configured',
-        EncryptionErrorCode.INITIALIZATION_FAILED
-      );
-    }
-    if (sealedSender.certificateProvider) return sealedSender.certificateProvider();
-    if (this.signalProtocolRelay?.fetchSenderCertificate) {
-      return this.signalProtocolRelay.fetchSenderCertificate(this.deviceId);
-    }
-    throw new EncryptionError(
-      'No sender certificate provider configured. Set sealedSender.certificateProvider or use a relay that supports fetchSenderCertificate.',
-      EncryptionErrorCode.INITIALIZATION_FAILED
-    );
-  }
-
-  /**
-   * Validate a fetched certificate at `signalRelayNow` against the trust roots and
-   * the identity of this device, and return its signed expiration.
-   */
-  private async validatedSenderCertificateExpiry(certBase64: string, signalRelayNow: number): Promise<number> {
-    const sealedSender = this.config.sealedSender!;
-    try {
-      const certificate = deserializeSenderCertificate(base64ToBytes(certBase64 as Base64));
-      await validateSenderCertificate(
-        certificate,
-        sealedSender.trustRoots.map((root) => bytesToBase64(root) as Base64),
-        signalRelayNow,
-        {
-          expectedRelayScopeId: bytesToBase64(sealedSenderSignalProtocolRelayScopeId(sealedSender)) as Base64,
-          revokedIssuerKeyIds: sealedSender.revokedIssuerKeyIds,
-        }
-      );
-      const identity = await this._storage.getIdentityKey();
-      if (
-        !identity ||
-        certificate.senderUuid !== this.userId ||
-        certificate.senderDeviceId !== this.deviceId ||
-        !constantTimeEqual(
-          base64ToBytes(certificate.senderIdentityKey),
-          base64ToBytes(identity.dhKey.publicKey)
-        )
-      ) {
-        throw new Error('certificate binding mismatch');
-      }
-      return certificate.expires;
-    } catch {
-      throw new EncryptionError(
-        'Fetched sender certificate failed client binding validation',
-        EncryptionErrorCode.INVALID_CIPHERTEXT
-      );
-    }
+    return this.senderCertificateCache.fetch();
   }
 
   /**
@@ -2508,6 +2367,38 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
     return (await this.receiveForCaller(envelope, options)).outcome;
   }
 
+  private async receiveForCaller(
+    envelope: IncomingEnvelope,
+    options?: ProcessEnvelopeOptions
+  ): Promise<{ outcome: ReceiveOutcome; error?: Error }> {
+    return CallerReceiveOps.receiveForCaller(this.callerReceiveHost(), envelope, options);
+  }
+
+  private callerReceiveHost(): CallerReceiveOps.CallerReceiveHost {
+    const self = this;
+    return {
+      userId: this.userId,
+      deviceId: this.deviceId,
+      storage: this._storage,
+      ctx: this.ctx,
+      cipher: this.cipher,
+      receiveQueue: this.receiveQueue,
+      contentAdapter: this.contentAdapter,
+      senderKeyManager: this.senderKeyManager,
+      groupSenderKeys: this.groupSenderKeys,
+      hooks: this.hooks,
+      logger: this.logger,
+      get sealedSender() {
+        return self.config.sealedSender;
+      },
+      markMessageDeliveredSilently: (messageId, options) =>
+        this.markMessageDeliveredSilently(messageId, options),
+      sendRetryRequestInternal: (envelope, error, family, receiveId, options) =>
+        this.sendRetryRequestInternal(envelope, error, family, receiveId, options),
+      receiveForCaller: (envelope, options) => this.receiveForCaller(envelope, options),
+    };
+  }
+
   /**
    * Complete a helper receive: delete its receive record and mark its
    * envelope processed. Call it after the application stored the content
@@ -2516,24 +2407,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
    * @param messageId - The `messageId` of the `processed` outcome
    */
   async completeReceive(messageId: string): Promise<void> {
-    let after: ReceiveWorkQuery['after'];
-    for (;;) {
-      const page = await this._storage.listReceiveWork({
-        stage: 'awaiting-completion',
-        ...(after !== undefined && { after }),
-        limit: RECEIVE_WORK_DEFAULT_LIMIT,
-      });
-      const record = page.find(
-        (item) => item.origin === 'caller' && item.messageId === messageId
-      );
-      if (record) {
-        await this.completeCallerRecord(record.workId);
-        return;
-      }
-      if (page.length < RECEIVE_WORK_DEFAULT_LIMIT) return;
-      const last = page[page.length - 1]!;
-      after = { arrivalSeq: last.arrivalSeq, workId: last.workId };
-    }
+    return CallerReceiveOps.completeCallerReceive(this.callerReceiveHost(), messageId);
   }
 
   /**
@@ -2551,38 +2425,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
   async listPendingReceives(
     query: { ready?: boolean; after?: string; limit?: number } = {}
   ): Promise<{ items: PendingReceive[]; next?: string }> {
-    const limit = query.limit ?? RECEIVE_WORK_DEFAULT_LIMIT;
-    if (!Number.isSafeInteger(limit) || limit < 1) {
-      throw new Error('listPendingReceives limit must be a positive integer');
-    }
-    let after: ReceiveWorkQuery['after'];
-    if (query.after !== undefined) {
-      // The `next` value is `<arrivalSeq>:<workId>`. An `arrivalSeq` is not
-      // unique, so the cursor holds both values.
-      const match = /^(\d+):([\s\S]+)$/.exec(query.after);
-      const arrivalSeq = match ? Number(match[1]) : Number.NaN;
-      if (!Number.isSafeInteger(arrivalSeq)) {
-        throw new Error('listPendingReceives after must be the next value of an earlier page');
-      }
-      after = { arrivalSeq, workId: match![2]! };
-    }
-    const items: PendingReceive[] = [];
-    for (;;) {
-      const page = await this._storage.listReceiveWork({
-        ...(query.ready === true && { stage: 'awaiting-completion' as const }),
-        ...(after !== undefined && { after }),
-        limit,
-      });
-      for (const record of page) {
-        after = { arrivalSeq: record.arrivalSeq, workId: record.workId };
-        if (record.stage === 'receipt-due') continue;
-        items.push(this.pendingReceiveOf(record));
-        if (items.length === limit) {
-          return { items, next: `${record.arrivalSeq}:${record.workId}` };
-        }
-      }
-      if (page.length < limit) return { items };
-    }
+    return CallerReceiveOps.listPendingCallerReceives(this.callerReceiveHost(), query);
   }
 
   /**
@@ -2600,34 +2443,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
    *   the call and again after one read
    */
   async discardPendingReceive(messageId: string): Promise<PendingReceive | null> {
-    let record: ReceiveWorkRecord | undefined;
-    let after: ReceiveWorkQuery['after'];
-    while (record === undefined) {
-      const page = await this._storage.listReceiveWork({
-        ...(after !== undefined && { after }),
-        limit: RECEIVE_WORK_DEFAULT_LIMIT,
-      });
-      record = page.find(
-        (item) => item.stage !== 'receipt-due' && item.messageId === messageId
-      );
-      if (record === undefined && page.length < RECEIVE_WORK_DEFAULT_LIMIT) return null;
-      const last = page[page.length - 1];
-      if (last !== undefined) after = { arrivalSeq: last.arrivalSeq, workId: last.workId };
-    }
-    // The delete checks the revision. A record that another path wrote is
-    // read again once.
-    for (let attempt = 0; ; attempt++) {
-      if (await completeReceiveWork(this.ctx, record, 'expired')) {
-        this.receiveQueue.forget(record.workId);
-        // A later receive of the conversation can wait behind this one.
-        this.receiveQueue.wake();
-        return this.pendingReceiveOf(record);
-      }
-      if (attempt === 1) return null;
-      const current = await this._storage.getReceiveWork(record.workId);
-      if (current === null || current.stage === 'receipt-due') return null;
-      record = current;
-    }
+    return CallerReceiveOps.discardPendingCallerReceive(this.callerReceiveHost(), messageId);
   }
 
   /**
@@ -2671,461 +2487,12 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
   async decryptEnvelope(
     envelope: IncomingEnvelope
   ): Promise<{ plaintext: string; groupContext?: GroupContentContext }> {
-    if (envelope.messageType === 'retry_request') {
-      throw new EncryptionError(
-        'A retry_request envelope holds no plaintext; give it to receiveIncomingEnvelopes',
-        EncryptionErrorCode.INVALID_CIPHERTEXT,
-        { messageType: envelope.messageType, senderId: envelope.senderUserId }
-      );
-    }
-    let commit: Awaited<ReturnType<SignalProtocolServiceCipher['commitEnvelope']>>;
-    try {
-      commit = await this.cipher.commitEnvelope(this.signalRelayEnvelopeOf(envelope), {
-        sealedSender: this.config.sealedSender,
-      });
-    } catch (error) {
-      if (error instanceof SealedRetryRequestReceived) {
-        throw new EncryptionError(
-          'A sealed retry_request envelope holds no plaintext; give it to receiveIncomingEnvelopes',
-          EncryptionErrorCode.INVALID_CIPHERTEXT,
-          { messageType: 'retry_request', senderId: error.envelope.senderUserId }
-        );
-      }
-      throw error;
-    }
-    if (commit.kind === 'denied') throw commit.error;
-    if (commit.kind !== 'committed') {
-      throw new Error('A decrypt with no receive record committed one');
-    }
-    const { content } = commit;
-    const claim = classifyGroupContent(
-      content.messageType === 'sender_key' ? content.transportGroupId : null,
-      content.inspected
-    );
-    let groupContext: GroupContentContext | undefined;
-    if (claim) {
-      const group = groupOfContext(claim);
-      if ('denial' in group) throw new GroupReceiveRefusedError(group.denial);
-      groupContext = group.context;
-    }
-    return {
-      plaintext: this.contentAdapter.withoutGroupContext(content.plaintext),
-      ...(groupContext !== undefined && { groupContext }),
-    };
+    return CallerReceiveOps.decryptCallerEnvelope(this.callerReceiveHost(), envelope);
   }
 
   /** The Relay envelope of an envelope that the application passed. */
   private signalRelayEnvelopeOf(envelope: IncomingEnvelope): Envelope {
-    return {
-      ...envelope,
-      targetUserId: this.userId,
-      targetDeviceId: this.deviceId,
-      deliveryClass: 'user-visible',
-      messageType: (envelope.messageType ?? 'ciphertext') as Envelope['messageType'],
-    };
-  }
-
-  /**
-   * Receive one envelope that the application passed. The queue skips its
-   * record while the receive runs, and runs a pass after it.
-   *
-   * @returns The outcome, and the error behind a `pending` or `denied`
-   *   outcome
-   */
-  private async receiveForCaller(
-    envelope: IncomingEnvelope,
-    options: ProcessEnvelopeOptions | undefined
-  ): Promise<{ outcome: ReceiveOutcome; error?: Error }> {
-    if (envelope.messageType === 'retry_request') {
-      throw new EncryptionError(
-        'A retry_request envelope holds no plaintext; give it to receiveIncomingEnvelopes',
-        EncryptionErrorCode.INVALID_CIPHERTEXT,
-        { messageType: envelope.messageType, senderId: envelope.senderUserId }
-      );
-    }
-    // The fingerprint covers the envelope as the Relay delivered it, before
-    // any unseal, so every receive path stores one value for it.
-    const workId = await deliveredEnvelopeFingerprint(this.userId, this.deviceId, envelope);
-    const release = this.receiveQueue.hold(workId);
-    try {
-      // The record sorts after the stored records once the resume ends. The
-      // wait comes before the retry family lock, which the resume also takes.
-      await this.receiveQueue.seeded();
-      return await receiveInRetryFamily(
-        this._storage,
-        this.logger,
-        this.hooks,
-        envelope,
-        (family) => this.receiveForCallerLocked(envelope, family, workId, options)
-      );
-    } finally {
-      release();
-      this.receiveQueue.wake();
-    }
-  }
-
-  /** Receive one envelope that the application passed, under its retry family lock. */
-  private async receiveForCallerLocked(
-    envelope: IncomingEnvelope,
-    family: RetryFamilyReceive,
-    workId: string,
-    options: ProcessEnvelopeOptions | undefined
-  ): Promise<{ outcome: ReceiveOutcome; error?: Error }> {
-    // The processed record of an envelope with no ID has no key.
-    const receiveId = envelope.id ? workId : undefined;
-    let record = await this._storage.getReceiveWork(workId);
-    if (record) {
-      // The application got the content. Only its receipt can wait.
-      if (record.plaintext === undefined) {
-        await this.markMessageDeliveredSilently(envelope.id, options);
-        return { outcome: { kind: 'duplicate' } };
-      }
-      // The receive queue delivers a Relay record to onMessageDecrypted.
-      if (isSignalProtocolRelayOrigin(record.origin)) {
-        return {
-          outcome: { kind: 'pending', messageId: record.messageId, reason: 'queued' },
-        };
-      }
-      // A redelivery of content that waits for completeReceive.
-      if (record.stage === 'awaiting-completion') {
-        return { outcome: await this.processedReceive(record, options) };
-      }
-    } else {
-      if (!(await family.admit(receiveId))) {
-        await this.markMessageDeliveredSilently(envelope.id, options);
-        return { outcome: { kind: 'duplicate' } };
-      }
-      const opened = await this.openForCaller(envelope, family, receiveId, options);
-      const decrypted = await this.decryptForCaller(envelope, opened, family, workId, options);
-      if ('outcome' in decrypted) return decrypted;
-      record = decrypted.record;
-    }
-
-    // The record names the sender that its decrypt authenticated. A
-    // redelivery of a committed record runs no seed, so it binds here.
-    family.bindSender(record);
-    const restored = await this.cipher.restoreCommitted(record);
-    // The ratchet step is spent, so a resend cannot repair the content.
-    if (restored.kind === 'denied') {
-      await denyReceiveWork(this.ctx, record, restored, restored.error);
-      await this.markMessageDeliveredSilently(envelope.id, options);
-      return {
-        outcome: { kind: 'denied', reason: receiveDenialReason(restored.error) },
-        error: restored.error,
-      };
-    }
-    const { content } = restored;
-    // A null message carries no content, so the caller never gets it.
-    if (content.inspected.nullMessage) {
-      await family.consumeNull(receiveId);
-      await completeReceiveWork(this.ctx, record);
-      await this.markMessageDeliveredSilently(envelope.id, options);
-      return { outcome: { kind: 'null-message' } };
-    }
-    // Outcome 1 comes before the return. A redelivery after a failed write
-    // finds the committed record and writes it again, as on the Relay path.
-    await family.fulfill({
-      senderKeyDistribution: content.inspected.senderKeyDistribution !== undefined,
-      content:
-        content.inspected.senderKeyDistribution === undefined ||
-        content.inspected.senderKeyDistributionOnly === false,
-      ...SignalProtocolRelaySubscriptionOps.groupOfFulfill(content),
-    });
-    // A GroupKeySync from an own device is SDK content, so the caller
-    // never gets it.
-    if (await this.cipher.consumeGroupKeySync(content)) {
-      await completeReceiveWork(this.ctx, record);
-      await this.markMessageDeliveredSilently(envelope.id, options);
-      return { outcome: { kind: 'null-message' } };
-    }
-    // A first sync is SDK content too. A callback that throws leaves the
-    // record open, so the content arrives again.
-    if (await this.cipher.consumeFirstSync(content)) {
-      await completeReceiveWork(this.ctx, record);
-      await this.markMessageDeliveredSilently(envelope.id, options);
-      return { outcome: { kind: 'null-message' } };
-    }
-    // A verification state sync from an own device updates the trust state
-    // of its target. The application still gets the content.
-    await this.cipher.applyVerificationStateSync(content);
-    const decision = await this.cipher.decideGroupContent(content);
-    if (decision.kind === 'denied') {
-      await denyReceiveWork(this.ctx, record, content, decision.error);
-      await this.markMessageDeliveredSilently(envelope.id, options);
-      return { outcome: { kind: 'denied', reason: decision.error.reason }, error: decision.error };
-    }
-    const expiresAt = receiveExpiresAt(record);
-    if (decision.kind === 'unavailable') {
-      await blockReceiveWork(this.ctx, record, content, decision, Date.now(), expiresAt);
-      return {
-        outcome: { kind: 'pending', messageId: content.messageId, reason: decision.error.reason },
-        error: decision.error,
-      };
-    }
-    const awaiting =
-      (await awaitReceiveCompletion(this.ctx, record, decision.groupId, expiresAt)) ??
-      (await this._storage.getReceiveWork(workId)) ??
-      record;
-    return { outcome: await this.processedReceive(awaiting, options) };
-  }
-
-  /**
-   * Open the seal of a sealed envelope that the application passed. A
-   * member whose seal fails to open asks the device of its request for the
-   * next attempt, as a member whose decrypt fails does.
-   *
-   * @returns The envelope inside the seal, or the envelope itself
-   * @throws EncryptionError INVALID_CIPHERTEXT for a sealed retry request
-   */
-  private async openForCaller(
-    envelope: IncomingEnvelope,
-    family: RetryFamilyReceive,
-    receiveId: string | undefined,
-    options: ProcessEnvelopeOptions | undefined
-  ): Promise<{ inner: IncomingEnvelope; arrivedSealed: boolean }> {
-    if (envelope.messageType !== 'unidentified_sender' || !this.config.sealedSender) {
-      return { inner: envelope, arrivedSealed: false };
-    }
-    const identityKeyPair = await this._storage.getIdentityKey();
-    if (!identityKeyPair) {
-      throw new EncryptionError(
-        'No identity key pair for sealed sender decryption',
-        EncryptionErrorCode.DECRYPTION_FAILED
-      );
-    }
-    let unsealed: Awaited<ReturnType<typeof unsealMessage>>;
-    try {
-      unsealed = await unsealMessage(
-        envelope.ciphertext,
-        base64ToBytes(identityKeyPair.dhKey.privateKey),
-        this.userId,
-        this.deviceId,
-        this.config.sealedSender,
-        envelope.serverTimestamp,
-        this.logger
-      );
-    } catch (error) {
-      if (family.member !== undefined) {
-        await this.sendRetryRequestInternal(
-          family.withRequestedSender(envelope),
-          error as Error,
-          family,
-          receiveId,
-          options
-        );
-      }
-      throw error;
-    }
-    // A sealed retry request holds no plaintext, as an identified one.
-    // It asks for no resend of itself.
-    if (unsealed.contentType === SealedSenderContentType.PLAINTEXT_CONTENT) {
-      throw new EncryptionError(
-        'A sealed retry_request envelope holds no plaintext; give it to receiveIncomingEnvelopes',
-        EncryptionErrorCode.INVALID_CIPHERTEXT,
-        { messageType: 'retry_request', senderId: unsealed.senderUserId }
-      );
-    }
-    // The inner type and the content hint travel inside the seal. The same
-    // mapping serves the other receive path via `reconstructEnvelope`.
-    return {
-      inner: {
-        ...envelope,
-        senderUserId: unsealed.senderUserId,
-        senderDeviceId: unsealed.senderDeviceId,
-        ciphertext: unsealed.innerCiphertextBase64,
-        messageType: envelopeTypeForContent(unsealed.contentType),
-        contentHint: unsealed.contentHint,
-      },
-      arrivedSealed: true,
-    };
-  }
-
-  /** The receive commit of an envelope that the application passed. */
-  private callerReceiveCommit(family: RetryFamilyReceive, workId: string) {
-    return createReceiveCommit({
-      storage: this._storage,
-      policy: this.receiveQueue.policy,
-      logger: this.logger,
-      contentAdapter: this.contentAdapter,
-      family,
-      workId,
-      origin: 'caller',
-      receiptJoin: false,
-    });
-  }
-
-  /**
-   * Decrypt one opened envelope under the receive admission, and commit its
-   * receive record with the ratchet step.
-   *
-   * A decrypt failure that no resend can repair, as `receiveRefusal`
-   * decides on both receive paths, asks for nothing: `onDecryptionError`
-   * runs once, the envelope is stored as processed and acknowledged, and
-   * the outcome is `denied`. A retryable failure (per SESAME spec §4.1)
-   * sends a retry request, which acknowledges the envelope, and throws. A
-   * failure after the decrypt built the record is a store failure: it
-   * throws with no request, and the ratchet step rolled back. A refused
-   * Kyber prekey use with no session for its base key is retryable, as
-   * `isPartialCommitKyberPreKeyUse` tells.
-   *
-   * @returns The committed record, or the outcome when nothing committed
-   */
-  private async decryptForCaller(
-    envelope: IncomingEnvelope,
-    opened: { inner: IncomingEnvelope; arrivedSealed: boolean },
-    family: RetryFamilyReceive,
-    workId: string,
-    options: ProcessEnvelopeOptions | undefined
-  ): Promise<{ record: ReceiveWorkRecord } | { outcome: ReceiveOutcome; error?: Error }> {
-    const { inner, arrivedSealed } = opened;
-    const receiveId = envelope.id ? workId : undefined;
-    const handle = this.callerReceiveCommit(family, workId);
-    const failure = { reported: false };
-    let admitted: { value: string } | null;
-    try {
-      const seed = handle.commit.seed(this.signalRelayEnvelopeOf(inner), arrivedSealed);
-      if (inner.messageType === 'sender_key') {
-        // `sender_key` says the payload is a framed SenderKeyMessage. It
-        // does not say which group, so the group comes from the frame's
-        // distribution identifier resolved against the local sender key
-        // store.
-        const framed = envelopeCiphertextBytes(inner.ciphertext);
-        const groupId = await this.senderKeyManager.resolveGroupForFramedMessage(
-          framed,
-          inner.senderUserId,
-          inner.senderDeviceId
-        );
-        if (groupId === null) {
-          throw new EncryptionError(
-            `No sender key from ${inner.senderUserId} matches this group message - request key distribution`,
-            EncryptionErrorCode.SESSION_NOT_FOUND
-          );
-        }
-        admitted = await this.groupSenderKeys.run(groupId, (rawGroupId) =>
-          handle.commit.admit(rawGroupId, () =>
-            GroupOps.decryptGroupMessage(
-              this.ctx,
-              this.senderKeyManager,
-              rawGroupId,
-              inner.senderUserId,
-              inner.senderDeviceId,
-              framed,
-              seed
-            )
-          )
-        );
-      } else {
-        // Decode ciphertext: base64 → UTF-8 bytes → JSON string
-        const ciphertext = utf8Decode(envelopeCiphertextBytes(inner.ciphertext)) as Ciphertext;
-        const address = ProtocolAddress.create(inner.senderUserId, inner.senderDeviceId);
-        admitted = await handle.commit.admit(null, async () => {
-          // The failure of the decrypt runs onDecryptionError.
-          try {
-            return await MessageOps.decryptMessage(this.ctx, address, ciphertext, seed);
-          } catch (error) {
-            failure.reported = true;
-            throw error;
-          }
-        });
-      }
-    } catch (error) {
-      // A Kyber prekey use without a session is a partial-commit artifact,
-      // not a store failure that a redelivery repairs.
-      if (handle.seeded() && !isPartialCommitKyberPreKeyUse(error as Error)) throw error;
-      if (receiveRefusal(error) !== null) {
-        await reportReceiveRefusal(
-          this._storage,
-          this.hooks,
-          inner,
-          error as Error,
-          receiveId,
-          failure.reported
-        );
-        await this.markMessageDeliveredSilently(envelope.id, options);
-        return {
-          outcome: { kind: 'denied', reason: receiveDenialReason(error as Error) },
-          error: error as Error,
-        };
-      }
-      if (isRetryableDecryptionError(error as Error)) {
-        await this.sendRetryRequestInternal(inner, error as Error, family, receiveId, options);
-      }
-      throw error;
-    }
-    if (admitted === null) {
-      return { outcome: { kind: 'refused', persisted: false, reason: 'capacity' } };
-    }
-    const record = await this._storage.getReceiveWork(workId);
-    // The caller acknowledges only content that is stored.
-    if (!record) throw new Error('The store did not commit the receive record');
-    return { record };
-  }
-
-  /**
-   * The `processed` outcome of a helper record that waits for completion.
-   * With `onPersist`, the record completes when the callback resolves. A
-   * callback that rejects leaves the record for a redelivery or for
-   * `completeReceive`.
-   */
-  private async processedReceive(
-    record: ReceiveWorkRecord,
-    options: ProcessEnvelopeOptions | undefined
-  ): Promise<ProcessedReceive> {
-    const outcome: ProcessedReceive = {
-      kind: 'processed',
-      // The caller gets the content as its sender gave it.
-      plaintext: this.contentAdapter.withoutGroupContext(record.plaintext!),
-      messageId: record.messageId,
-      ...(record.groupId !== undefined && { groupId: extractGroupId(record.groupId) }),
-    };
-    if (options?.onPersist) {
-      try {
-        await options.onPersist(outcome);
-      } catch (error) {
-        this.logger.warn('The application failed to store received content', {
-          category: 'E2EE',
-          data: {
-            messageId: outcome.messageId,
-            behavior: 'RECEIVE_PERSIST_FAILED',
-            error: (error as Error).message,
-          },
-        });
-        return outcome;
-      }
-      await this.completeCallerRecord(record.workId);
-    }
-    return outcome;
-  }
-
-  /**
-   * Complete one helper record that waits for completion. A record whose
-   * revision changed is read again once.
-   */
-  private async completeCallerRecord(workId: string): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const record = await this._storage.getReceiveWork(workId);
-      if (record?.origin !== 'caller' || record.stage !== 'awaiting-completion') return;
-      if (await completeReceiveWork(this.ctx, record)) return;
-    }
-  }
-
-  /** The application view of one stored receive. */
-  private pendingReceiveOf(record: ReceiveWorkRecord): PendingReceive {
-    const ready = record.stage === 'awaiting-completion';
-    return {
-      messageId: record.messageId,
-      stage: ready ? 'awaiting-completion' : 'decrypted',
-      origin: reportedReceiveWorkOrigin(record.origin),
-      receivedAt: record.receivedAt,
-      senderId: record.senderUserId,
-      senderDeviceId: record.senderDeviceId,
-      ...(record.groupId !== undefined && { groupId: extractGroupId(record.groupId) }),
-      ...(ready &&
-        record.plaintext !== undefined && {
-          plaintext: this.contentAdapter.withoutGroupContext(record.plaintext),
-        }),
-      hookAttempts: record.hookAttempts ?? 0,
-    };
+    return CallerReceiveOps.signalRelayEnvelopeOf(this.userId, this.deviceId, envelope);
   }
 
   /**
@@ -3167,25 +2534,11 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
       | { envelope: IncomingEnvelope; error: Error }
     >
   > {
-    // Sort PreKeyMessages first - they establish sessions needed by subsequent ciphertexts
-    // This is internal - callers do not need to know about SESAME session convergence
-    const sorted = sortEnvelopesForDecryption(envelopes);
-
-    const results: Array<
-      | { envelope: IncomingEnvelope; outcome: ReceiveOutcome }
-      | { envelope: IncomingEnvelope; error: Error }
-    > = [];
-
-    for (const envelope of sorted) {
-      try {
-        const outcome = await this.processIncomingEnvelope(envelope, options);
-        results.push({ envelope, outcome });
-      } catch (error) {
-        results.push({ envelope, error: error as Error });
-      }
-    }
-
-    return results;
+    return CallerReceiveOps.processIncomingCallerEnvelopes(
+      this.callerReceiveHost(),
+      envelopes,
+      options
+    );
   }
 
   /**

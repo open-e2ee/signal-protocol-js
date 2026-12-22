@@ -2,10 +2,12 @@
 export {
   encodeMemberIdentityStatement,
   issueIdentityAssertion,
+  MemberStatementVerificationError,
   resolveMembers,
   verifyAndBind,
   verifyMemberStatement,
 } from '../internal/identity/server';
+export { HostedSignalProtocolRelayHttpError } from '../client/hosted-http-error';
 export type {
   IdentityAssertionAssurance,
   IdentityAssertionPurpose,
@@ -15,6 +17,7 @@ export type {
   IssueIdentityAssertionOptions,
   ManagedSignalRelayProfileName,
   MemberIdentityStatementFields,
+  MemberStatementVerificationFailureReason,
   ResolveMembersOptions,
   SignedMemberIdentityStatement,
   VerifiedMemberIdentityStatement,

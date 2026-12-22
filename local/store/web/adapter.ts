@@ -1,3 +1,4 @@
+import { isQuotaExceededError } from '../quota-error';
 /**
  * Web Storage Adapter
  *
@@ -375,13 +376,6 @@ function isConstraintError(error: unknown): boolean {
  * isConstraintError. Engines differ on the constructor: a DOMException today,
  * an Error subclass in the newer storage spec. The name is the stable part.
  */
-function isQuotaExceededError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { name?: unknown }).name === 'QuotaExceededError'
-  );
-}
 
 function mapQuotaFailure(operation: string, error: unknown): unknown {
   if (!isQuotaExceededError(error)) return error;

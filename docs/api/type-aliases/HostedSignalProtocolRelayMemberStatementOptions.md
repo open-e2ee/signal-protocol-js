@@ -6,7 +6,7 @@
 
 # Type Alias: HostedSignalProtocolRelayMemberStatementOptions
 
-> **HostedSignalProtocolRelayMemberStatementOptions** = \{ `assertion`: `string`; `getIdentityAssertion?`: `never`; \} \| \{ `assertion?`: `never`; `getIdentityAssertion`: () => `Promise`\<`string`\>; \} & `object`
+> **HostedSignalProtocolRelayMemberStatementOptions** = \{ `assertion`: `string`; `getIdentityAssertion?`: `never`; \} \| \{ `assertion?`: `never`; `getIdentityAssertion`: [`GetIdentityAssertion`](GetIdentityAssertion.md); \} & `object`
 
 Input options for requesting an own-account member identity statement (`PROVE`).
 

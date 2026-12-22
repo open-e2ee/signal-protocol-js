@@ -64,9 +64,11 @@ import {
 The root package intentionally does not re-export platform-bound adapters like
 Expo storage or the Convex R2 object store.
 
-The published package contains client APIs and transport contracts. Relay
-servers, group authorization engines, credential issuers, and server signing
-implementations are outside the published SDK.
+The published package contains client APIs, transport contracts, and stateless
+server-side member identity helpers under `@open-e2ee/signal-protocol-sdk/identity/server`
+(`issueIdentityAssertion`, `resolveMembers`, `verifyMemberStatement`, and
+`verifyAndBind`). Relay servers, group authorization engines, and credential
+issuers remain outside the published SDK.
 
 ## Integration subpaths
 

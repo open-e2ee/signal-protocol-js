@@ -3,8 +3,8 @@ import type {
   HostedSignalProtocolRelayRegistrationPreKey,
   HostedSignalProtocolRelayRegistrationPreKeys,
 } from './hosted';
-import { base64ToBytes, bytesToBase64 } from '../internal/crypto';
-import type { Base64 } from '../types';
+import { bytesToBase64 } from '../internal/crypto';
+import { decodeCanonicalBase64 } from './hosted-registration-material';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -53,13 +53,6 @@ export interface HostedPreKeyStatus {
 
 function record(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function decodeCanonicalBase64(value: unknown, label: string): Uint8Array {
-  if (typeof value !== 'string') throw new Error(`${label} is invalid`);
-  const decoded = base64ToBytes(value as Base64);
-  if (bytesToBase64(decoded) !== value) throw new Error(`${label} is invalid`);
-  return decoded;
 }
 
 function requiredNumber(object: JsonRecord, key: string): number {
