@@ -50,14 +50,15 @@ async function connectMember(subject: string) {
       protocol: { contentRecovery: { mode: 'off' } },
       hosted: {
         relayUrl: signalRelayUrl,
-        getIdentityAssertion: () =>
+        getIdentityAssertion: (request) =>
           issueIdentityAssertion({
             privateKey,
             kid,
             issuer,
             audience,
             subject,
-            purpose: 'register',
+            purpose: request.purpose,
+            assurance: request.assurance,
           }),
       },
     });

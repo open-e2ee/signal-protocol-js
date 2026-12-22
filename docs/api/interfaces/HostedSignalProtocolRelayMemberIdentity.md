@@ -58,7 +58,7 @@ using the project environment's opt-in open member lookup.
 > **findMembers**(`subjects`): `Promise`\<readonly [`MemberResolveResult`](../type-aliases/MemberResolveResult.md)[]\>
 
 Resolves 1 to 25 application member subjects to Relay account addresses
-using the project environment's opt-in open member lookup (`POST /v1/identity/members/resolve`).
+using the project environment's opt-in open member lookup (`POST /signal/v1/identity/members/resolve`).
 
 #### Parameters
 
@@ -77,7 +77,7 @@ readonly `string`[]
 > **memberStatement**(`options`): `Promise`\<[`HostedSignalProtocolRelayMemberStatement`](HostedSignalProtocolRelayMemberStatement.md)\>
 
 Requests (or returns from in-process single-flight cache) a short-lived,
-Relay-signed own-account member identity statement (`POST /v1/identity/statement`).
+Relay-signed own-account member identity statement (`POST /signal/v1/identity/statement`).
 
 #### Parameters
 

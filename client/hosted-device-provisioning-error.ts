@@ -63,3 +63,16 @@ export class HostedSignalProtocolRelayDeviceProvisioningError extends Error {
     copySignalProtocolRelayResponseReference(this, options?.cause);
   }
 }
+
+/** Builds a {@link HostedSignalProtocolRelayDeviceProvisioningError} with an optional cause. */
+export function createHostedSignalProtocolRelayDeviceProvisioningError(
+  code: HostedSignalProtocolRelayDeviceProvisioningErrorCode,
+  message: string,
+  cause?: unknown,
+): HostedSignalProtocolRelayDeviceProvisioningError {
+  return new HostedSignalProtocolRelayDeviceProvisioningError(
+    code,
+    message,
+    cause === undefined ? undefined : { cause },
+  );
+}

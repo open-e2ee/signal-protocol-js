@@ -1,14 +1,46 @@
 # Changelog
 
-## Unreleased
+## 15.3.0
 
 ### Added
 
+- **Member-identity ergonomics and typed server errors.** `resolveMembers()` and
+  `verifyMemberStatement()` in `@open-e2ee/signal-protocol-sdk/identity/server`
+  now accept `relayUrl` directly (validating the canonical connection URL
+  grammar and built-in Signal Protocol Relay profiles). `resolveMembers()`
+  throws `HostedSignalProtocolRelayHttpError` on non-OK HTTP and redirect
+  responses, `verifyMemberStatement()` throws `MemberStatementVerificationError`
+  with a typed `reason`, and `memberStatement({ getIdentityAssertion })`
+  accepts the standard `GetIdentityAssertion` callback directly. Added
+  `identity/README.md`.
 - **Node quickstart member-identity walkthrough.** Added
   `examples/node-signal-relay-quickstart/src/member-identity.ts` (`npm run member-identity`)
   demonstrating `hostedSignalProtocolRelayMemberIdentity(client)`,
   `resolveMembers()`, and offline `verifyMemberStatement()` against a
   custom-token Signal Protocol Relay environment.
+
+### Changed
+
+- **Clarified hosted identity migration JSDoc and API docs.**
+  `advanceHostedSignalProtocolRelayIdentityMigration()` documentation now states
+  explicitly that OpenE2EE Signal Protocol Relay does not currently expose a
+  customer-invoked identity migration on in-use environments and does not
+  convert device-owned Sandbox environments.
+- **Removed `unique-names-generator` runtime dependency.** `generateNickname()`
+  now uses an inline word list with cryptographic randomness, removing one
+  direct production dependency from `@open-e2ee/signal-protocol-sdk`.
+
+### Fixed
+
+- **Hosted Signal Protocol Relay concurrent bootstrap race and mismatched prekey
+  recovery.** `createHostedSignalProtocolClient()` now serializes local
+  identity generation, prekey preparation, and initial registration per store
+  (using Web Locks across browser tabs and distinct store instances sharing a
+  `storeIdentity`, with an in-process fallback). Registration and
+  re-registration snapshot preparation now verifies stored signed prekeys,
+  KEM one-time prekeys, and cached snapshots against the active composite
+  identity and regenerates mismatched unregistered prekeys instead of sending
+  stale signatures that fail with `KEY_PROOF_INVALID`.
 
 ## 15.2.0
 

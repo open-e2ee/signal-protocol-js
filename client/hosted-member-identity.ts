@@ -8,6 +8,7 @@ import {
 } from '../internal/identity/member-text';
 import type { SignalProtocolLocalStore } from '../types';
 import type { DefaultSignalProtocolClient } from './client';
+import type { GetIdentityAssertion, IdentityAssertionRequest } from './hosted';
 
 /** Metadata key prefix for the locally cached Relay-verified member identity echo. */
 export const MEMBER_IDENTITY_RECORD_PREFIX = 'signalRelay.memberIdentity.v1:';
@@ -34,9 +35,13 @@ export type HostedSignalProtocolRelayMemberStatementOptions = (
       readonly getIdentityAssertion?: never;
     }
   | {
-      /** Callback invoked only when the in-process statement cache misses or is refreshed. */
+      /**
+       * Callback invoked only when the in-process statement cache misses or is refreshed.
+       * Accepts either a zero-argument callback or the same `GetIdentityAssertion`
+       * callback passed to `createHostedSignalProtocolClient()`.
+       */
       readonly assertion?: never;
-      readonly getIdentityAssertion: () => Promise<string>;
+      readonly getIdentityAssertion: GetIdentityAssertion;
     }
 ) & {
   /** Bypass the in-process cache and request a newly signed statement from the Relay. */
@@ -59,7 +64,7 @@ export interface HostedSignalProtocolRelayMemberIdentity {
   currentMember(): Promise<MemberIdentityEcho | null>;
   /**
    * Resolves 1 to 25 application member subjects to Relay account addresses
-   * using the project environment's opt-in open member lookup (`POST /v1/identity/members/resolve`).
+   * using the project environment's opt-in open member lookup (`POST /signal/v1/identity/members/resolve`).
    */
   findMembers(subjects: readonly string[]): Promise<readonly MemberResolveResult[]>;
   /**
@@ -69,7 +74,7 @@ export interface HostedSignalProtocolRelayMemberIdentity {
   findMember(subject: string): Promise<MemberResolveResult>;
   /**
    * Requests (or returns from in-process single-flight cache) a short-lived,
-   * Relay-signed own-account member identity statement (`POST /v1/identity/statement`).
+   * Relay-signed own-account member identity statement (`POST /signal/v1/identity/statement`).
    */
   memberStatement(
     options: HostedSignalProtocolRelayMemberStatementOptions,
@@ -85,6 +90,7 @@ export interface HostedSignalProtocolRelayMemberIdentityRuntime {
     assertion: string,
     shouldCommit?: () => boolean,
   ): Promise<HostedSignalProtocolRelayMemberStatement>;
+  readonly statementAssertionRequest?: () => IdentityAssertionRequest;
 }
 
 const runtimes = new WeakMap<
@@ -170,7 +176,16 @@ function assertValidSubjects(subjects: readonly string[]): readonly string[] {
 /**
  * Returns the hosted Signal Protocol Relay member identity handle bound to a
  * client created by `createHostedSignalProtocolClient`,
- * `resumeHostedSignalProtocolClient`, or `joinHostedSignalProtocolRelayDevice`.
+ * `resumeHostedSignalProtocolClient`, or `joinHostedSignalProtocolRelayAccount`.
+ *
+ * @example
+ * ```ts
+ * const members = hostedSignalProtocolRelayMemberIdentity(client);
+ * const peer = await members.findMember('user_bob');
+ * if (peer.state === 'bound') {
+ *   await client.send(peer.accountAddress, 'Hello');
+ * }
+ * ```
  */
 export function hostedSignalProtocolRelayMemberIdentity(
   client: DefaultSignalProtocolClient,
@@ -223,7 +238,14 @@ export function hostedSignalProtocolRelayMemberIdentity(
     const run = (async (): Promise<HostedSignalProtocolRelayMemberStatement> => {
       const assertion =
         options.getIdentityAssertion !== undefined
-          ? await options.getIdentityAssertion()
+          ? await options.getIdentityAssertion(
+              runtime.statementAssertionRequest?.() ?? {
+                environment: 'production',
+                publishableKey: '',
+                purpose: 'refresh',
+                assurance: 'normal',
+              },
+            )
           : options.assertion;
       if (typeof assertion !== 'string' || assertion.length === 0) {
         throw new Error('A non-empty identity assertion is required for memberStatement');

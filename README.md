@@ -29,13 +29,13 @@ The demonstrations use real protocol code and cryptography. Application integrat
 - **Session establishment and ratcheting.** PQXDH establishes sessions. The ML-KEM Braid ratchet adds post-quantum key updates. Required post-quantum operations fail closed.
 - **Chat features.** Multi-device messaging, groups, sealed sender, encrypted attachments, and safety-number verification use the same package.
 - **Device-local state.** Storage adapters keep identities, sessions, and message state on the device.
-- **Hosted delivery.** Connect to [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) with the hosted client factory. Advanced integrations can supply a custom transport. A hosted client sends a sealed 1:1 message only with `hosted.profileKeys`. It must also hold the contact's profile key.
+- **Hosted delivery and member identity.** Connect to [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) with the hosted client factory, resolve application users to Relay account addresses via `hostedSignalProtocolRelayMemberIdentity()` or `@open-e2ee/signal-protocol-sdk/identity/server` ([identity guide](./identity/README.md), [Node member-identity example](./examples/node-signal-relay-quickstart/src/member-identity.ts), and [engineering journal note](https://open-e2ee.dev/blog/member-identity-signal-protocol-relay/)). Advanced integrations can supply a custom transport. A hosted client sends a sealed 1:1 message only with `hosted.profileKeys`. It must also hold the contact's profile key.
 
 The relay never needs message plaintext or device private keys.
 
 The OpenE2EE Signal Protocol SDK implements a versioned profile of the published Signal Protocol specifications. It is not affiliated with Signal Messenger and is **not wire-compatible with Signal Messenger or libsignal**. Messages, identities, and safety numbers do not interoperate. See the [notice](./NOTICE) and [documented deviations](./docs/DEVIATIONS.md).
 
-Version `15.2.x`. Public APIs and persisted formats follow semantic versioning.
+Version `15.3.x`. Public APIs and persisted formats follow semantic versioning.
 
 ## Install
 
@@ -105,7 +105,7 @@ See [client composition](./docs/CLIENT_COMPOSITION.md) for platform setup.
 
 ## Use your app’s storage and message delivery
 
-Choose the device-local store for your runtime. Then supply a relay that authenticates each device and implements your product's access policy, or use [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) as the managed delivery path. The SDK does not require the managed service. [Review Relay plans and exact meter definitions.](https://open-e2ee.dev/pricing/#signal-relay-plans)
+Choose the device-local store for your runtime. Then supply a relay that authenticates each device and implements your product's access policy, or use [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) as the hosted delivery path. The SDK does not require Signal Protocol Relay. [Review Relay plans and exact meter definitions.](https://open-e2ee.dev/pricing/#signal-relay-plans)
 
 | Runtime | Storage path | Deployment boundary |
 |---|---|---|

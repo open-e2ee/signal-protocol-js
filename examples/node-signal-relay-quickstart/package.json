@@ -7,12 +7,12 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "start": "node --env-file=.env.local src/main.ts",
-    "member-identity": "node --env-file=.env.local src/member-identity.ts",
+    "start": "node --env-file-if-exists=.env.local src/main.ts",
+    "member-identity": "node --env-file-if-exists=.env.local src/member-identity.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@open-e2ee/signal-protocol-sdk": "15.2.0",
+    "@open-e2ee/signal-protocol-sdk": "15.3.0",
     "better-sqlite3-multiple-ciphers": "13.0.3"
   },
   "devDependencies": {

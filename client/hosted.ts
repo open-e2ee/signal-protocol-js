@@ -12,7 +12,15 @@ import {
   generateRegistrationId,
 } from '../keys';
 import type { CompositeIdentityV1 } from '../keys/types';
+import type { PublicKey, Signature } from '../keys/branded';
 import { createCompositeIdentityV1 } from '../keys/identity';
+import {
+  PREKEY_ALGORITHM_X25519,
+  verifyMlKem1024PreKey,
+  verifyPreKeySignature,
+} from '../keys/prekey-signature';
+import { createKeyedLocks, withKeyedLock } from '../utils/keyed-lock';
+import { originLockScope, withOriginLock } from '../utils/origin-lock';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -693,6 +701,103 @@ async function storeRegistrationSnapshot(
   return { operationId, registrationPreKeys };
 }
 
+const HOSTED_BOOTSTRAP_LOCKS = createKeyedLocks();
+const HOSTED_BOOTSTRAP_STORE_IDENTITY_OWNER = {};
+
+function readHostedStoreIdentity(storage: SignalProtocolLocalStore): string | null {
+  const identity: unknown = Reflect.get(storage, 'storeIdentity');
+  return typeof identity === 'string' && identity.length > 0 ? identity : null;
+}
+
+function withHostedBootstrapLock<T>(
+  storage: SignalProtocolLocalStore,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const scope = originLockScope(storage);
+  if (scope !== null) {
+    return withOriginLock(`open-e2ee:hosted-bootstrap:${scope}`, operation);
+  }
+  const storeIdentity = readHostedStoreIdentity(storage);
+  if (storeIdentity !== null) {
+    return withKeyedLock(
+      HOSTED_BOOTSTRAP_LOCKS,
+      HOSTED_BOOTSTRAP_STORE_IDENTITY_OWNER,
+      storeIdentity,
+      operation,
+    );
+  }
+  return withKeyedLock(HOSTED_BOOTSTRAP_LOCKS, storage, 'bootstrap', operation);
+}
+
+async function verifyHostedEcSignedPreKeySignature(
+  identity: CompositeIdentityV1,
+  keyId: number,
+  publicKey: PublicKey | Uint8Array,
+  signature: Signature,
+): Promise<boolean> {
+  try {
+    return await verifyPreKeySignature(
+      identity,
+      PREKEY_ALGORITHM_X25519,
+      keyId,
+      publicKey,
+      signature,
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function verifyHostedKemPreKeySignature(
+  identity: CompositeIdentityV1,
+  keyId: number,
+  publicKey: PublicKey | Uint8Array,
+  signature: Signature,
+): Promise<boolean> {
+  try {
+    return await verifyMlKem1024PreKey(identity, keyId, publicKey, signature);
+  } catch {
+    return false;
+  }
+}
+
+async function registrationPreKeysMatchIdentity(
+  identity: CompositeIdentityV1,
+  prekeys: HostedSignalProtocolRelayRegistrationPreKeys,
+): Promise<boolean> {
+  for (const prekey of prekeys.signedPreKeys) {
+    if (prekey.signature === undefined) return false;
+    const signature = bytesToBase64(prekey.signature) as Signature;
+    const valid =
+      prekey.algorithm === 'ec-x25519'
+        ? await verifyHostedEcSignedPreKeySignature(
+            identity,
+            prekey.keyId,
+            prekey.publicKey,
+            signature,
+          )
+        : await verifyHostedKemPreKeySignature(
+            identity,
+            prekey.keyId,
+            prekey.publicKey,
+            signature,
+          );
+    if (!valid) return false;
+  }
+  for (const prekey of prekeys.oneTimePreKeys) {
+    if (prekey.algorithm !== 'kem-ml-kem-1024') continue;
+    if (prekey.signature === undefined) return false;
+    const valid = await verifyHostedKemPreKeySignature(
+      identity,
+      prekey.keyId,
+      prekey.publicKey,
+      bytesToBase64(prekey.signature) as Signature,
+    );
+    if (!valid) return false;
+  }
+  return true;
+}
+
 /** @internal The registration snapshot of an identity, made once and then kept. */
 export async function getOrCreateRegistrationSnapshot(
   storage: SignalProtocolLocalStore,
@@ -709,7 +814,10 @@ export async function getOrCreateRegistrationSnapshot(
   );
   const stored = await readHostedStoreRecord(storage, metadataKey);
   if (stored) {
-    return decodeRegistrationSnapshot(stored, identity, registrationId);
+    const decoded = await decodeRegistrationSnapshot(stored, identity, registrationId);
+    if (await registrationPreKeysMatchIdentity(identity, decoded.registrationPreKeys)) {
+      return decoded;
+    }
   }
   return storeRegistrationSnapshot(
     storage,
@@ -766,15 +874,20 @@ async function getOrCreateReregistrationSnapshot(
     ),
   );
   const stored = await readHostedStoreRecord(storage, pendingKey!);
-  const snapshot = stored
-    ? await decodeRegistrationSnapshot(stored, identity, registrationId)
-    : await storeRegistrationSnapshot(
-        storage,
-        pendingKey!,
-        identity,
-        registrationId,
-        await createReregistrationPreKeys(storage, identityKeyPair),
-      );
+  let snapshot: HostedRegistrationSnapshot | undefined;
+  if (stored) {
+    const decoded = await decodeRegistrationSnapshot(stored, identity, registrationId);
+    if (await registrationPreKeysMatchIdentity(identity, decoded.registrationPreKeys)) {
+      snapshot = decoded;
+    }
+  }
+  snapshot ??= await storeRegistrationSnapshot(
+    storage,
+    pendingKey!,
+    identity,
+    registrationId,
+    await createReregistrationPreKeys(storage, identityKeyPair),
+  );
   return {
     ...snapshot,
     async promote() {
@@ -789,14 +902,36 @@ async function getOrCreateSignedRegistrationPreKeys(
   storage: SignalProtocolLocalStore,
   identity: StoredIdentityKeyPair,
 ): Promise<HostedSignalProtocolRelayRegistrationPreKeys['signedPreKeys']> {
+  const signalIdentity = createCompositeIdentityV1(identity);
   let signedPreKey = await storage.getEcSignedPreKey(undefined, 'aci');
-  if (!signedPreKey) {
-    signedPreKey = await generateEcSignedPreKey(identity);
+  if (
+    !signedPreKey ||
+    !(await verifyHostedEcSignedPreKeySignature(
+      signalIdentity,
+      signedPreKey.keyId,
+      signedPreKey.publicKey,
+      signedPreKey.signature,
+    ))
+  ) {
+    const nextSignedId = signedPreKey
+      ? Math.max(signedPreKey.keyId, await storage.getEcSignedPreKeyMaxId('aci')) + 1
+      : undefined;
+    signedPreKey = await generateEcSignedPreKey(identity, nextSignedId);
     await storage.storeEcSignedPreKey(signedPreKey, 'aci');
   }
   let kyberPreKey = await storage.getKyberPreKey('aci');
-  if (!kyberPreKey) {
-    kyberPreKey = await generateKyberLastResortPreKey(identity, 1);
+  if (
+    !kyberPreKey ||
+    !(await verifyHostedKemPreKeySignature(
+      signalIdentity,
+      kyberPreKey.keyId,
+      kyberPreKey.publicKey,
+      kyberPreKey.signature,
+    ))
+  ) {
+    const nextKyberId =
+      Math.max(kyberPreKey?.keyId ?? 0, await storage.getKyberPreKeyMaxId('aci')) + 1;
+    kyberPreKey = await generateKyberLastResortPreKey(identity, nextKyberId);
     await storage.storeKyberPreKey(kyberPreKey, 'aci');
   }
   return [
@@ -854,12 +989,27 @@ async function getOrCreateRegistrationPreKeys(
     );
     await storage.storeEcOneTimePreKeys(ecOneTimePreKeys, 'aci');
   }
-  let kemOneTimePreKeys = await storage.getKemOneTimePreKeys('aci');
+  const signalIdentity = createCompositeIdentityV1(identity);
+  const storedKemOneTimePreKeys = await storage.getKemOneTimePreKeys('aci');
+  const validKemOneTimePreKeys: typeof storedKemOneTimePreKeys = [];
+  for (const prekey of storedKemOneTimePreKeys) {
+    if (
+      await verifyHostedKemPreKeySignature(
+        signalIdentity,
+        prekey.keyId,
+        prekey.publicKey,
+        prekey.signature,
+      )
+    ) {
+      validKemOneTimePreKeys.push(prekey);
+    }
+  }
+  let kemOneTimePreKeys = validKemOneTimePreKeys;
   if (kemOneTimePreKeys.length === 0) {
     kemOneTimePreKeys = await generateKemOneTimePreKeys(
       identity,
       HOSTED_REGISTRATION_ONE_TIME_PREKEY_COUNT,
-      0,
+      nextOneTimePreKeyId(storedKemOneTimePreKeys),
     );
     await storage.storeKemOneTimePreKeys(kemOneTimePreKeys, 'aci');
   }
@@ -937,6 +1087,13 @@ export function createHostedClientWithFirstSync(
  * The application supplies provider assertions through the same purpose-aware
  * callback used by hosted bootstrap. The transport owns device-token storage
  * and the HTTP representation.
+ *
+ * OpenE2EE Signal Protocol Relay currently exposes no customer-invoked identity
+ * migration on in-use environments, and this helper does not convert a
+ * device-owned Sandbox environment to custom-token or native-provider identity.
+ * To change an in-use Sandbox identity source, reset Sandbox or create a new
+ * Relay project and select the target identity profile before the first device
+ * registers.
  */
 export async function advanceHostedSignalProtocolRelayIdentityMigration(
   options: HostedSignalProtocolRelayIdentityMigrationOptions,
@@ -1366,9 +1523,8 @@ export async function createHostedSignalProtocolClient(
   if (hosted.profileKeys !== undefined) assertHostedSignalProtocolRelayProfileKeys(hosted.profileKeys);
   const storage = adapters.storage;
   const reregister = hosted.assertionPurpose === 'reregister';
-  let identity = await storage.getIdentityKey('aci');
   // A re-registration keeps this device's keys, so it never makes new ones.
-  if (!identity && reregister) {
+  if (reregister && !(await storage.getIdentityKey('aci'))) {
     throw new Error(
       'Signal Protocol Relay re-registration requires the stored identity',
     );
@@ -1376,13 +1532,99 @@ export async function createHostedSignalProtocolClient(
   const connection = await resolveHostedSignalProtocolRelayConnection(
     hostedSignalProtocolRelayUrl(hosted),
   );
-  const deletion = await readHostedSignalProtocolRelayAccountDeletionPhase(storage, connection);
-  if (deletion === 'submitted') throw new HostedSignalProtocolRelayAccountDeletionError('DELETION_ALREADY_REQUESTED');
-  if (deletion === 'preflight') {
-    // An unsent deletion binds the store to its account. Only a strict resume of that account starts.
-    if (hosted.assertionPurpose === 'recover' || reregister || adapters.protocolManager !== undefined) {
-      throw new HostedSignalProtocolRelayAccountDeletionError('DELETION_PREFLIGHT_PENDING');
+  const { publishableKey } = connection;
+  const operation =
+    hosted.assertionPurpose === 'recover' ? 'recovery' : 'bootstrap';
+  const bootstrapOutcome = await withHostedBootstrapLock(storage, async () => {
+    const deletion = await readHostedSignalProtocolRelayAccountDeletionPhase(storage, connection);
+    if (deletion === 'submitted') throw new HostedSignalProtocolRelayAccountDeletionError('DELETION_ALREADY_REQUESTED');
+    if (deletion === 'preflight') {
+      // An unsent deletion binds the store to its account. Only a strict resume of that account starts.
+      if (hosted.assertionPurpose === 'recover' || reregister || adapters.protocolManager !== undefined) {
+        throw new HostedSignalProtocolRelayAccountDeletionError('DELETION_PREFLIGHT_PENDING');
+      }
+      return { mode: 'preflight-resume' as const };
     }
+    let identity = await storage.getIdentityKey('aci');
+    if (!identity && reregister) {
+      throw new Error(
+        'Signal Protocol Relay re-registration requires the stored identity',
+      );
+    }
+    hosted.onProgress?.({ operation, phase: 'preparing-local-state' });
+
+    if (!identity) {
+      identity = await generateIdentityKeyPair();
+      await storage.storeIdentityKey(identity, 'aci');
+    }
+    const deviceAuthentication = reregister
+      ? await getExistingDeviceAuthentication(storage, publishableKey)
+      : await getOrCreateDeviceAuthentication(storage, publishableKey);
+    const resumed = hosted.assertionPurpose === 'recover' || reregister
+      ? undefined
+      : await resumeHostedSignalProtocolRelayTransport({
+          connection,
+          deviceAuthentication,
+          storage,
+        });
+    if (resumed !== undefined) {
+      return { mode: 'ready' as const, result: resumed };
+    }
+    const signalIdentity = createCompositeIdentityV1(identity);
+    const snapshot: HostedRegistrationSnapshot & {
+      promote?(): Promise<void>;
+    } = reregister
+      ? await getOrCreateReregistrationSnapshot(
+          storage,
+          publishableKey,
+          signalIdentity,
+          identity.registrationId,
+          identity,
+        )
+      : await getOrCreateRegistrationSnapshot(
+          storage,
+          publishableKey,
+          signalIdentity,
+          identity.registrationId,
+          identity,
+        );
+    const { operationId, registrationPreKeys } = snapshot;
+    const assertionPurpose =
+      hosted.assertionPurpose === 'recover' ? 'recover' : 'register';
+    hosted.onProgress?.({ operation, phase: 'requesting-assertion' });
+    const assertion = await hosted.getIdentityAssertion({
+      purpose: assertionPurpose,
+      assurance: hosted.assurance,
+      environment: connection.environment,
+      publishableKey,
+    });
+    assertIdentityAssertion(assertion);
+
+    hosted.onProgress?.({ operation, phase: 'submitting' });
+    const result = await bootstrapHostedSignalProtocolRelayTransport({
+      connection,
+      storage,
+      assertion,
+      assertionPurpose,
+      signalIdentity,
+      registrationId: identity.registrationId,
+      operationId,
+      registrationPreKeys,
+      deviceAuthentication,
+    }).catch(async (error: unknown) => {
+      // A RECOVERY_FENCED refusal that is not retryable refuses this operation ID for good. The
+      // next call registers the same identity and device key under a new ID. This call sends nothing more.
+      if (!reregister && assertionPurpose === 'register' && error instanceof HostedSignalProtocolRelayHttpError
+        && error.code === 'RECOVERY_FENCED' && !error.retryable) {
+        await replaceRefusedRegistrationSnapshot(storage, publishableKey, signalIdentity, identity);
+      }
+      throw error;
+    });
+    await snapshot.promote?.();
+    return { mode: 'ready' as const, result };
+  });
+
+  if (bootstrapOutcome.mode === 'preflight-resume') {
     const { getIdentityAssertion, assertionPurpose, assurance, onProgress, ...resumeHosted } = hosted;
     const { protocolManager, ...resumeAdapters } = adapters;
     return resumeHostedSignalProtocolClient({
@@ -1398,96 +1640,7 @@ export async function createHostedSignalProtocolClient(
       },
     });
   }
-  const { publishableKey } = connection;
-  const operation =
-    hosted.assertionPurpose === 'recover' ? 'recovery' : 'bootstrap';
-  hosted.onProgress?.({ operation, phase: 'preparing-local-state' });
-
-  if (!identity) {
-    identity = await generateIdentityKeyPair();
-    await storage.storeIdentityKey(identity, 'aci');
-  }
-  const deviceAuthentication = reregister
-    ? await getExistingDeviceAuthentication(storage, publishableKey)
-    : await getOrCreateDeviceAuthentication(storage, publishableKey);
-  const resumed = hosted.assertionPurpose === 'recover' || reregister
-    ? undefined
-    : await resumeHostedSignalProtocolRelayTransport({
-        connection,
-        deviceAuthentication,
-        storage,
-      });
-  if (resumed !== undefined) {
-    const client = await createClientFromHostedResult(
-      resumed,
-      connection,
-      adapters,
-      clientOptions,
-      hosted.sealedSenderAccessMode,
-      resumed.remoteObjectStore,
-      resumed.transport,
-      hosted.profileKeys,
-      createHostedClientWithFirstSync(hosted.onFirstSync),
-    );
-    if (client.syncStatus === 'failed') {
-      await client.stop();
-      throw new Error('OpenE2EE Signal Protocol Relay initial synchronization failed');
-    }
-    await watchHostedSignalProtocolRelayOwnDevices(client, hosted.onOwnDevicesChanged);
-    hosted.onProgress?.({ operation, phase: 'complete' });
-    return client;
-  }
-  const signalIdentity = createCompositeIdentityV1(identity);
-  const snapshot: HostedRegistrationSnapshot & {
-    promote?(): Promise<void>;
-  } = reregister
-    ? await getOrCreateReregistrationSnapshot(
-        storage,
-        publishableKey,
-        signalIdentity,
-        identity.registrationId,
-        identity,
-      )
-    : await getOrCreateRegistrationSnapshot(
-        storage,
-        publishableKey,
-        signalIdentity,
-        identity.registrationId,
-        identity,
-      );
-  const { operationId, registrationPreKeys } = snapshot;
-  const assertionPurpose =
-    hosted.assertionPurpose === 'recover' ? 'recover' : 'register';
-  hosted.onProgress?.({ operation, phase: 'requesting-assertion' });
-  const assertion = await hosted.getIdentityAssertion({
-    purpose: assertionPurpose,
-    assurance: hosted.assurance,
-    environment: connection.environment,
-    publishableKey,
-  });
-  assertIdentityAssertion(assertion);
-
-  hosted.onProgress?.({ operation, phase: 'submitting' });
-  const result = await bootstrapHostedSignalProtocolRelayTransport({
-    connection,
-    storage,
-    assertion,
-    assertionPurpose,
-    signalIdentity,
-    registrationId: identity.registrationId,
-    operationId,
-    registrationPreKeys,
-    deviceAuthentication,
-  }).catch(async (error: unknown) => {
-    // A RECOVERY_FENCED refusal that is not retryable refuses this operation ID for good. The
-    // next call registers the same identity and device key under a new ID. This call sends nothing more.
-    if (!reregister && assertionPurpose === 'register' && error instanceof HostedSignalProtocolRelayHttpError
-      && error.code === 'RECOVERY_FENCED' && !error.retryable) {
-      await replaceRefusedRegistrationSnapshot(storage, publishableKey, signalIdentity, identity);
-    }
-    throw error;
-  });
-  await snapshot.promote?.();
+  const { result } = bootstrapOutcome;
   const client = await createClientFromHostedResult(
     result,
     connection,

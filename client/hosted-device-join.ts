@@ -1,3 +1,4 @@
+import { createHostedSignalProtocolRelayDeviceProvisioningError as provisioningError } from './hosted-device-provisioning-error';
 /**
  * The join of a new device to a hosted account through a device link (wire
  * contract sections 3.2, 3.6, 4, 8, 11, and 11.1).
@@ -55,7 +56,7 @@ import {
   type HostedSignalProtocolRelayOwnDevicesChangedCallback,
 } from "./hosted-device-management";
 import { clearHostedDeviceLinkIntent } from "./hosted-device-link";
-import { HostedSignalProtocolRelayDeviceProvisioningError } from "./hosted-device-provisioning-error";
+
 import type { HostedGroupOptions } from "./hosted-group-authority";
 import { HostedSignalProtocolRelayHttpError } from "./hosted-http-error";
 import {
@@ -194,17 +195,6 @@ interface JoinMarker {
   readonly deviceId?: number;
 }
 
-function provisioningError(
-  code: HostedSignalProtocolRelayDeviceProvisioningError["code"],
-  message: string,
-  cause?: unknown,
-): HostedSignalProtocolRelayDeviceProvisioningError {
-  return new HostedSignalProtocolRelayDeviceProvisioningError(
-    code,
-    message,
-    cause === undefined ? undefined : { cause },
-  );
-}
 
 function invalidMarker(): Error {
   return new Error("Stored Signal Protocol Relay device join state is invalid");

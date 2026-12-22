@@ -37,7 +37,7 @@ The message ID.
 
 ### origin
 
-> **origin**: `"caller"` \| `"relay"` \| `"signal-relay"`
+> **origin**: `"relay"` \| `"signal-relay"` \| `"caller"`
 
 `signal-relay` for a Relay message, `caller` for a helper receive.
 `relay` is the same origin as `signal-relay`. SDK 14 reported a Relay

@@ -1,3 +1,4 @@
+import { isQuotaExceededError } from '../quota-error';
 /**
  * Key-Value Storage Adapter (Bare Workflow)
  *
@@ -191,13 +192,6 @@ function unescapeKeyComponent(value: string): string {
  * the web adapter. The backend is application-supplied, so no error class is
  * shared with it, and the name is the documented signal.
  */
-function isQuotaExceededError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { name?: unknown }).name === 'QuotaExceededError'
-  );
-}
 
 function mapQuotaFailure(operation: string, error: unknown): unknown {
   if (!isQuotaExceededError(error)) return error;
