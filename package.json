@@ -419,7 +419,7 @@
     "@noble/ciphers": "^2.3.0",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "2.4.0",
-    "@noble/post-quantum": "^0.7.0",
+    "@noble/post-quantum": "^0.8.0",
     "async-lock": "^1.4.0"
   },
   "overrides": {
