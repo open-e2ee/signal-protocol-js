@@ -7,6 +7,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "local": "node src/local.ts",
     "start": "node --env-file-if-exists=.env.local src/main.ts",
     "member-identity": "node --env-file-if-exists=.env.local src/member-identity.ts",
     "typecheck": "tsc --noEmit"

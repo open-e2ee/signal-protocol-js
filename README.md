@@ -20,9 +20,13 @@ The default policy requires post-quantum session establishment and ratcheting. T
 
 ## Run an example
 
-<!-- Reviewed 2026-12-22 -->
+<!-- Reviewed 2026-12-23 -->
 
-Choose an app to send a test message through a Sandbox environment of the OpenE2EE Signal Protocol Relay.
+Start with the [local Node quickstart](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/node-signal-relay-quickstart).
+After installation, `npm run local` exchanges encrypted messages in one process without an account.
+Run it again to resume the session.
+
+For delivery between devices, choose a Sandbox example that uses the OpenE2EE Signal Protocol Relay.
 The [examples guide](https://github.com/open-e2ee/signal-protocol-js/blob/main/docs/EXAMPLES.md) shows the commands, client setup, and expected results.
 
 | App and setup | What to try | Source |

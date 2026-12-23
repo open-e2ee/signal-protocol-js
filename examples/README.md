@@ -1,8 +1,16 @@
 # Examples
 
+<!-- Reviewed 2026-12-23 -->
+
+Start with the [local Node quickstart](node-signal-relay-quickstart/README.md).
+Run `npm ci --ignore-scripts` and `npm run local` in that directory. Alice
+and Bob exchange encrypted messages in one process, without an account.
+Run it again to see the same two stores resume the session.
+
 ## Signal Protocol Relay quickstarts
 
-Each app below uses `createHostedSignalProtocolClient()` against an OpenE2EE
+To deliver messages between devices, each app below offers a hosted example
+using `createHostedSignalProtocolClient()` with an OpenE2EE
 Signal Protocol Relay Sandbox environment (`oe new` writes the connection URL
 to `.env.local`).
 
@@ -13,8 +21,8 @@ to `.env.local`).
 | [`expo-signal-relay-chat`](expo-signal-relay-chat/README.md) | iOS and Android, with Expo | `expoStore()` | `os-keychain` |
 | [`electron-safe-storage`](electron-safe-storage/README.md) | Electron main process | `nodeStore()` | `os-keychain` |
 
-Each Relay quickstart pins a published SDK version in its `package.json`, and
-CI type-checks it against the package on npm.
+Each quickstart pins a published SDK version in its `package.json`.
+CI also checks the examples against the next SDK package before release.
 
 The default quickstarts use `hostedSignalProtocolRelaySandboxIdentity()`, which
 works only in Sandbox. For application-bound Production environments (custom

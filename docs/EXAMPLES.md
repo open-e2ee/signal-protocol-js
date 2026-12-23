@@ -1,11 +1,17 @@
 # Run the Signal Protocol SDK examples
 
-<!-- Reviewed 2026-12-22 -->
+<!-- Reviewed 2026-12-23 -->
 
-Use the [Node.js app](#nodejs) to send a message from a terminal.
+Start with the [local Node quickstart](../examples/node-signal-relay-quickstart/README.md).
+After the install, `npm run local` works offline without an account.
+Alice and Bob keep their session when you restart the program.
+
+## Try hosted delivery
+
+Use the [Node.js app](#nodejs) to send through the OpenE2EE Signal Protocol Relay from a terminal.
 Use [Vite](#browser-with-vite) to compare browser stores, [Expo](#expo) for chat on two devices, or [Electron](#electron) for desktop key storage.
 
-Each app uses the OpenE2EE Signal Protocol Relay. The default examples use
+These hosted examples use
 `hostedSignalProtocolRelaySandboxIdentity()`, which works only in a Sandbox
 environment. Use test data only.
 
