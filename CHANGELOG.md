@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Run `npm run local` in the [Node quickstart](examples/node-signal-relay-quickstart/)
+  after installing its dependencies. Alice and Bob can exchange encrypted
+  messages and resume their saved session without an account or a network
+  connection.
+
 ## 15.3.0
 
 ### Added
