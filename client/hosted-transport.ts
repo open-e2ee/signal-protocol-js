@@ -25,7 +25,7 @@ import type {
   SealedSenderAuth,
   Unsubscribe,
 } from "../remote/signal-relay/types";
-import AsyncLock from "async-lock";
+import { withPreKeyPublicationLock, withSessionPersistLock } from "./hosted-session-lock";
 import type { GroupAuthorization } from "../internal/groups/manager";
 import type { CompositeIdentityV1, IdentityType } from "../keys/types";
 import {
@@ -228,8 +228,6 @@ function inventoryFromStatus(status: HostedPreKeyStatus): PreKeyInventory {
     kemOneTimePreKeyCount: status.oneTimePreKeyCounts["kem-ml-kem-1024"] ?? 0,
   };
 }
-
-const hostedPreKeyPublicationLock = new AsyncLock({ maxPending: 100 });
 
 interface HostedDeliveryWireEnvelope {
   ciphertext: string;
@@ -830,12 +828,15 @@ export class HostedSignalProtocolRelayHttpTransport
     }
   }
 
-  private async persistSession(): Promise<void> {
-    await writeHostedStoreRecord(
-      this.storage,
-      await sessionMetadataKey(this.connection),
-      JSON.stringify(this.session),
-    );
+  private async persistSession(session: StoredHostedSignalProtocolRelaySession = this.session): Promise<void> {
+    await writeHostedStoreRecord(this.storage, await sessionMetadataKey(this.connection), JSON.stringify(session));
+  }
+  private async updateSession(mutate: (current: StoredHostedSignalProtocolRelaySession) => StoredHostedSignalProtocolRelaySession, persist = true): Promise<void> {
+    await withSessionPersistLock(this.storage, this.session.canonicalAccountId, this.session.deviceId, async () => {
+      const next = mutate(this.session);
+      if (persist) await this.persistSession(next);
+      this.session = next;
+    });
   }
 
   private async commitObjectUpload(
@@ -913,17 +914,15 @@ export class HostedSignalProtocolRelayHttpTransport
     if (!record(value) || typeof value.deviceToken !== "string") {
       throw new Error("Signal Protocol Relay returned an invalid device token");
     }
-    const candidateSession = { ...this.session, deviceToken: value.deviceToken };
-    const nowSeconds = Math.floor(Date.now() / 1_000);
-    if (
-      !hasValidDeviceTokenStructure(candidateSession.deviceToken, candidateSession) ||
-      tokenExpiration(candidateSession.deviceToken, candidateSession) <=
-        Math.max(requestedAtSeconds, nowSeconds)
-    ) {
-      throw new Error("Signal Protocol Relay returned an invalid device token");
-    }
-    this.session = candidateSession;
-    if (this.persistRefreshedToken) await this.persistSession();
+    const { deviceToken } = value;
+    await this.updateSession((current) => {
+      const candidate = { ...current, deviceToken };
+      const nowSeconds = Math.floor(Date.now() / 1_000);
+      if (!hasValidDeviceTokenStructure(deviceToken, candidate) || tokenExpiration(deviceToken, candidate) <= Math.max(requestedAtSeconds, nowSeconds)) {
+        throw new Error("Signal Protocol Relay returned an invalid device token");
+      }
+      return candidate;
+    }, this.persistRefreshedToken);
   }
 
   private async token(force = false): Promise<string> {
@@ -1168,48 +1167,42 @@ export class HostedSignalProtocolRelayHttpTransport
     ) {
       throw new Error("Signal Protocol Relay returned an invalid device directory");
     }
-    for (const key of this.destinationGenerations.keys()) {
-      if (key.startsWith(`${userId}\0`)) this.destinationGenerations.delete(key);
-    }
-    return value.devices.map((candidate) => {
-      if (!record(candidate))
-        throw new Error("Signal Protocol Relay returned an invalid device directory");
+    const parsedDevices = value.devices.map((candidate) => {
+      if (!record(candidate)) throw new Error("Signal Protocol Relay returned an invalid device directory");
       const device: HostedDeviceDirectoryEntry = {
         deviceId: requiredNumber(candidate, "deviceId"),
         generation: requiredNumber(candidate, "generation"),
         mailboxGeneration: requiredNumber(candidate, "mailboxGeneration"),
       };
-      if (
-        device.deviceId < 1 ||
-        device.generation < 0 ||
-        device.mailboxGeneration < 0
-      ) {
+      if (device.deviceId < 1 || device.generation < 0 || device.mailboxGeneration < 0)
         throw new Error("Signal Protocol Relay returned an invalid device directory");
-      }
       if ("lastSeenAt" in candidate) {
         const lastSeenAt = candidate.lastSeenAt;
-        if (lastSeenAt !== null && !Number.isSafeInteger(lastSeenAt)) {
+        if (lastSeenAt !== null && !Number.isSafeInteger(lastSeenAt))
           throw new Error("Signal Protocol Relay returned an invalid device directory");
-        }
         device.lastSeenAt = lastSeenAt as number | null;
       }
-      // The own account listing names a linked device. A malformed value
-      // reads as absent, because the name and the time are information only.
       if (typeof candidate.encryptedName === "string") {
-        try {
-          device.encryptedName = decodeCanonicalBase64(candidate.encryptedName, "Device name");
-        } catch {
-          // The name stays absent.
-        }
+        try { device.encryptedName = decodeCanonicalBase64(candidate.encryptedName, "Device name"); } catch { /* absent */ }
       }
       if (Number.isSafeInteger(candidate.linkedAt) && (candidate.linkedAt as number) >= 0)
         device.linkedAt = candidate.linkedAt as number;
-      this.destinationGenerations.set(
-        `${userId}\0${String(device.deviceId)}`,
-        device.mailboxGeneration,
-      );
       return device;
     });
+    for (const key of this.destinationGenerations.keys()) {
+      if (key.startsWith(`${userId}\0`)) this.destinationGenerations.delete(key);
+    }
+    for (const device of parsedDevices) {
+      const cacheKey = `${userId}\0${String(device.deviceId)}`;
+      this.destinationGenerations.delete(cacheKey);
+      while (this.destinationGenerations.size >= 2048) {
+        const oldest = this.destinationGenerations.keys().next().value;
+        if (oldest === undefined) break;
+        this.destinationGenerations.delete(oldest);
+      }
+      this.destinationGenerations.set(cacheKey, device.mailboxGeneration);
+    }
+    return parsedDevices;
   }
 
   /**
@@ -1233,7 +1226,7 @@ export class HostedSignalProtocolRelayHttpTransport
     const cached = !own && this.destinationGenerations.has(key);
     const post = async (): Promise<unknown> => {
       if (!own && !this.destinationGenerations.has(key))
-        await this.directory(userId);
+        await this.lookUpDestinations(userId);
       const generation = own
         ? this.session.mailboxGeneration
         : this.destinationGenerations.get(key);
@@ -1291,18 +1284,9 @@ export class HostedSignalProtocolRelayHttpTransport
     };
   }
 
-  private async acceptPublicationStatus(
-    status: HostedPreKeyStatus,
-  ): Promise<void> {
-    this.session.preKeyPublication = storedPublication(
-      status.authorityGeneration,
-      status.materialFingerprint,
-      status.currentOperationId,
-      status.publicationRevision,
-      statusPreKeys(status),
-    );
-    this.session.pendingPreKeyPublication = null;
-    await this.persistSession();
+  private async acceptPublicationStatus(status: HostedPreKeyStatus): Promise<void> {
+    const publication = storedPublication(status.authorityGeneration, status.materialFingerprint, status.currentOperationId, status.publicationRevision, statusPreKeys(status));
+    await this.updateSession((current) => ({ ...current, preKeyPublication: publication, pendingPreKeyPublication: null }));
   }
 
   /**
@@ -1314,8 +1298,10 @@ export class HostedSignalProtocolRelayHttpTransport
   private async publishCurrentPrekeys(
     plan: PreKeyPublicationPlan,
   ): Promise<void> {
-    await hostedPreKeyPublicationLock.acquire(
-      (await sessionMetadataKey(this.connection)).current,
+    await withPreKeyPublicationLock(
+      this.storage,
+      this.session.canonicalAccountId,
+      this.session.deviceId,
       async () => {
         const current = await this.currentIdentity();
         let status = await this.prekeyStatus(
@@ -1400,14 +1386,16 @@ export class HostedSignalProtocolRelayHttpTransport
         const operationId = retryPending?.operationId ?? fingerprint;
         const predecessorRevision =
           retryPending?.predecessorRevision ?? status.publicationRevision;
-        this.session.pendingPreKeyPublication = {
-          materialFingerprint: fingerprint,
-          oneTimePreKeys: target.oneTimePreKeys.map(storedPreKey),
-          operationId,
-          predecessorRevision,
-          signedPreKeys: target.signedPreKeys.map(storedPreKey),
-        };
-        await this.persistSession();
+        await this.updateSession((current) => ({
+          ...current,
+          pendingPreKeyPublication: {
+            materialFingerprint: fingerprint,
+            oneTimePreKeys: target.oneTimePreKeys.map(storedPreKey),
+            operationId,
+            predecessorRevision,
+            signedPreKeys: target.signedPreKeys.map(storedPreKey),
+          },
+        }));
         const result = await this.authenticatedPost("/prekeys/publish", {
           operationId,
           predecessorRevision,
@@ -1975,19 +1963,14 @@ export class HostedSignalProtocolRelayHttpTransport
     messageIds: readonly string[],
     receiptIds: readonly string[],
   ): Promise<void> {
-    await this.acknowledgeAndAnswer(
-      messageIds,
-      receiptIds.slice(0, MAXIMUM_ACKNOWLEDGMENT_IDS),
-    );
-    for (
-      let start = MAXIMUM_ACKNOWLEDGMENT_IDS;
-      start < receiptIds.length;
-      start += MAXIMUM_ACKNOWLEDGMENT_IDS
-    )
-      await this.acknowledge(
-        [],
-        receiptIds.slice(start, start + MAXIMUM_ACKNOWLEDGMENT_IDS),
-      );
+    const total = Math.max(messageIds.length, receiptIds.length);
+    if (total === 0) return;
+    for (let start = 0; start < total; start += MAXIMUM_ACKNOWLEDGMENT_IDS) {
+      const msgChunk = messageIds.slice(start, start + MAXIMUM_ACKNOWLEDGMENT_IDS);
+      const rcptChunk = receiptIds.slice(start, start + MAXIMUM_ACKNOWLEDGMENT_IDS);
+      if (msgChunk.length > 0) await this.acknowledgeAndAnswer(msgChunk, rcptChunk);
+      else await this.acknowledge([], rcptChunk);
+    }
   }
 
   public receiveSignalProtocolRelayReceipt(receipt: SignalProtocolRelayDeliveryReceipt): Promise<void> {
@@ -2247,8 +2230,12 @@ export class HostedSignalProtocolRelayHttpTransport
     options?: { onBatchStart?: () => void; onBatchEnd?: () => void },
   ): Unsubscribe {
     this.assertCurrentIdentity(userId, deviceId);
-    // Only the newest subscription reports the connection state.
+    // Only the newest subscription reports the connection state; bump
+    // generation before unsubscribing prior so prior's stop event is ignored.
     const generation = ++this.subscriptionGeneration;
+    const prior = this.subscription;
+    this.subscription = undefined;
+    prior?.unsubscribe();
     const subscription = subscribeHostedMailbox({
       ...options,
       onConnectionState: (state, reason) => {

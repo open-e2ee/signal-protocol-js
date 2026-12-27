@@ -193,13 +193,18 @@ export async function unseal(options: UnsealOptions): Promise<SealedSenderMessag
     // ========================================================================
     // Step 2: Decrypt M using XOR (ephemeral-to-identity ECDH)
     // ========================================================================
-    const M = await applyAgreementXor(
-      recipientIdentityPrivate,
-      ephemeralPublic,
-      ephemeralPublic, // For receiving: both ECDH target and IKM are the ephemeral key
-      'receiving',
-      encryptedMessageKey
-    );
+    let M: Uint8Array;
+    try {
+      M = await applyAgreementXor(
+        recipientIdentityPrivate,
+        ephemeralPublic,
+        ephemeralPublic, // For receiving: both ECDH target and IKM are the ephemeral key
+        'receiving',
+        encryptedMessageKey
+      );
+    } catch {
+      throw new Error(GENERIC_ERROR);
+    }
     toZero.push(M);
 
     // ========================================================================
@@ -243,14 +248,19 @@ export async function unseal(options: UnsealOptions): Promise<SealedSenderMessag
     // ========================================================================
     const senderIdentityPublic = base64ToBytes(certificate.senderIdentityKey);
 
-    const expectedAuthTag = await computeAuthenticationTag(
-      recipientIdentityPrivate,
-      recipientIdentityPublic,
-      senderIdentityPublic,
-      ephemeralPublic,
-      encryptedMessageKey,
-      'receiving'
-    );
+    let expectedAuthTag: Uint8Array;
+    try {
+      expectedAuthTag = await computeAuthenticationTag(
+        recipientIdentityPrivate,
+        recipientIdentityPublic,
+        senderIdentityPublic,
+        ephemeralPublic,
+        encryptedMessageKey,
+        'receiving'
+      );
+    } catch {
+      throw new Error(GENERIC_ERROR);
+    }
 
     if (!verifyAuthenticationTag(expectedAuthTag, receivedAuthTag)) {
       throw new Error(GENERIC_ERROR);

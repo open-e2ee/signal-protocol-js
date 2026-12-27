@@ -193,7 +193,7 @@ export async function commitEnvelopeAt(
       distributionGroupId = extractGroupId(distribution.groupId);
     }
 
-    recordServerClockSample(envelope.serverTimestamp, receivedAt);
+    recordServerClockSample(envelope.serverTimestamp, receivedAt, { source: 'envelope' });
 
     return {
       kind: 'committed',

@@ -180,6 +180,13 @@ export async function storeSkippedKeys(
   }
 
   const chainKeyBytes = base64ToBytes(state.CKr);
+  if (chainKeyBytes.length !== 32) {
+    throw new EncryptionError(
+      `Invalid receiving chain key length: expected 32 bytes, got ${chainKeyBytes.length}`,
+      EncryptionErrorCode.SESSION_CORRUPTED,
+      { chainKeyLength: chainKeyBytes.length }
+    );
+  }
   let currentChainKey = chainKeyBytes;
 
   // Derive and store keys for counters Nr through untilCounter-1

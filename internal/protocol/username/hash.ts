@@ -175,9 +175,13 @@ export function parseUsername(username: string): {
     throw new Error(`Invalid username format: empty discriminator in "${username}"`);
   }
 
+  if (!/^\d+$/.test(discStr)) {
+    throw new Error(`Invalid discriminator: "${discStr}" is not a number`);
+  }
+
   // Parse discriminator
-  const discriminator = parseInt(discStr, 10);
-  if (isNaN(discriminator)) {
+  const discriminator = Number(discStr);
+  if (!Number.isSafeInteger(discriminator)) {
     throw new Error(`Invalid discriminator: "${discStr}" is not a number`);
   }
 

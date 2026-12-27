@@ -5,6 +5,7 @@ import { EncryptionError, EncryptionErrorCode } from '../../types/errors';
 import { asBase64 } from '../../types/utils';
 import { base64ToBytes, bytesToBase64 } from '../../encoding';
 import { bytesToHex, hexToBytes } from '../../encoding/hex';
+import { generateRandomBytesSync } from '../../internal/crypto/random';
 
 const STORED_HEX = /^(?:[0-9a-f]{2})+$/;
 const STORED_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -255,18 +256,20 @@ export class ElectronSafeStorageSignalProtocolSecretVault
    * power loss. Windows cannot open a directory to sync it.
    */
   async #write(secrets: Map<string, string>): Promise<void> {
-    const temporary = `${this.#file}.tmp`;
-    const handle = await open(temporary, 'w', 0o600);
+    const temporary = `${this.#file}.${process.pid}.${bytesToHex(generateRandomBytesSync(8))}.tmp`;
+    const handle = await open(temporary, 'wx', 0o600);
+    let closed = false;
     try {
       await handle.writeFile(JSON.stringify(Object.fromEntries(secrets)), 'utf8');
       await handle.sync();
-    } catch (error) {
       await handle.close();
-      await rm(temporary, { force: true });
+      closed = true;
+      await rename(temporary, this.#file);
+    } catch (error) {
+      if (!closed) await handle.close().catch(() => undefined);
+      await rm(temporary, { force: true }).catch(() => undefined);
       throw error;
     }
-    await handle.close();
-    await rename(temporary, this.#file);
     if (process.platform === 'win32') return;
     const directory = await open(dirname(this.#file), 'r');
     try {

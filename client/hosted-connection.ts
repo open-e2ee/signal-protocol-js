@@ -222,6 +222,7 @@ export async function resolveHostedSignalProtocolRelayConnection(
         credentials: 'omit',
         headers: { accept: 'application/json' },
         method: 'GET',
+        redirect: 'error',
         signal,
       });
     } catch {

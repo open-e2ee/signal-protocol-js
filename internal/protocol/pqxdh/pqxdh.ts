@@ -528,7 +528,28 @@ export async function performPQXDHResponder(
   let kyberPrivateKeyBytes: Uint8Array;
   let usedKemPreKeyType: 'one-time' | 'last-resort';
 
-  if (input.kemOneTimePreKeyCiphertext && myKemOneTimePreKey) {
+  if (input.kemOneTimePreKeyCiphertext && input.kyberCiphertext) {
+    logger.breadcrumb('PQXDH: Responder rejected ambiguous dual Kyber ciphertexts', {
+      category: 'E2EE',
+      level: 'warn',
+    });
+    throw new EncryptionError(
+      'Key agreement failed',
+      EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED
+    );
+  }
+
+  if (input.kemOneTimePreKeyCiphertext) {
+    if (!myKemOneTimePreKey) {
+      logger.breadcrumb('PQXDH: One-time KEM prekey ciphertext received without local key', {
+        category: 'E2EE',
+        level: 'warn',
+      });
+      throw new EncryptionError(
+        'Key agreement failed',
+        EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED
+      );
+    }
     // The initiator used the one-time KEM prekey (preferred path)
     logger.breadcrumb('PQXDH: Responder decapsulating Kyber ciphertext (one-time)', {
       category: 'E2EE',

@@ -15,7 +15,7 @@ import { hkdf } from '../../crypto/kdf/hkdf';
 import { hmac } from '../../crypto/symmetric/hmac';
 import { aesCbcEncryptBytes, aesCbcDecryptBytes } from '../../crypto/symmetric/aes';
 import { generateRandomBytes } from '../../crypto/random';
-import { concatBytes, constantTimeEqual, stringToBytes } from '../../crypto/utils';
+import { concatBytes, constantTimeEqual, secureZeroBytes, stringToBytes } from '../../crypto/utils';
 import {
   encodeBytesField,
   concatFields,
@@ -90,12 +90,19 @@ function decodeUsernameData(data: Uint8Array): string {
       // Length-delimited string field
       const { value: length, bytesRead: lenBytes } = decodeVarint(data, offset);
       offset += lenBytes;
+      if (length < 0 || offset + length > data.length) {
+        throw new UsernameLinkError('INVALID_STRUCTURE');
+      }
       username = utf8Decode(data.slice(offset, offset + length));
       offset += length;
     } else if (fieldNumber === 2 && wireType === 2) {
       // Skip padding field
       const { value: length, bytesRead: lenBytes } = decodeVarint(data, offset);
-      offset += lenBytes + length;
+      offset += lenBytes;
+      if (length < 0 || offset + length > data.length) {
+        throw new UsernameLinkError('INVALID_STRUCTURE');
+      }
+      offset += length;
     } else {
       // Skip unknown fields (forward compatibility)
       offset = skipUnknownField(wireType, data, offset);
@@ -152,29 +159,38 @@ export async function encryptUsernameForLink(
 
   // Step 3: Derive keys via HKDF
   const emptySalt = new Uint8Array(0);
-  const aesKey = await hkdf(
-    finalEntropy,
-    emptySalt,
-    stringToBytes(LABEL_ENCRYPTION_KEY),
-    USERNAME_LINK_KEY_SIZE
-  );
-  const macKey = await hkdf(
-    finalEntropy,
-    emptySalt,
-    stringToBytes(LABEL_AUTHENTICATION_KEY),
-    USERNAME_LINK_HMAC_LEN
-  );
+  let aesKey: Uint8Array | undefined;
+  let macKey: Uint8Array | undefined;
+  try {
+    aesKey = await hkdf(
+      finalEntropy,
+      emptySalt,
+      stringToBytes(LABEL_ENCRYPTION_KEY),
+      USERNAME_LINK_KEY_SIZE
+    );
+    macKey = await hkdf(
+      finalEntropy,
+      emptySalt,
+      stringToBytes(LABEL_AUTHENTICATION_KEY),
+      USERNAME_LINK_HMAC_LEN
+    );
 
-  // Step 4: Encrypt with random IV
-  const iv = await generateRandomBytes(USERNAME_LINK_IV_SIZE);
-  const ctext = await aesCbcEncryptBytes(aesKey, iv, ptext);
+    // Step 4: Encrypt with random IV
+    const iv = await generateRandomBytes(USERNAME_LINK_IV_SIZE);
+    const ctext = await aesCbcEncryptBytes(aesKey, iv, ptext);
 
-  // Step 5: Build output buffer [IV || ciphertext || HMAC(macKey, IV || ciphertext)]
-  const ivAndCtext = concatBytes(iv, ctext);
-  const mac = hmac(macKey, ivAndCtext);
-  const encryptedUsername = concatBytes(ivAndCtext, mac);
+    // Step 5: Build output buffer [IV || ciphertext || HMAC(macKey, IV || ciphertext)]
+    const ivAndCtext = concatBytes(iv, ctext);
+    const mac = hmac(macKey, ivAndCtext);
+    const encryptedUsername = concatBytes(ivAndCtext, mac);
 
-  return { entropy: finalEntropy, encryptedUsername };
+    return { entropy: finalEntropy, encryptedUsername };
+  } finally {
+    secureZeroBytes(usernameBytes);
+    secureZeroBytes(ptext);
+    if (aesKey) secureZeroBytes(aesKey);
+    if (macKey) secureZeroBytes(macKey);
+  }
 }
 
 /**
@@ -211,43 +227,51 @@ export async function decryptUsernameFromLink(
 
   // Step 3: Derive MAC key FIRST
   const emptySalt = new Uint8Array(0);
-  const macKey = await hkdf(
-    entropy,
-    emptySalt,
-    stringToBytes(LABEL_AUTHENTICATION_KEY),
-    USERNAME_LINK_HMAC_LEN
-  );
-
-  // Step 4: Verify HMAC
-  const actualMac = hmac(macKey, ivAndCtext);
-  if (!constantTimeEqual(expectedMac, actualMac)) {
-    throw new UsernameLinkError('HMAC_MISMATCH');
-  }
-
-  // Step 5: ONLY NOW derive AES key
-  const aesKey = await hkdf(
-    entropy,
-    emptySalt,
-    stringToBytes(LABEL_ENCRYPTION_KEY),
-    USERNAME_LINK_KEY_SIZE
-  );
-
-  // Step 6: Split IV and ciphertext, decrypt
-  const iv = ivAndCtext.slice(0, USERNAME_LINK_IV_SIZE);
-  const ctext = ivAndCtext.slice(USERNAME_LINK_IV_SIZE);
-
-  let ptext: Uint8Array;
+  let macKey: Uint8Array | undefined;
+  let aesKey: Uint8Array | undefined;
+  let ptext: Uint8Array | undefined;
   try {
-    ptext = await aesCbcDecryptBytes(aesKey, iv, ctext);
-  } catch {
-    throw new UsernameLinkError('BAD_CIPHERTEXT');
-  }
+    macKey = await hkdf(
+      entropy,
+      emptySalt,
+      stringToBytes(LABEL_AUTHENTICATION_KEY),
+      USERNAME_LINK_HMAC_LEN
+    );
 
-  // Step 7: Decode protobuf
-  try {
-    return decodeUsernameData(ptext);
-  } catch (e) {
-    if (e instanceof UsernameLinkError) throw e;
-    throw new UsernameLinkError('INVALID_STRUCTURE');
+    // Step 4: Verify HMAC
+    const actualMac = hmac(macKey, ivAndCtext);
+    if (!constantTimeEqual(expectedMac, actualMac)) {
+      throw new UsernameLinkError('HMAC_MISMATCH');
+    }
+
+    // Step 5: ONLY NOW derive AES key
+    aesKey = await hkdf(
+      entropy,
+      emptySalt,
+      stringToBytes(LABEL_ENCRYPTION_KEY),
+      USERNAME_LINK_KEY_SIZE
+    );
+
+    // Step 6: Split IV and ciphertext, decrypt
+    const iv = ivAndCtext.slice(0, USERNAME_LINK_IV_SIZE);
+    const ctext = ivAndCtext.slice(USERNAME_LINK_IV_SIZE);
+
+    try {
+      ptext = await aesCbcDecryptBytes(aesKey, iv, ctext);
+    } catch {
+      throw new UsernameLinkError('BAD_CIPHERTEXT');
+    }
+
+    // Step 7: Decode protobuf
+    try {
+      return decodeUsernameData(ptext);
+    } catch (e) {
+      if (e instanceof UsernameLinkError) throw e;
+      throw new UsernameLinkError('INVALID_STRUCTURE');
+    }
+  } finally {
+    if (macKey) secureZeroBytes(macKey);
+    if (aesKey) secureZeroBytes(aesKey);
+    if (ptext) secureZeroBytes(ptext);
   }
 }

@@ -93,7 +93,7 @@ export async function performReplayRejectionWork(): Promise<void> {
   // Using AES-CBC (not AES-GCM) because real message decryption uses AES-CBC-HMAC,
   // and timing must match to prevent distinguishing rejections from real decrypts.
   try {
-    await CryptoUtils.aesCbcEncrypt(dummyKey, dummyData, dummyIV);
+    await CryptoUtils.aesCbcEncrypt(dummyKey, dummyIV, dummyData);
   } catch {
     // Expected to fail - we are just burning CPU time
   }

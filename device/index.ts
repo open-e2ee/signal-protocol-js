@@ -24,6 +24,8 @@ export {
   generateTransferQRCode,
   verifyTransferQRCode,
   deriveTransferKeys,
+  authenticateTransferPacket,
+  verifyTransferPacket,
   encryptBackup,
   decryptBackup,
   validateBackup,
@@ -53,6 +55,8 @@ export type {
   // Transfer types
   TransferKeyPair,
   TransferQRCode,
+  TransferProtocolOptions,
+  TransferKeyDerivationContext,
   DeviceBackup,
   EncryptedBackup,
   TransferPacket,
@@ -75,6 +79,8 @@ export type {
 export {
   DEFAULT_RETRY_CONFIG,
   QR_CODE_MAX_AGE,
+  BACKUP_MAX_AGE,
+  LEGACY_TRANSFER_PROTOCOL_VERSION,
   TRANSFER_PROTOCOL_VERSION,
   BACKUP_FORMAT_VERSION,
 } from './types';

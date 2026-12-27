@@ -18,7 +18,14 @@ import {
   V2_RANDOM_M_BYTES,
   V2_AUTH_TAG_LEN,
 } from './types';
-import { hkdf, stringToBytes, concatBytes, constantTimeEqual, secureZeroBytes } from '../../crypto';
+import {
+  hkdf,
+  stringToBytes,
+  concatBytes,
+  constantTimeEqual,
+  secureZeroBytes,
+  isCanonicalX25519Point,
+} from '../../crypto';
 import { x25519 } from '@noble/curves/ed25519.js';
 
 /** Generic error message for all V2 failures */
@@ -112,6 +119,23 @@ export type Direction = 'sending' | 'receiving';
  * @returns XOR result (encrypted M when sending, decrypted M when receiving).
  *
  */
+function assertCanonicalX25519PublicKey(key: Uint8Array): void {
+  if (!isCanonicalX25519Point(key)) {
+    throw new Error(GENERIC_ERROR);
+  }
+}
+
+function assertNonZeroSharedSecret(secret: Uint8Array): void {
+  let acc = 0;
+  for (let i = 0; i < secret.length; i++) {
+    acc |= secret[i];
+  }
+  if (acc === 0) {
+    secureZeroBytes(secret);
+    throw new Error(GENERIC_ERROR);
+  }
+}
+
 export async function applyAgreementXor(
   ourPrivate: Uint8Array,
   ephemeralPublic: Uint8Array,
@@ -122,11 +146,19 @@ export async function applyAgreementXor(
   if (input.length !== V2_RANDOM_M_BYTES) {
     throw new Error(GENERIC_ERROR);
   }
+  assertCanonicalX25519PublicKey(ephemeralPublic);
+  assertCanonicalX25519PublicKey(theirPublic);
 
   // Compute ECDH agreement
   // - Sending: ECDH(ephemeral_private, recipient_identity_pub)
   // - Receiving: ECDH(recipient_identity_private, ephemeral_pub)
-  const agreement = x25519.getSharedSecret(ourPrivate, theirPublic);
+  let agreement: Uint8Array;
+  try {
+    agreement = x25519.getSharedSecret(ourPrivate, theirPublic);
+  } catch {
+    throw new Error(GENERIC_ERROR);
+  }
+  assertNonZeroSharedSecret(agreement);
 
   let ikm: Uint8Array | undefined;
   let xorKey: Uint8Array | undefined;
@@ -195,8 +227,18 @@ export async function computeAuthenticationTag(
   encryptedMessageKey: Uint8Array,
   direction: Direction
 ): Promise<Uint8Array> {
+  assertCanonicalX25519PublicKey(ourIdentityPublic);
+  assertCanonicalX25519PublicKey(theirIdentityPublic);
+  assertCanonicalX25519PublicKey(ephemeralPublic);
+
   // Identity-to-identity ECDH
-  const identityAgreement = x25519.getSharedSecret(ourIdentityPrivate, theirIdentityPublic);
+  let identityAgreement: Uint8Array;
+  try {
+    identityAgreement = x25519.getSharedSecret(ourIdentityPrivate, theirIdentityPublic);
+  } catch {
+    throw new Error(GENERIC_ERROR);
+  }
+  assertNonZeroSharedSecret(identityAgreement);
 
   let ikm: Uint8Array | undefined;
 

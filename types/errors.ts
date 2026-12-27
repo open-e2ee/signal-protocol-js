@@ -78,12 +78,15 @@ export class EncryptionError extends Error {
     public code: EncryptionErrorCode,
     public context?: EncryptionErrorContext
   ) {
-    super(message);
+    super(
+      message,
+      context?.originalError !== undefined ? { cause: context.originalError } : undefined
+    );
     this.name = 'EncryptionError';
 
-    // Maintain Error's stack trace for debugging
+    // Maintain Error's stack trace for debugging, omitting the concrete error subclass constructor
     if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, EncryptionError);
+      Error.captureStackTrace(this, new.target ?? this.constructor);
     }
   }
 
@@ -933,7 +936,7 @@ export function isInvalidSendTimestampError(error: unknown): error is InvalidSen
 }
 
 /** One device of a send: an account and one of its devices. */
-interface SendErrorDevice {
+export interface SendErrorDevice {
   readonly userId: string;
   readonly deviceId: number;
 }

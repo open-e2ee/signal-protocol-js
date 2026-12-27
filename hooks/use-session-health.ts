@@ -20,7 +20,7 @@
  * ```
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SessionHealthResult } from '../client/types';
 import type { SignalProtocolClient } from '../types/api';
 
@@ -59,8 +59,20 @@ export function useSessionHealth({
   const [health, setHealth] = useState<SessionHealthResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
     if (!userId) {
       setError(null);
       setHealth(null);
@@ -73,17 +85,28 @@ export function useSessionHealth({
 
     try {
       const result = await signal.getSessionHealth(userId);
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
+        return;
+      }
       setHealth(result);
     } catch (e) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
+        return;
+      }
       setError(e as Error);
       setHealth(null);
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [signal, userId]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [refresh]);
 
   return { health, isLoading, error, refresh };

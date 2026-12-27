@@ -12,6 +12,8 @@ import {
   normalizeDownload,
   normalizeUpload,
   validateObjectId,
+  validateReadCapability,
+  validateUploadReceipt,
   validateUploadRequest,
 } from "../validation";
 
@@ -64,15 +66,17 @@ export class S3ObjectStore implements SignalProtocolRemoteObjectStore {
 
   constructor(config: S3ObjectStoreConfig) {
     this.broker = config.broker;
-    if (config.broker.reconcileUpload) {
-      this.reconcileUpload = async (input) => {
-        validateObjectId(input.objectId);
-        return this.broker.reconcileUpload!(input);
-      };
-    }
     this.maxSizeBytes = config.maxSizeBytes ?? DEFAULT_MAX_SIZE_BYTES;
     if (!Number.isSafeInteger(this.maxSizeBytes) || this.maxSizeBytes <= 0) {
       throw new RangeError("maxSizeBytes must be a positive safe integer");
+    }
+    if (config.broker.reconcileUpload) {
+      this.reconcileUpload = async (input) => {
+        validateObjectId(input.objectId);
+        const receipt = await this.broker.reconcileUpload!(input);
+        if (receipt === null) return null;
+        return validateUploadReceipt(receipt, input.objectId, this.maxSizeBytes);
+      };
     }
   }
 
@@ -87,6 +91,7 @@ export class S3ObjectStore implements SignalProtocolRemoteObjectStore {
     input: RemoteObjectDownloadRequest,
   ): Promise<RemoteObjectDownload> {
     validateObjectId(input.objectId);
+    validateReadCapability(input.readCapability);
     const result = await this.broker.createDownload(input);
     if (result === null) {
       throw new Error(`Remote object not found: ${input.objectId}`);

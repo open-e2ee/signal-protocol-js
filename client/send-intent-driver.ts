@@ -354,7 +354,7 @@ export class SendIntentDriver {
         this.timer = undefined;
         void this.run();
       },
-      Math.max(0, deadlineAt - Date.now())
+      Math.min(Math.max(0, deadlineAt - Date.now()), 0x7fffffff)
     );
     (timer as { unref?: () => void }).unref?.();
     this.timer = timer;

@@ -1074,9 +1074,9 @@ export class SessionCipher {
               },
             });
 
-            // Discard old session (it is useless now - different identity key)
-            // Set session to null to trigger new session establishment below
+            // Discard old session and old-identity archives (different identity key)
             session = null;
+            existingRecord = null;
 
             this.logger.info('Old session discarded, establishing new session from PreKeyMessage', {
               category: 'E2EE',

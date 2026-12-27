@@ -12,6 +12,9 @@
  * backend matches the key segments inside that transaction.
  */
 
+import { bytesToHex } from '../../../encoding/hex';
+import { sha256 } from '../../../internal/crypto/hash';
+import { secureZeroBytes } from '../../../internal/crypto/utils';
 import type { SenderKeyHandoffDevice, SenderKeyHandoffRecord } from '../../../types/api';
 import {
   decodeSenderKeyHandoff,
@@ -65,7 +68,7 @@ function placeMatches(place: StoredPlace, operation: RemoveSenderKeyHandoffs): b
 }
 
 export class KeyValueSenderKeyHandoffs {
-  private derived: { key: Uint8Array; index: Promise<SenderKeyHandoffIndex> } | null = null;
+  private derived: { keyDigest: string; index: Promise<SenderKeyHandoffIndex> } | null = null;
 
   constructor(
     private readonly backend: KeyValueStorage,
@@ -78,10 +81,19 @@ export class KeyValueSenderKeyHandoffs {
    */
   async index(): Promise<SenderKeyHandoffIndex> {
     const key = await this.cipher.databaseKey();
-    if (this.derived?.key !== key) {
-      this.derived = { key, index: SenderKeyHandoffIndex.derive(key) };
+    try {
+      const keyDigest = bytesToHex(await sha256(key));
+      if (this.derived?.keyDigest !== keyDigest) {
+        const keyCopy = key.slice();
+        const index = SenderKeyHandoffIndex.derive(keyCopy).finally(() => {
+          secureZeroBytes(keyCopy);
+        });
+        this.derived = { keyDigest, index };
+      }
+      return await this.derived.index;
+    } finally {
+      secureZeroBytes(key);
     }
-    return this.derived.index;
   }
 
   /** The operation that removes the rows of one group. */

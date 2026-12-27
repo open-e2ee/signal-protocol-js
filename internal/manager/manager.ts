@@ -1279,10 +1279,8 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
       );
 
       if (!retainedKyberPreKey) {
-        this.logger.warn('Kyber prekey not found for PQXDH message; aborting session', {
-          category: 'E2EE',
-          data: { kyberPreKeyId: prekeyMessage.usedKyberPreKeyId },
-        });
+        this.logger.warn('Kyber prekey not found for PQXDH message; aborting session', { category: 'E2EE', data: { kyberPreKeyId: prekeyMessage.usedKyberPreKeyId } });
+        throw new EncryptionError(`Kyber prekey ${prekeyMessage.usedKyberPreKeyId} not found in local storage`, EncryptionErrorCode.PREKEY_NOT_FOUND, { kyberPreKeyId: prekeyMessage.usedKyberPreKeyId });
       } else {
         const retrievedKyberPreKey = retainedKyberPreKey.preKey;
         // BUG #7 FIX: Validate that the Kyber prekey ID matches what Alice used.

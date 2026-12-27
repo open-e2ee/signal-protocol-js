@@ -122,7 +122,7 @@ export async function streamingEncrypt(
   if (key.length !== 32) {
     throw new Error('Streaming AEAD requires 32-byte key');
   }
-  if (segmentSize < MIN_SEGMENT_SIZE) {
+  if (!Number.isSafeInteger(segmentSize) || segmentSize < MIN_SEGMENT_SIZE) {
     throw new Error(`Segment size must be at least ${MIN_SEGMENT_SIZE} bytes`);
   }
 
@@ -221,7 +221,7 @@ export async function streamingDecrypt(
   if (key.length !== 32) {
     throw new Error('Streaming AEAD requires 32-byte key');
   }
-  if (segmentSize < MIN_SEGMENT_SIZE) {
+  if (!Number.isSafeInteger(segmentSize) || segmentSize < MIN_SEGMENT_SIZE) {
     throw new Error(`Segment size must be at least ${MIN_SEGMENT_SIZE} bytes`);
   }
 

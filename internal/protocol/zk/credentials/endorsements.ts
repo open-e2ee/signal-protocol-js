@@ -24,6 +24,7 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ShoHmacSha256, RistrettoPoint } from '../proofs/sho';
+
 import { Statement } from '../proofs/statement';
 import { PointArgs } from '../proofs/args';
 
@@ -170,7 +171,7 @@ export class EndorsementResponse {
     hiddenAttributePoints: RistrettoPoint[],
     serverPublicKey: ServerDerivedPublicKey
   ): ReceivedEndorsements {
-    if (hiddenAttributePoints.length !== this.R.length) {
+    if (hiddenAttributePoints.length === 0 || hiddenAttributePoints.length !== this.R.length) {
       throw new VerificationFailure();
     }
 
@@ -452,6 +453,9 @@ function generateWeightsForProof(
  * The first element has implicit weight 1 (RME+ approach).
  */
 function weightedSum(points: RistrettoPoint[], weights: bigint[]): RistrettoPoint {
+  if (points.length === 0) {
+    return Point.ZERO;
+  }
   let sum = points[0];
   for (let i = 0; i < weights.length; i++) {
     sum = sum.add(points[i + 1].multiply(weights[i]));

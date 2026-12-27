@@ -107,7 +107,7 @@ export function validatePreKeyBundle(prekeyBundle: PreKeyBundle): void {
   if (typeof prekeyBundle !== 'object' || prekeyBundle === null) {
     throw new Error('PreKeyBundle must be an object');
   }
-  assertUint32(prekeyBundle.registrationId, 'registrationId', 1, 16_384);
+  assertUint32(prekeyBundle.registrationId, 'registrationId', 1, 16_383);
   assertUint32(prekeyBundle.deviceId, 'deviceId', 1);
   encodeCompositeIdentityV1(prekeyBundle.identity);
   validateX25519PublicKey(prekeyBundle.identity.x25519PublicKey, 'bundle identity key');

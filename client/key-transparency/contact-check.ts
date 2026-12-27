@@ -174,10 +174,10 @@ export class ContactCheckQueue {
     try {
       stored = (await readContactRechecks(this.#options.store, this.#options.keys)).value ?? [];
     } catch (error) {
-      this.#options.onError(error);
+      if (this.#active && generation === this.#generation) this.#options.onError(error);
       return;
     }
-    if (generation !== this.#generation) return;
+    if (!this.#active || generation !== this.#generation) return;
     for (const record of stored) {
       const key = pairKey(record.userId, record.identity);
       // A pair that this client has seen settles against the store itself.
@@ -237,7 +237,7 @@ export class ContactCheckQueue {
     if (next === undefined) return;
     const now = this.#options.now();
     this.#starts = this.#starts.filter(
-      (start) => now - start < CONTACT_CHECK_WINDOW_MILLISECONDS
+      (start) => start <= now && now - start < CONTACT_CHECK_WINDOW_MILLISECONDS
     );
     if (this.#starts.length >= CONTACT_CHECKS_PER_WINDOW) {
       this.#timer = this.#options.timers.set(() => {
@@ -260,6 +260,7 @@ export class ContactCheckQueue {
   async #run(item: QueuedContactCheck): Promise<void> {
     try {
       const outcome = await this.#options.check(item.userId, item.identity);
+      if (!this.#active) return;
       const now = this.#options.now();
       const transition = nextContactRecheck(item.recheck?.schedule, outcome, now);
       if (item.recheck === undefined && transition.recheck === undefined) {
@@ -267,6 +268,7 @@ export class ContactCheckQueue {
         return;
       }
       const write = await this.#write(item, transition.recheck);
+      if (!this.#active) return;
       if (write.kind === 'superseded') {
         this.#adopt(item.key, write.stored);
         return;
@@ -283,6 +285,7 @@ export class ContactCheckQueue {
       }
       if (transition.event !== undefined) this.#options.report(item.userId, transition.event, now);
     } catch (error) {
+      if (!this.#active) return;
       this.#options.onError(error);
     }
   }

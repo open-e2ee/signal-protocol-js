@@ -36,6 +36,7 @@ import type { Credential, CredentialPublicKey } from '../credentials/credentials
 
 import type { PublicAttribute } from '../credentials/attributes';
 import { type UidStruct, type ServiceId, uidStructFromServiceId } from './uid-struct';
+
 import { type ProfileKeyStruct, profileKeyStructNew } from './profile-key-struct';
 import { type UidEncCiphertext } from './uid-encryption';
 
@@ -240,12 +241,18 @@ export function receiveProfileKeyCredential(
   redemptionTime: number,
   currentTime: number
 ): ExpiringProfileKeyCredential {
-  if (redemptionTime % SECONDS_PER_DAY !== 0) {
+  if (
+    !Number.isSafeInteger(redemptionTime) ||
+    !Number.isSafeInteger(response.redemptionTime) ||
+    !Number.isSafeInteger(currentTime) ||
+    response.redemptionTime !== redemptionTime ||
+    redemptionTime % SECONDS_PER_DAY !== 0
+  ) {
     throw new VerificationFailure();
   }
 
   // Reject credentials not within 1-7 days of currentTime
-  const secondsRemaining = Math.max(0, response.redemptionTime - currentTime);
+  const secondsRemaining = Math.max(0, redemptionTime - currentTime);
   const daysRemaining = Math.floor(secondsRemaining / SECONDS_PER_DAY);
   if (daysRemaining === 0 || daysRemaining > 7) {
     throw new VerificationFailure();

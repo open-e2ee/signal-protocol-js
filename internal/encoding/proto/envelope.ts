@@ -187,6 +187,12 @@ export function parsePreKeySignalProtocolMessageEnvelope(bytes: Uint8Array): {
     throw new Error(`PreKeySignalProtocolMessage too short: expected at least 1 byte, got ${bytes.length}`);
   }
 
+  const expectedVersionByte = makeVersionByte();
+  if (bytes[0] !== expectedVersionByte) {
+    throw new Error(
+      `Unsupported PreKeySignalProtocolMessage version byte: expected 0x${expectedVersionByte.toString(16)}, got 0x${bytes[0]!.toString(16)}`
+    );
+  }
   const version = bytes[0]! >> 4;
   const protobufBytes = bytes.slice(1);
 

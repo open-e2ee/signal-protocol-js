@@ -84,8 +84,7 @@ export function encodePoint(point: RistrettoPoint): Uint8Array {
  * window, from the most significant, the sum doubles 4 times, then adds one
  * table entry for each point. An add occurs also for a zero digit.
  *
- * Each scalar must be in the range 1 to the group order minus 1, the same
- * range that `multiply` accepts.
+ * Each scalar must be in the range 0 to the group order minus 1.
  *
  * @throws RangeError when a scalar is out of range.
  */
@@ -97,8 +96,8 @@ export function multiscalarMultiply(
     throw new Error('multiscalarMultiply: scalars and points differ in length');
   }
   for (const scalar of scalars) {
-    if (scalar < 1n || scalar >= RistrettoPoint.Fn.ORDER) {
-      throw new RangeError('invalid scalar: expected 1 <= sc < curve.n');
+    if (scalar < 0n || scalar >= RistrettoPoint.Fn.ORDER) {
+      throw new RangeError('invalid scalar: expected 0 <= sc < curve.n');
     }
   }
 
@@ -121,6 +120,14 @@ export function multiscalarMultiply(
   }
   if (otherPoints.length > 0) sum = sum.add(strausMultiply(otherScalars, otherPoints));
   return sum;
+}
+
+/**
+ * Calculate `scalar * RistrettoPoint.BASE` in constant time using the
+ * precomputed base-point generator table.
+ */
+export function fixedBaseMultiply(scalar: bigint): RistrettoPoint {
+  return multiscalarMultiply([scalar], [RistrettoPoint.BASE]);
 }
 
 /** Give the table of a generator, and build it at the first use. */

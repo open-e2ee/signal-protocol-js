@@ -5402,10 +5402,8 @@ export class SignalProtocolServiceCipher {
     try {
       resealed = await reseal();
     } catch (error) {
-      this.logger.warn('A sealed body could not be sealed again after PERIOD_CLOSED', {
-        category: 'E2EE',
-        data: { error: error instanceof Error ? error.message : String(error) },
-      });
+      rethrowSignalProtocolRelayWorkStopped(error);
+      this.logger.warn('A sealed body could not be sealed again after PERIOD_CLOSED', { category: 'E2EE', data: { error: error instanceof Error ? error.message : String(error) } });
       throw periodClosed;
     }
     if (!resealed) throw periodClosed;
@@ -5496,11 +5494,7 @@ export class SignalProtocolServiceCipher {
     try {
       if (preparedSealedSender && !this.signalProtocolRelay!.sendMultiRecipientUnidentified) {
         if (preparedSealedSender.deliveryMode === 'required') {
-          throw new EncryptionError(
-            'Required sealed-sender relay capability is unavailable',
-            EncryptionErrorCode.SEALED_SENDER_REQUIRED,
-            { recipientUserId: msg.recipientUserId }
-          );
+          throw new EncryptionError('Required sealed-sender relay capability is unavailable', EncryptionErrorCode.SEALED_SENDER_REQUIRED, { recipientUserId: msg.recipientUserId });
         }
       }
 
@@ -5681,7 +5675,10 @@ export class SignalProtocolServiceCipher {
         }
       }
 
-      // Identified sender path: standard relay send
+      // Identified sender path: refuse fallback whenever sealed sender is required.
+      if (preparedSealedSender?.deliveryMode === 'required' || sealedSender?.config.deliveryMode === 'required' || (this.sealedSenderDeliveryMode === 'required' && msg.recipientUserId !== this.userId)) {
+        throw new EncryptionError('Required sealed-sender delivery cannot fall back to identified transport', EncryptionErrorCode.SEALED_SENDER_REQUIRED, { recipientUserId: msg.recipientUserId });
+      }
       try {
         return await this.postToSignalProtocolRelay(
           () =>

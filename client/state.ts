@@ -36,6 +36,36 @@ export const SIGNAL_PROTOCOL_CLIENT_CONSTANTS = {
  * - Rate limiting (prevents retry storms per sender)
  * - Prekey rotation debouncing (rate-limits forced prekey rotations)
  */
+const MAX_TRACKED_CLIENT_ENTRIES = 4096;
+
+/** Bounded insertion-order Map that evicts the oldest key when full. */
+class BoundedMap<K, V> extends Map<K, V> {
+  constructor(private readonly maxEntries: number) {
+    super();
+  }
+  override set(key: K, value: V): this {
+    if (!this.has(key) && this.size >= this.maxEntries) {
+      const oldest = this.keys().next().value;
+      if (oldest !== undefined) this.delete(oldest);
+    }
+    return super.set(key, value);
+  }
+}
+
+/** Bounded insertion-order Set that evicts the oldest entry when full. */
+class BoundedSet<T> extends Set<T> {
+  constructor(private readonly maxEntries: number) {
+    super();
+  }
+  override add(value: T): this {
+    if (!this.has(value) && this.size >= this.maxEntries) {
+      const oldest = this.values().next().value;
+      if (oldest !== undefined) this.delete(oldest);
+    }
+    return super.add(value);
+  }
+}
+
 export class SignalProtocolClientState {
   // ============================================================================
   // Prekey Rotation State
@@ -68,13 +98,13 @@ export class SignalProtocolClientState {
    * Value: number of retry responses sent
    * Prevents infinite retry loops
    */
-  private readonly retryResponseCounts = new Map<string, number>();
+  private readonly retryResponseCounts = new BoundedMap<string, number>(MAX_TRACKED_CLIENT_ENTRIES);
 
   /**
    * The groups whose refused resends the client logged: groups with no
    * source of current membership. Each is logged once.
    */
-  private readonly refusedGroupResends = new Set<string>();
+  private readonly refusedGroupResends = new BoundedSet<string>(MAX_TRACKED_CLIENT_ENTRIES);
 
   // ============================================================================
   // Retry Rate Limiting State
@@ -85,10 +115,10 @@ export class SignalProtocolClientState {
    * Key: senderId, Value: {count, lastReceivedTime}
    * Prevents retry storms.
    */
-  private readonly retryRateLimitCounts = new Map<
+  private readonly retryRateLimitCounts = new BoundedMap<
     string,
     { count: number; lastReceivedTime: number }
-  >();
+  >(MAX_TRACKED_CLIENT_ENTRIES);
 
   // ============================================================================
   // Receipt Batching State
@@ -119,21 +149,35 @@ export class SignalProtocolClientState {
   }
 
   /**
-   * Get rate limiting state for retry operations
+   * Get rate limiting state for retry operations.
+   * `lastPreKeyRotationTime` is a live accessor backed by this state instance.
    */
   getRateLimitState(): RetryRateLimitState {
+    const self = this;
     return {
       retryRateLimitCounts: this.retryRateLimitCounts,
-      lastPreKeyRotationTime: this.lastPreKeyRotationTime,
+      get lastPreKeyRotationTime(): number {
+        return self.lastPreKeyRotationTime;
+      },
+      set lastPreKeyRotationTime(value: number) {
+        self.lastPreKeyRotationTime = value;
+      },
     };
   }
 
   /**
-   * Get combined state for relay subscription operations
+   * Get combined state for relay subscription operations.
+   * `lastPreKeyRotationTime` is a live accessor backed by this state instance.
    */
   getSignalProtocolRelaySubscriptionState(): SignalProtocolRelaySubscriptionState {
+    const self = this;
     return {
-      lastPreKeyRotationTime: this.lastPreKeyRotationTime,
+      get lastPreKeyRotationTime(): number {
+        return self.lastPreKeyRotationTime;
+      },
+      set lastPreKeyRotationTime(value: number) {
+        self.lastPreKeyRotationTime = value;
+      },
       retryRateLimitCounts: this.retryRateLimitCounts,
       receiptAccumulator: this.receiptAccumulator,
     };
@@ -162,12 +206,8 @@ export class SignalProtocolClientState {
    * Resets all tracking to initial state for clean shutdown
    */
   clearAll(): void {
-    this.retryResponseCounts.clear();
-    this.refusedGroupResends.clear();
-
+    this.clearForStop();
     this.lastPreKeyRotationTime = 0;
-
-    this.retryRateLimitCounts.clear();
   }
 
   /**
@@ -175,7 +215,6 @@ export class SignalProtocolClientState {
    * Preserves timing state but clears tracking maps
    */
   clearForStop(): void {
-    this.lastPreKeyRotationTime = 0;
     this.retryResponseCounts.clear();
     this.refusedGroupResends.clear();
     this.retryRateLimitCounts.clear();

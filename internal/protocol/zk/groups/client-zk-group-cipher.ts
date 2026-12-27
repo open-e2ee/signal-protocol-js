@@ -23,7 +23,7 @@ import {
   UUID_CIPHERTEXT_LEN,
   PROFILE_KEY_CIPHERTEXT_LEN,
 } from './group-params';
-import type { ServiceId } from './uid-struct';
+import { SERVICE_ID_ACI, SERVICE_ID_PNI, type ServiceId } from './uid-struct';
 import type { UidEncCiphertext } from './uid-encryption';
 import type { ProfileKeyEncCiphertext } from './profile-key-encryption';
 import { UidEncryptionDomain } from './uid-encryption';
@@ -84,6 +84,9 @@ function deserializeUuidCiphertext(data: UuidCiphertext): {
     throw new Error(`UuidCiphertext must be ${UUID_CIPHERTEXT_LEN} bytes, got ${data.length}`);
   }
   const kind = data[0];
+  if (kind !== SERVICE_ID_ACI && kind !== SERVICE_ID_PNI) {
+    throw new Error(`UuidCiphertext has invalid ServiceIdKind byte: 0x${kind.toString(16)}`);
+  }
   const E_A1 = RistrettoPoint.fromBytes(data.slice(1, 33));
   const E_A2 = RistrettoPoint.fromBytes(data.slice(33, 65));
   return { kind, ciphertext: new Ciphertext(E_A1, E_A2, UidEncryptionDomain) };
@@ -116,7 +119,11 @@ function deserializeProfileKeyCiphertext(data: ProfileKeyCiphertext): ProfileKey
       `ProfileKeyCiphertext must be ${PROFILE_KEY_CIPHERTEXT_LEN} bytes, got ${data.length}`
     );
   }
-  // byte 0 is reserved, skip it
+  if (data[0] !== 0x00) {
+    throw new Error(
+      `ProfileKeyCiphertext reserved byte must be 0x00, got 0x${data[0].toString(16)}`
+    );
+  }
   const E_A1 = RistrettoPoint.fromBytes(data.slice(1, 33));
   const E_A2 = RistrettoPoint.fromBytes(data.slice(33, 65));
   return new Ciphertext(E_A1, E_A2, ProfileKeyEncryptionDomain);
@@ -156,8 +163,14 @@ export function decryptUuid(
   groupSecretParams: GroupSecretParams,
   ciphertext: UuidCiphertext
 ): ServiceId {
-  const { ciphertext: ct } = deserializeUuidCiphertext(ciphertext);
-  return decryptServiceId(groupSecretParams, ct);
+  const { kind, ciphertext: ct } = deserializeUuidCiphertext(ciphertext);
+  const serviceId = decryptServiceId(groupSecretParams, ct);
+  if (serviceId.kind !== kind) {
+    throw new Error(
+      `UuidCiphertext kind byte mismatch: header 0x${kind.toString(16)} != decrypted 0x${serviceId.kind.toString(16)}`
+    );
+  }
+  return serviceId;
 }
 
 /**

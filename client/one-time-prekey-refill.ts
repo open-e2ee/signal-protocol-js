@@ -59,6 +59,30 @@ export function nextOneTimePreKeyId(retained: readonly { keyId: number }[]): num
   return retained.reduce((max, key) => Math.max(max, key.keyId), -1) + 1;
 }
 
+const OTK_HIGH_WATER_KEY_PREFIX = 'signal:otk-high-water:v1';
+
+async function readOtkHighWater(
+  storage: SignalProtocolLocalStore,
+  identityType: IdentityType,
+  kind: 'ec' | 'kem'
+): Promise<number> {
+  if (typeof storage.getMetadata !== 'function') return -1;
+  const raw = await storage.getMetadata(`${OTK_HIGH_WATER_KEY_PREFIX}:${identityType}:${kind}`);
+  if (raw === null || raw === undefined) return -1;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : -1;
+}
+
+async function writeOtkHighWater(
+  storage: SignalProtocolLocalStore,
+  identityType: IdentityType,
+  kind: 'ec' | 'kem',
+  highWater: number
+): Promise<void> {
+  if (typeof storage.setMetadata !== 'function') return;
+  await storage.setMetadata(`${OTK_HIGH_WATER_KEY_PREFIX}:${identityType}:${kind}`, String(highWater));
+}
+
 /**
  * Generate and store the one-time prekey batches that the server counts call
  * for, and return their public halves for the caller's publication.
@@ -81,9 +105,14 @@ export async function refillOneTimePreKeys(
 
   if (serverEcCount < threshold) {
     await preKeyMaintenance?.markEcOneTimePreKeysReplaced(identityType);
-    const startId = nextOneTimePreKeyId(await storage.getEcOneTimePreKeys(identityType));
+    const retainedStart = nextOneTimePreKeyId(await storage.getEcOneTimePreKeys(identityType));
+    const hwm = await readOtkHighWater(storage, identityType, 'ec');
+    const startId = Math.max(retainedStart, hwm + 1);
     const batch = await generateEcOneTimePreKeys(ONE_TIME_PREKEY_BATCH_SIZE, startId);
     await storage.storeEcOneTimePreKeys(batch, identityType);
+    if (batch.length > 0) {
+      await writeOtkHighWater(storage, identityType, 'ec', batch[batch.length - 1]!.keyId);
+    }
     uploads.push(
       ...batch.map((key) => ({
         type: 'ecPreKey' as const,
@@ -104,9 +133,14 @@ export async function refillOneTimePreKeys(
       throw new Error(`Identity key missing, cannot sign KEM one-time prekeys (${identityType})`);
     }
     await preKeyMaintenance?.markKyberOneTimePreKeysReplaced(identityType);
-    const startId = nextOneTimePreKeyId(await storage.getKemOneTimePreKeys(identityType));
+    const retainedStart = nextOneTimePreKeyId(await storage.getKemOneTimePreKeys(identityType));
+    const hwm = await readOtkHighWater(storage, identityType, 'kem');
+    const startId = Math.max(retainedStart, hwm + 1);
     const batch = await generateKemOneTimePreKeys(identityKey, ONE_TIME_PREKEY_BATCH_SIZE, startId);
     await storage.storeKemOneTimePreKeys(batch, identityType);
+    if (batch.length > 0) {
+      await writeOtkHighWater(storage, identityType, 'kem', batch[batch.length - 1]!.keyId);
+    }
     uploads.push(
       ...batch.map((key) => ({
         type: 'kemOneTimePreKey' as const,

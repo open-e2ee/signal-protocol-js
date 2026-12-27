@@ -20,6 +20,7 @@ import {
   urlSafeToBase64,
 } from "../internal/crypto";
 import { resolveUrl } from "../internal/platform";
+import { sleepWithAbort } from "./abort-sleep";
 import type { SignalProtocolRemoteObjectStore } from "../remote/object-store";
 import { RemoteObjectUploadError } from "../remote/object-store";
 import { matchesUploadReceipt } from "../remote/object-store/validation";
@@ -2768,10 +2769,6 @@ const DEFAULT_MEDIA_RETRY_OPTIONS: Required<MediaAttachmentRetryOptions> = {
   enableJitter: true,
 };
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function resolveUploadRetryOptions(
   input: MediaAttachmentRetryOptions | undefined,
 ): Required<MediaAttachmentRetryOptions> {
@@ -3096,7 +3093,7 @@ async function uploadCiphertextWithRetry(input: {
         resumeToken: resume?.resumeToken,
       });
       if (delay > 0) {
-        await sleep(delay);
+        await sleepWithAbort(delay, input.signal, () => assertNotAborted(input.signal));
       }
     }
   }
@@ -3233,7 +3230,7 @@ async function downloadCiphertextWithRetry(input: {
         resumeToken: resume?.resumeToken,
       });
       if (delay > 0) {
-        await sleep(delay);
+        await sleepWithAbort(delay, input.signal, () => assertNotAborted(input.signal));
       }
     }
   }

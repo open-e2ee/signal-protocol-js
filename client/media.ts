@@ -13,6 +13,7 @@ import {
   MediaQueuePersistence,
   MediaQueueConcurrentUpdateError,
 } from "./media-queue-persistence";
+import { classifyAbandonmentError, pruneMediaQueueSidecarState } from "./media-queue-helpers";
 import { bytesToBase64, sha256 } from "../internal/crypto";
 import {
   createMediaAttachmentId,
@@ -733,13 +734,13 @@ export class StorageBackedSignalProtocolClientMedia implements SignalProtocolCli
           "The storage broker must support abandonment by original upload identity. The queue remains retained.",
         );
       try {
-        await this.remoteObjectStore.abandonUpload({
-          requestId: cancellation.requestId,
-          preparedAt: cancellation.preparedAt,
-        });
-      } catch {
-        await this.scheduleAbandonmentRetry(jobId);
-        return { status: "pending", jobId };
+        await this.remoteObjectStore.abandonUpload({ requestId: cancellation.requestId, preparedAt: cancellation.preparedAt });
+      } catch (error) {
+        const kind = classifyAbandonmentError(error);
+        if (kind !== "gone") {
+          await this.scheduleAbandonmentRetry(jobId, kind === "terminal");
+          return { status: "pending", jobId };
+        }
       }
     }
     try {
@@ -770,7 +771,8 @@ export class StorageBackedSignalProtocolClientMedia implements SignalProtocolCli
     }
   }
 
-  private async scheduleAbandonmentRetry(jobId: string): Promise<void> {
+  private async scheduleAbandonmentRetry(jobId: string, terminal = false): Promise<void> {
+    const maxAttempts = this.config?.maxAttempts ?? SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_ATTEMPTS_DEFAULT;
     await this.config!.preparedUploads!.withExclusiveAccess(async () => {
       const state = await this.loadState();
       const job = state.jobs.find((item) => item.jobId === jobId);
@@ -780,7 +782,7 @@ export class StorageBackedSignalProtocolClientMedia implements SignalProtocolCli
         item.jobId === jobId
           ? {
               ...item,
-              attempt: item.attempt + 1,
+              attempt: terminal ? Math.max(item.attempt + 1, maxAttempts) : item.attempt + 1,
               notBefore: nextRetryTimestamp(item, Date.now(), this.config),
             }
           : item,
@@ -920,11 +922,7 @@ export class StorageBackedSignalProtocolClientMedia implements SignalProtocolCli
       SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_ATTEMPTS_DEFAULT;
     const initial = await this.loadState();
     const cancellations = initial.jobs
-      .filter(
-        (job) =>
-          job.notBefore <= now &&
-          initial.uploads.get(job.jobId)?.abandonment !== undefined,
-      )
+      .filter((job) => job.notBefore <= now && job.attempt < maxAttempts && initial.uploads.get(job.jobId)?.abandonment !== undefined)
       .slice(0, limit);
     let abandoned = 0;
     for (const job of cancellations) {
@@ -1584,19 +1582,14 @@ export class StorageBackedSignalProtocolClientMedia implements SignalProtocolCli
     }
   }
 
-  private async saveState(
-    state: SignalProtocolClientMediaQueueState,
-  ): Promise<void> {
+  private async saveState(state: SignalProtocolClientMediaQueueState): Promise<void> {
+    const jobs = this.normalizeJobs(state.jobs);
+    pruneMediaQueueSidecarState(jobs, state.uploads, state.pointers);
+    state.jobs = jobs;
     await this.queuePersistence.save(
       state,
-      JSON.stringify({
-        version: 1,
-        jobs: this.normalizeJobs(state.jobs),
-        uploads: Object.fromEntries(state.uploads),
-        pointers: Object.fromEntries(state.pointers),
-      } satisfies StoredSignalProtocolClientMediaQueue),
-      this.config?.maxJobs ??
-        SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_JOBS_DEFAULT,
+      JSON.stringify({ version: 1, jobs, uploads: Object.fromEntries(state.uploads), pointers: Object.fromEntries(state.pointers) } satisfies StoredSignalProtocolClientMediaQueue),
+      this.config?.maxJobs ?? SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_JOBS_DEFAULT,
       state.activeJobId,
       this.config?.maxPreparedUploadBytes,
     );

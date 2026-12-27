@@ -506,6 +506,16 @@ export function subscribeHostedMailbox(
    * pull waits for the response. The page then holds no receipt that the
    * acknowledgment removes.
    */
+  const sendLiveFrame = (live: WebSocket, payload: string): boolean => {
+    try {
+      live.send(payload);
+      return true;
+    } catch {
+      if (active) retryConnection("error");
+      return false;
+    }
+  };
+
   const flushAcknowledgments = (endOfPage = false, beforePull = false) => {
     clearTimeout(acknowledgmentTimer);
     acknowledgmentTimer = undefined;
@@ -523,11 +533,11 @@ export function subscribeHostedMailbox(
           else options.onAcknowledgmentReply(messageId, false);
         // A page that arrives after this frame owes a frame of its own.
         pageOwed = false;
-        live.send(JSON.stringify({ type: "acknowledge", messageIds }));
+        if (!sendLiveFrame(live, JSON.stringify({ type: "acknowledge", messageIds }))) return;
       }
       if (endOfPage && pageOwed) {
         pageOwed = false;
-        live.send(JSON.stringify({ type: "acknowledge", messageIds: [] }));
+        if (!sendLiveFrame(live, JSON.stringify({ type: "acknowledge", messageIds: [] }))) return;
       }
       // A socket that did not advertise Relay receipts closes on an
       // `acknowledge-receipts` frame, so the receipts of a pull page go over
@@ -537,11 +547,15 @@ export function subscribeHostedMailbox(
           0,
           MAXIMUM_ACKNOWLEDGMENT_IDS,
         );
-        if (signalRelayReceipts && !beforePull)
-          live.send(
-            JSON.stringify({ type: "acknowledge-receipts", receiptIds }),
-          );
-        else
+        if (signalRelayReceipts && !beforePull) {
+          if (
+            !sendLiveFrame(
+              live,
+              JSON.stringify({ type: "acknowledge-receipts", receiptIds }),
+            )
+          )
+            return;
+        } else
           acknowledgeOverHttp(() => options.acknowledge([], receiptIds)).catch(
             () => undefined,
           );
@@ -828,7 +842,8 @@ export function subscribeHostedMailbox(
             current,
           );
           if (current())
-            live.socket.send(
+            sendLiveFrame(
+              live.socket,
               JSON.stringify({ type: "ephemeral-accepted", messageId }),
             );
           continue;
@@ -1156,8 +1171,6 @@ export function subscribeHostedMailbox(
         armRetryTimer();
         failedWorkRecoveryDelay = RECOVERY_MILLISECONDS;
         if (failedMessages.size > 0) recoverFailedWork();
-        options.onConnectionState("connected");
-        options.onPresence?.({ type: "open" });
         const schedulePing = () => {
           pingTimer = setTimeout(() => {
             if (!current()) return;
@@ -1176,11 +1189,12 @@ export function subscribeHostedMailbox(
             schedulePing();
           }, PING_MILLISECONDS);
         };
-        // The socket stays open until the Relay closes it or it fails. The
-        // Relay authorizes the device token once, at the handshake, and
-        // closes the socket with 4401 when the authority changes. So a token
-        // renewal does not touch the socket.
+        // Arm the heartbeat before invoking user hooks so a throwing hook
+        // cannot disable keepalive; if a hook calls unsubscribe(), disconnect()
+        // clears pingTimer cleanly.
         schedulePing();
+        options.onConnectionState("connected");
+        options.onPresence?.({ type: "open" });
       });
       candidate.addEventListener("message", (event: MessageEvent) => {
         if (!current()) return;
@@ -1357,10 +1371,12 @@ export function subscribeHostedMailbox(
     },
     unsubscribe: () => {
       if (!active) return;
-      flushAcknowledgments();
       active = false;
       clearTimeout(retryTimer);
       retryTimer = undefined;
+      clearTimeout(acknowledgmentTimer);
+      acknowledgmentTimer = undefined;
+      flushAcknowledgments();
       disconnect();
       options.onConnectionState("stopped");
     },

@@ -323,19 +323,37 @@ function enqueue<T>(slot: Slot, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const WORKER_FILE_LOCK_TIMEOUT_MS = 30_000;
+
 async function acquireLock(slot: Slot): Promise<void> {
   slot.channel.postMessage('request');
   await new Promise<void>((granted, failed) => {
+    const wait = new AbortController();
+    let acquired = false;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      if (acquired) return;
+      timedOut = true;
+      wait.abort(new Error('The origin lock timed out in queue'));
+    }, WORKER_FILE_LOCK_TIMEOUT_MS);
     navigator.locks
       .request(
         slot.lockName,
+        { signal: wait.signal },
         () =>
           new Promise<void>((release) => {
+            acquired = true;
+            clearTimeout(timer);
             slot.release = release;
             granted();
           })
       )
-      .catch(failed);
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        if (!acquired) {
+          failed(timedOut ? new Error('The origin lock timed out in queue') : error);
+        }
+      });
   });
   // A request posted before this grant reached a context that did not hold
   // the lock. The lock manager still lists the waiter.

@@ -108,6 +108,9 @@ export function decodeVarint(
   bytes: Uint8Array,
   offset: number
 ): { value: number; bytesRead: number } {
+  if (offset < 0 || offset >= bytes.length) {
+    throw new Error('Truncated varint: offset out of bounds');
+  }
   let value = 0;
   let shift = 0;
   let bytesRead = 0;
@@ -121,7 +124,10 @@ export function decodeVarint(
 
     // High bit clear means last byte
     if ((byte & 0x80) === 0) {
-      break;
+      if (bytesRead === 5 && (byte & 0xf0) !== 0) {
+        throw new Error('Varint overflow: exceeds 32-bit unsigned integer');
+      }
+      return { value: value >>> 0, bytesRead };
     }
 
     // Prevent overflow (max 5 bytes for 32-bit)
@@ -130,7 +136,7 @@ export function decodeVarint(
     }
   }
 
-  return { value: value >>> 0, bytesRead };
+  throw new Error('Truncated varint: unexpected end of buffer');
 }
 
 // ============================================================================

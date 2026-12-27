@@ -138,6 +138,62 @@ export function deserializeSenderCertificate(bytes: Uint8Array): SenderCertifica
 // Validation
 // ============================================================================
 
+function assertServerCertificateFieldsMatchSignedBytes(cert: ServerCertificate): void {
+  try {
+    const decoded = decodeServerCertificateData(base64ToBytes(cert.certificateBytes));
+    const publicKeyBytes = base64ToBytes(cert.publicKey);
+    if (
+      decoded.id !== cert.id ||
+      decoded.notBefore !== cert.notBefore ||
+      decoded.notAfter !== cert.notAfter ||
+      decoded.key.length !== 32 ||
+      publicKeyBytes.length !== 32 ||
+      !constantTimeEqual(decoded.key, publicKeyBytes)
+    ) {
+      throw new Error(GENERIC_ERROR);
+    }
+  } catch {
+    throw new Error(GENERIC_ERROR);
+  }
+}
+
+function assertSenderCertificateFieldsMatchSignedBytes(cert: SenderCertificate): void {
+  try {
+    const decoded = decodeSenderCertificateData(base64ToBytes(cert.certificateBytes));
+    const senderIdentityKeyBytes = base64ToBytes(cert.senderIdentityKey);
+    const scopeIdBytes = base64ToBytes(cert.relayScopeId);
+    if (
+      decoded.senderUuid !== cert.senderUuid ||
+      decoded.senderDevice !== cert.senderDeviceId ||
+      decoded.expires !== cert.expires ||
+      (decoded.senderE164 ?? undefined) !== (cert.senderE164 ?? undefined) ||
+      decoded.identityKey.length === 0 ||
+      !constantTimeEqual(decoded.identityKey, senderIdentityKeyBytes) ||
+      decoded.signalRelayScopeId.length !== 16 ||
+      scopeIdBytes.length !== 16 ||
+      !constantTimeEqual(decoded.signalRelayScopeId, scopeIdBytes)
+    ) {
+      throw new Error(GENERIC_ERROR);
+    }
+
+    const signerOuter = decodeServerCertificate(decoded.signerCertificate);
+    const signerCertBytes = base64ToBytes(cert.signer.certificateBytes);
+    const signerSigBytes = base64ToBytes(cert.signer.signature);
+    if (
+      signerOuter.certificate.length === 0 ||
+      signerOuter.signature.length === 0 ||
+      !constantTimeEqual(signerOuter.certificate, signerCertBytes) ||
+      !constantTimeEqual(signerOuter.signature, signerSigBytes)
+    ) {
+      throw new Error(GENERIC_ERROR);
+    }
+  } catch {
+    throw new Error(GENERIC_ERROR);
+  }
+
+  assertServerCertificateFieldsMatchSignedBytes(cert.signer);
+}
+
 /**
  * Validate a sender certificate against trust roots.
  *
@@ -169,7 +225,10 @@ export async function validateSenderCertificate(
     throw new Error(GENERIC_ERROR);
   }
 
-  // Step 1: Check revocation by server certificate ID (cheapest check)
+  // Step 1: Verify JS fields match signed protobuf bytes
+  assertSenderCertificateFieldsMatchSignedBytes(cert);
+
+  // Step 2: Check revocation by server certificate ID (cheapest check)
   if (
     REVOKED_CERTIFICATE_IDS.includes(cert.signer.id) ||
     policy.revokedIssuerKeyIds?.includes(cert.signer.id)
@@ -258,6 +317,9 @@ export async function validateServerCertificate(
   trustRoots: Base64[],
   currentTime = Date.now()
 ): Promise<void> {
+  // Verify JS fields match signed protobuf bytes
+  assertServerCertificateFieldsMatchSignedBytes(cert);
+
   // Check revocation
   if (REVOKED_CERTIFICATE_IDS.includes(cert.id)) {
     throw new Error(GENERIC_ERROR);

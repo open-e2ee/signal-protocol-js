@@ -7,12 +7,14 @@
  */
 
 import { resolveSignalProtocolLogger, type Logger } from '../logger';
-import { DEVICE_ID_KEY, DEFAULT_DEVICE_ID } from './constants';
+import { DEVICE_ID_KEY, DEFAULT_DEVICE_ID, MAX_DEVICES } from './constants';
 import type { SignalProtocolLocalSecretVault } from '../types/api';
 import { requireSecretVault } from '../local/vault/require';
 import { readVaultText } from './vault-text';
 export {};
-let cachedDeviceId: number | null = null;
+let cachedDeviceIds = new WeakMap<SignalProtocolLocalSecretVault, number>();
+let lastLoadedDeviceId: number | null = null;
+let lastLoadedVault: SignalProtocolLocalSecretVault | null = null;
 
 /**
  * Get the current device ID
@@ -30,18 +32,23 @@ export async function getDeviceId(
 ): Promise<number> {
   const secretVault = requireSecretVault(vault, 'getDeviceId');
   const logger = resolveSignalProtocolLogger(providedLogger);
-  // Return cached value if available
-  if (cachedDeviceId !== null) {
-    return cachedDeviceId;
+  // Return per-vault cached value if available
+  const cached = cachedDeviceIds.get(secretVault);
+  if (cached !== undefined) {
+    lastLoadedDeviceId = cached;
+    lastLoadedVault = secretVault;
+    return cached;
   }
 
   try {
     const storedId = await readVaultText(secretVault, DEVICE_ID_KEY);
 
-    if (storedId) {
-      const id = parseInt(storedId, 10);
-      if (id >= 1 && id <= 5) {
-        cachedDeviceId = id;
+    if (storedId && /^\d+$/.test(storedId)) {
+      const id = Number(storedId);
+      if (Number.isInteger(id) && id >= 1 && id <= MAX_DEVICES) {
+        cachedDeviceIds.set(secretVault, id);
+        lastLoadedDeviceId = id;
+        lastLoadedVault = secretVault;
         logger.debug('Retrieved device ID from the local secret vault', {
           category: 'Device',
           data: { deviceId: id },
@@ -71,10 +78,14 @@ export async function getDeviceId(
  * WARNING: This returns DEFAULT_DEVICE_ID if nothing called getDeviceId() yet.
  * Use this only if you are sure the device ID already loaded.
  *
+ * @param vault - Optional vault to read from the per-vault cache
  * @returns Cached device ID, or DEFAULT_DEVICE_ID if not cached
  */
-export function getDeviceIdSync(): number {
-  return cachedDeviceId ?? DEFAULT_DEVICE_ID;
+export function getDeviceIdSync(vault?: SignalProtocolLocalSecretVault): number {
+  if (vault !== undefined) {
+    return cachedDeviceIds.get(vault) ?? DEFAULT_DEVICE_ID;
+  }
+  return lastLoadedDeviceId ?? DEFAULT_DEVICE_ID;
 }
 
 /**
@@ -87,9 +98,21 @@ export function getDeviceIdSync(): number {
  * - Controlled local resets
  *
  * host lifecycle.resetDevice() calls this automatically.
+ *
+ * @param vault - Optional vault to clear; when omitted, clears all cached vaults
  */
-export function clearDeviceIdCache(): void {
-  cachedDeviceId = null;
+export function clearDeviceIdCache(vault?: SignalProtocolLocalSecretVault): void {
+  if (vault !== undefined) {
+    cachedDeviceIds.delete(vault);
+    if (lastLoadedVault === vault) {
+      lastLoadedDeviceId = null;
+      lastLoadedVault = null;
+    }
+    return;
+  }
+  cachedDeviceIds = new WeakMap<SignalProtocolLocalSecretVault, number>();
+  lastLoadedDeviceId = null;
+  lastLoadedVault = null;
 }
 
 /**

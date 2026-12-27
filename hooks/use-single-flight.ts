@@ -34,8 +34,10 @@ export function useSingleFlight<Args extends unknown[], Result>(
   const flightStatus = useRef({
     inFlight: false,
     upNext: null as null | {
-      resolve: (value: Result) => void;
-      reject: (error: unknown) => void;
+      waiters: Array<{
+        resolve: (value: Result) => void;
+        reject: (error: unknown) => void;
+      }>;
       args: Args;
     },
   });
@@ -43,14 +45,29 @@ export function useSingleFlight<Args extends unknown[], Result>(
   return useCallback(
     (...args: Args): Promise<Result> => {
       if (flightStatus.current.inFlight) {
-        // Already in-flight: queue this call (replacing any previous queued call)
+        // Already in-flight: coalesce all queued callers onto the latest queued
+        // arguments so superseded callers settle instead of hanging forever.
         return new Promise((resolve, reject) => {
-          flightStatus.current.upNext = { resolve, reject, args };
+          const existing = flightStatus.current.upNext;
+          if (existing) {
+            existing.args = args;
+            existing.waiters.push({ resolve, reject });
+          } else {
+            flightStatus.current.upNext = {
+              args,
+              waiters: [{ resolve, reject }],
+            };
+          }
         });
       }
 
       flightStatus.current.inFlight = true;
-      const firstReq = fn(...args);
+      let firstReq: Promise<Result>;
+      try {
+        firstReq = Promise.resolve(fn(...args));
+      } catch (error) {
+        firstReq = Promise.reject(error);
+      }
 
       void (async () => {
         try {
@@ -65,9 +82,13 @@ export function useSingleFlight<Args extends unknown[], Result>(
           flightStatus.current.upNext = null;
           try {
             const result = await fn(...cur.args);
-            cur.resolve(result);
+            for (const waiter of cur.waiters) {
+              waiter.resolve(result);
+            }
           } catch (error) {
-            cur.reject(error);
+            for (const waiter of cur.waiters) {
+              waiter.reject(error);
+            }
           }
         }
 

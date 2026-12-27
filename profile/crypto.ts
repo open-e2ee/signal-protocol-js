@@ -94,7 +94,7 @@ export async function decryptProfileData(
   profileKey: Uint8Array,
   encryptedData: Uint8Array
 ): Promise<Uint8Array> {
-  const minSize = NONCE_SIZE + 1 + AUTH_TAG_SIZE;
+  const minSize = NONCE_SIZE + AUTH_TAG_SIZE;
   if (encryptedData.length < minSize) {
     throw new Error(`Encrypted data too small: ${encryptedData.length} < ${minSize}`);
   }

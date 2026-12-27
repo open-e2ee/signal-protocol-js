@@ -95,8 +95,6 @@ export interface LayerDefinition {
   readonly displayName: string;
   /** Directories belonging to this layer */
   readonly directories: readonly string[];
-  /** Layers this layer is allowed to depend on (by number) */
-  readonly dependsOn: readonly Layer[];
   /** Signal Protocol specification reference */
   readonly spec: string;
   /** Brief description */
@@ -113,7 +111,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.API,
     displayName: 'API',
     directories: ['client', 'identity'],
-    dependsOn: [LAYERS.ORCHESTRATION],
     spec: 'N/A (application boundary)',
     description: 'Public API boundary - SignalProtocolClient implements SignalProtocolClient',
     interfaces: ['SignalProtocolClient'],
@@ -122,12 +119,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.ORCHESTRATION,
     displayName: 'Orchestration',
     directories: ['manager', 'sesame', 'groups'],
-    dependsOn: [
-      LAYERS.DOMAIN_SESSION,
-      LAYERS.DOMAIN_ALGORITHMS,
-      LAYERS.DOMAIN_KEYS,
-      LAYERS.DOMAIN_CRYPTO,
-    ],
     spec: 'SESAME §1-8, Signal Private Group System',
     description: 'Orchestration layer - coordinates domain, uses ports for I/O',
     interfaces: [
@@ -143,7 +134,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.DOMAIN_SESSION,
     displayName: 'Domain/Session',
     directories: ['session', 'safety'],
-    dependsOn: [LAYERS.DOMAIN_ALGORITHMS, LAYERS.DOMAIN_KEYS, LAYERS.DOMAIN_CRYPTO],
     spec: 'X3DH §3, Double Ratchet §3.3',
     description: 'Session establishment, cipher, handshake, and safety numbers',
   },
@@ -151,7 +141,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.DOMAIN_ALGORITHMS,
     displayName: 'Domain/Algorithms',
     directories: ['protocol'],
-    dependsOn: [LAYERS.DOMAIN_KEYS, LAYERS.DOMAIN_CRYPTO],
     spec: 'X3DH §1-4, PQXDH §1-4, Double Ratchet §2-6, Sender Keys, Signal Private Group System (poksho, zkcredential, zkgroup)',
     description:
       'Key agreement (PQXDH), ratcheting (Double, SPQR, Triple), group messaging (Sender Keys), and Ristretto255 ZK proofs',
@@ -160,7 +149,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.DOMAIN_KEYS,
     displayName: 'Domain/Keys',
     directories: ['keys'],
-    dependsOn: [LAYERS.DOMAIN_CRYPTO],
     spec: 'X3DH §2, PQXDH §3',
     description: 'Key types, generation, and branded TypeScript types',
   },
@@ -168,7 +156,6 @@ export const LAYER_DEFINITIONS: Record<Layer, LayerDefinition> = {
     level: LAYERS.DOMAIN_CRYPTO,
     displayName: 'Domain/Crypto',
     directories: ['crypto'],
-    dependsOn: [],
     spec: 'RFC 7748, RFC 8032, NIST FIPS 203',
     description: 'Cryptographic primitives: X25519, Ed25519, ML-KEM-1024, AES, HKDF',
   },
@@ -344,82 +331,4 @@ export function getLayerDefinition(layer: Layer): LayerDefinition {
  */
 export function getLayerDisplayName(layer: Layer): string {
   return LAYER_DEFINITIONS[layer].displayName;
-}
-
-/**
- * Validate that a layer's imports are valid according to the architecture.
- * This can be used in lint rules or CI checks.
- *
- * @param sourceDirectory - The directory doing the import
- * @param targetDirectory - The directory being imported
- * @returns Object with valid flag and error message if invalid
- *
- * @example
- * ```typescript
- * validateImport('ratchet', 'crypto');
- * // { valid: true }
- *
- * validateImport('crypto', 'session');
- * // { valid: false, error: 'Layer 6 (Domain/Crypto) cannot import from Layer 3 (Domain/Session)' }
- * ```
- */
-export function validateImport(
-  sourceDirectory: string,
-  targetDirectory: string
-): { valid: boolean; error?: string } {
-  // Infrastructure can import from anything
-  if (isInfrastructure(sourceDirectory)) {
-    return { valid: true };
-  }
-
-  // Infrastructure can be imported by the API/composition boundary and Layer 2 orchestration.
-  if (isInfrastructure(targetDirectory)) {
-    const sourceLayer = getLayerForDirectory(sourceDirectory);
-    if (sourceLayer === LAYERS.API || sourceLayer === LAYERS.ORCHESTRATION) {
-      return { valid: true };
-    }
-    return {
-      valid: false,
-      error: `Only Layer 1 (API) and Layer 2 (Orchestration) can import from infrastructure. ${sourceDirectory} is Layer ${sourceLayer}.`,
-    };
-  }
-
-  const sourceLayer = getLayerForDirectory(sourceDirectory);
-  const targetLayer = getLayerForDirectory(targetDirectory);
-
-  if (sourceLayer === undefined) {
-    return {
-      valid: false,
-      error: `Unknown source directory: ${sourceDirectory}`,
-    };
-  }
-
-  if (targetLayer === undefined) {
-    return {
-      valid: false,
-      error: `Unknown target directory: ${targetDirectory}`,
-    };
-  }
-
-  if (canImport(sourceLayer, targetLayer)) {
-    return { valid: true };
-  }
-
-  const sourceDef = getLayerDefinition(sourceLayer);
-  const targetDef = getLayerDefinition(targetLayer);
-
-  return {
-    valid: false,
-    error: `Layer ${sourceLayer} (${sourceDef.displayName}) cannot import from Layer ${targetLayer} (${targetDef.displayName}). Dependencies must point inward (toward higher layer numbers).`,
-  };
-}
-
-/**
- * Get all layers that a given layer is allowed to depend on.
- *
- * @param layer - Layer number to check
- * @returns Array of layer numbers this layer can import from
- */
-export function getAllowedDependencies(layer: Layer): readonly Layer[] {
-  return LAYER_DEFINITIONS[layer].dependsOn;
 }

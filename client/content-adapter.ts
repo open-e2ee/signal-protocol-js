@@ -537,12 +537,15 @@ function withoutGroupContext(plaintext: string): string {
   });
 }
 
+const MAX_NESTING_DEPTH = 8;
+
 /**
  * The default format of `withoutSenderKeyDistribution`. The distribution is
  * the `senderKeyDistributionMessage` member of the content, or of the
  * content inside a sent-sync transcript.
  */
-function withoutSenderKeyDistribution(plaintext: string): string | null {
+function withoutSenderKeyDistribution(plaintext: string, depth = 0): string | null {
+  if (depth >= MAX_NESTING_DEPTH) return plaintext;
   const payload = parseJsonObject(plaintext);
   if (!payload) return plaintext;
   if ('senderKeyDistributionMessage' in payload) {
@@ -552,7 +555,7 @@ function withoutSenderKeyDistribution(plaintext: string): string | null {
   const sent = sentTranscriptOf(payload);
   const inner = sent && decodedContent(sent.serializedContent as string);
   if (!sent || inner === null) return plaintext;
-  const kept = withoutSenderKeyDistribution(inner);
+  const kept = withoutSenderKeyDistribution(inner, depth + 1);
   if (kept === inner) return plaintext;
   if (kept === null) return null;
   return JSON.stringify({
@@ -611,12 +614,14 @@ function emptyInspection(): InspectedSignalProtocolContent {
   };
 }
 
-function inspectText(plaintext: string): InspectedSignalProtocolContent {
+function inspectText(plaintext: string, depth = 0): InspectedSignalProtocolContent {
+  if (depth >= MAX_NESTING_DEPTH) return emptyInspection();
   const payload = parseJsonObject(plaintext);
-  return payload ? inspectPayload(payload) : emptyInspection();
+  return payload ? inspectPayload(payload, depth) : emptyInspection();
 }
 
-function inspectPayload(payload: JsonObject): InspectedSignalProtocolContent {
+function inspectPayload(payload: JsonObject, depth = 0): InspectedSignalProtocolContent {
+  if (depth >= MAX_NESTING_DEPTH) return emptyInspection();
   const groupContext = groupContextOf(payload);
   if (GROUP_CONTEXT in payload && GROUP_CONTENT in payload) {
     // The content travels beside the context. Its own inspection gives
@@ -624,7 +629,7 @@ function inspectPayload(payload: JsonObject): InspectedSignalProtocolContent {
     // beside both.
     const content = contentBesideGroupContext(payload);
     const { groupContext: _inner, ...inspected } = content
-      ? inspectText(losslessText(content))
+      ? inspectText(losslessText(content), depth + 1)
       : emptyInspection();
     return {
       ...inspected,

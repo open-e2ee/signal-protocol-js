@@ -1,3 +1,4 @@
+import { secureZeroBytes } from '../../../internal/crypto/utils';
 import { isQuotaExceededError } from '../quota-error';
 /**
  * The receive records of the key-value store.
@@ -73,8 +74,15 @@ export class KeyValueReceiveWork {
   /** The write of one record, for a batch that commits it with other changes. */
   async seal(record: ReceiveWorkRecord): Promise<KeyValueOperation> {
     assertReceiveWork(record);
+    const key = await this.cipher.databaseKey();
+    let index;
+    try {
+      index = await receiveWorkIndex(record, key);
+    } finally {
+      secureZeroBytes(key);
+    }
     const envelope: StoredReceiveWork = {
-      ...(await receiveWorkIndex(record, await this.cipher.databaseKey())),
+      ...index,
       data: await this.cipher.encrypt(JSON.stringify(record)),
     };
     return { type: 'set', key: receiveWorkKey(record.workId), value: JSON.stringify(envelope) };
@@ -115,10 +123,15 @@ export class KeyValueReceiveWork {
   }
 
   async usage(query: { groupId?: string } = {}): Promise<ReceiveWorkUsage> {
-    const groupKey =
-      query.groupId === undefined
-        ? undefined
-        : await receiveWorkGroupKey(await this.cipher.databaseKey(), query.groupId);
+    let groupKey: string | undefined;
+    if (query.groupId !== undefined) {
+      const key = await this.cipher.databaseKey();
+      try {
+        groupKey = await receiveWorkGroupKey(key, query.groupId);
+      } finally {
+        secureZeroBytes(key);
+      }
+    }
     let items = 0;
     let bytes = 0;
     for (const key of await this.backend.getAllKeys()) {

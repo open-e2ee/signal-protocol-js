@@ -34,6 +34,7 @@ import { initVersionNegotiation } from '../version';
 import { bytesToBase64, kdfSpqrInit, resolveSPQRInfoStrings } from '../../crypto';
 import { asBase64 } from '../../../types/utils';
 import { EncryptionError, EncryptionErrorCode } from '../../../types/errors';
+import { resolveSPQRLimits } from '../../../types/protocol-config';
 
 // ML-KEM Braid state machine and types
 import { createStateMachine } from './ml-kem-braid/state-machine';
@@ -164,8 +165,10 @@ export async function initializeSPQRBraid(options: SPQRInitOptions): Promise<SPQ
     braidState,
     pendingOutgoingChunks: [],
 
-    // Version negotiation
+    // Version negotiation & configuration
     versionNegotiation: initVersionNegotiation(maxVersion, minVersion),
+    infoStrings: resolvedInfoStrings,
+    limits: resolveSPQRLimits(options.spqrLimits),
   };
 
   return spqrState;

@@ -1621,48 +1621,42 @@ export async function spqrRecv(
     return { messageKey: null };
   }
 
-  // Decode compact binary wire format
+  // Decode compact binary wire format and enforce session mode before mutating state
   const pqr = decodeSPQRWire(msgBytes);
+  if (pqr.mode !== 'none' && pqr.mode !== state.mode) {
+    throw new Error(`SPQR mode mismatch: received '${pqr.mode}' packet for '${state.mode}' session`);
+  }
 
   // 1. Version negotiation via wire format byte 0
-  // The `SPQR` format uses the version byte as the capability advertisement.
   if (state.versionNegotiation?.status === 'negotiating') {
     processVersionFromByte(state.versionNegotiation, pqr.version);
   }
 
   // 2. Process based on mode
   if (pqr.mode === 'direct') {
-    // Store their Kyber public key (bootstrap sequence)
     if (pqr.kyberPublicKey?.length) {
       state.sckaState.theirKyberPublicKey = bytesToBase64(pqr.kyberPublicKey);
     }
-
-    // Decapsulate kyber ciphertext → advance epoch + derive receive chains
     if (pqr.kyberCiphertext?.length) {
       await processSPQRReceivedCiphertext(state, pqr.kyberCiphertext);
       state.needsSendRatchet = true;
     }
-  } else if (pqr.mode === 'braid' && state.mode === 'braid' && state.braidState) {
-    // Process braid chunk directly from wire fields (no intermediate serialization)
-    // Stateless singleton. All state is passed as arguments to Send/Receive
+  } else if (pqr.mode === 'braid') {
+    if (!state.braidState) {
+      throw new Error('SPQR braid state missing for braid session');
+    }
     const sm = (braidStateMachine ??= createStateMachine());
-
     const chunk = {
       epoch: spqrWireEpochToBigInt(pqr.epoch ?? 0),
       type: pqr.braidMsgType ?? 0,
       chunkIndex: pqr.braidChunkIndex,
       data: pqr.braidChunkData,
     };
-
     const result = await sm.Receive(state.braidState, chunk);
-
     if (result.output_key) {
       await addSPQRBraidEpoch(state, result.output_key);
     }
-
     reportBraidProgress(state.braidState, !!result.output_key, logger, config);
-    // No needsSendRatchet flag. Braid state machine drives send behavior
-    // via its own state transitions, matching the profile pattern.
   }
 
   // 3. Derive receive key (epoch now correct after step 2).
