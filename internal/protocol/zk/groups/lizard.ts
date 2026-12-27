@@ -16,6 +16,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ristretto255 } from '@noble/curves/ed25519.js';
 import { pow2 } from '@noble/curves/abstract/modular.js';
+import { constantTimeEqual } from '../../../crypto/utils';
 import type { RistrettoPoint, RistrettoPointConstructor } from '../proofs/sho';
 export {};
 const Point = ristretto255.Point as unknown as RistrettoPointConstructor;
@@ -564,16 +565,8 @@ export function lizardDecode(point: RistrettoPoint): Uint8Array | null {
     h[0] &= 254;
     h[31] &= 63;
 
-    // Constant-time comparison (but we branch at the end)
-    let match = true;
-    for (let i = 0; i < 32; i++) {
-      if (h[i] !== buf2[i]) {
-        match = false;
-        break;
-      }
-    }
-
-    if (match) {
+    // Constant-time comparison (we branch only on the full-length result)
+    if (constantTimeEqual(h, buf2)) {
       result.set(buf2.subarray(8, 24));
       nFound++;
     }

@@ -14,12 +14,17 @@ import {
   normalizeDownload,
   normalizeUpload,
   validateObjectId,
+  validateReadCapability,
   validateUploadRequest,
 } from '../validation';
 
 /** Convex wire form for an upload request. */
-export type ConvexR2UploadRequest = Omit<RemoteObjectUploadRequest, 'digest'> & {
+export type ConvexR2UploadRequest = Omit<
+  RemoteObjectUploadRequest,
+  'digest' | 'readCapabilityDigest'
+> & {
   digest: ArrayBuffer;
+  readCapabilityDigest?: ArrayBuffer;
 };
 
 /** App-owned Convex functions that broker access to an `@convex-dev/r2` component. */
@@ -96,14 +101,19 @@ export class ConvexR2ObjectStore implements SignalProtocolRemoteObjectStore {
       contentType: input.contentType,
       contentLength: input.contentLength,
       digest: new Uint8Array(input.digest).buffer,
+      ...(input.readCapabilityDigest !== undefined
+        ? { readCapabilityDigest: new Uint8Array(input.readCapabilityDigest).buffer }
+        : {}),
     });
     return normalizeUpload(result);
   }
 
   async createDownload(input: RemoteObjectDownloadRequest): Promise<RemoteObjectDownload> {
     validateObjectId(input.objectId);
+    validateReadCapability(input.readCapability);
     const result = await this.convex.action(this.api.createDownload, {
       objectId: input.objectId,
+      ...(input.readCapability !== undefined ? { readCapability: input.readCapability } : {}),
     });
     if (result === null) {
       throw new Error(`Remote object not found: ${input.objectId}`);

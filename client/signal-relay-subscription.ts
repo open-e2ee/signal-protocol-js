@@ -895,6 +895,7 @@ async function sendRetryRequest(
       }
     }
   } catch (retryError) {
+    rethrowSignalProtocolRelayWorkStopped(retryError);
     ctx.logger.warn('Failed to send retry request', {
       category: 'E2EE',
       data: {
@@ -937,6 +938,8 @@ async function handleStalePreKeyIndicator(
   const timeSinceLastRotation = now - state.lastPreKeyRotationTime;
 
   if (timeSinceLastRotation > config.keyRotationDebounceMs || timeSinceLastRotation < 0) {
+    const previousRotationTime = state.lastPreKeyRotationTime;
+    state.lastPreKeyRotationTime = now;
     try {
       const reason =
         error.code === EncryptionErrorCode.PREKEY_NOT_FOUND
@@ -954,6 +957,7 @@ async function handleStalePreKeyIndicator(
       await callbacks.forcePreKeyRotation();
       state.lastPreKeyRotationTime = Date.now();
     } catch (rotationError) {
+      state.lastPreKeyRotationTime = previousRotationTime;
       ctx.logger.warn('Failed to force prekey rotation', {
         category: 'E2EE',
         data: { error: (rotationError as Error).message },

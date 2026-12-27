@@ -368,10 +368,20 @@ export function encodeSPQRWire(msg: SPQRWireMessage): Uint8Array {
     }
 
     if (hasCiphertext) {
+      if (msg.kyberCiphertext!.length !== MLKEM768_CIPHERTEXT_SIZE) {
+        throw new Error(
+          `Invalid ML-KEM-768 ciphertext length: ${msg.kyberCiphertext!.length} (expected ${MLKEM768_CIPHERTEXT_SIZE})`
+        );
+      }
       buf.set(msg.kyberCiphertext!, offset);
       offset += MLKEM768_CIPHERTEXT_SIZE;
     }
     if (hasPublicKey) {
+      if (msg.kyberPublicKey!.length !== MLKEM768_PUBLIC_KEY_SIZE) {
+        throw new Error(
+          `Invalid ML-KEM-768 public key length: ${msg.kyberPublicKey!.length} (expected ${MLKEM768_PUBLIC_KEY_SIZE})`
+        );
+      }
       buf.set(msg.kyberPublicKey!, offset);
       offset += MLKEM768_PUBLIC_KEY_SIZE;
     }

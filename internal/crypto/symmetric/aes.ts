@@ -62,6 +62,9 @@ export async function aesGcmEncrypt(
   iv: Base64;
   authTag: Base64;
 }> {
+  if (key.length !== AES_256_KEY_BYTES) {
+    throw new Error(`AES-GCM requires a ${AES_256_KEY_BYTES}-byte key, got ${key.length}`);
+  }
   // Generate random IV (12 bytes optimal for GCM)
   const iv = await generateRandomBytes(AES_GCM_IV_BYTES);
 
@@ -135,6 +138,15 @@ export async function aesGcmDecrypt(
   const ciphertextBytes = base64ToBytes(ciphertext);
   const ivBytes = base64ToBytes(iv);
   const authTagBytes = base64ToBytes(authTag);
+
+  if (ivBytes.length !== AES_GCM_IV_BYTES) {
+    throw new Error(`AES-GCM requires a ${AES_GCM_IV_BYTES}-byte IV, got ${ivBytes.length}`);
+  }
+  if (authTagBytes.length !== AES_GCM_TAG_BYTES) {
+    throw new Error(
+      `AES-GCM requires a ${AES_GCM_TAG_BYTES}-byte authentication tag, got ${authTagBytes.length}`
+    );
+  }
 
   // Combine ciphertext and auth tag
   const encrypted = new Uint8Array(ciphertextBytes.length + authTagBytes.length);

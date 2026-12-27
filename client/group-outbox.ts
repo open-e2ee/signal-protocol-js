@@ -42,6 +42,7 @@ import {
   type DeclaredSyncOutcome,
 } from './device-set-reconciliation';
 import { isStaleDeviceRefusal } from './signal-relay-device-refusal';
+import { rethrowSignalProtocolRelayWorkStopped } from './signal-relay-work';
 import { sealedBodyNeedsReseal } from './sealed-sender';
 import { estimateServerTimestamp } from '../server-clock';
 import {
@@ -448,6 +449,10 @@ interface DevicePostDeclaration {
  * the group route only when each declared device has a destination in the
  * post, and the post has one destination.
  */
+function sealedSenderRequiredError(message: string, details: Record<string, unknown>): EncryptionError {
+  return new EncryptionError(message, EncryptionErrorCode.SEALED_SENDER_REQUIRED, details);
+}
+
 async function sendStoredDeviceMessage(
   context: GroupOutboxContext,
   intent: StoredOutgoingMessageIntent,
@@ -457,17 +462,20 @@ async function sendStoredDeviceMessage(
 ): Promise<SignalProtocolRelayPostAcceptance> {
   const signalProtocolRelay = context.signalProtocolRelay;
   if (!signalProtocolRelay) throw new Error('Relay is required for a stored group transmission');
+  const required = message.sealedSenderDeliveryMode === 'required' || requiresSealedSender(context, intent);
   if (message.sealedSenderMessage && !signalProtocolRelay.sendMultiRecipientUnidentified) {
-    if (message.sealedSenderDeliveryMode === 'required') {
-      throw new EncryptionError(
-        'Required group sealed-sender transport is unavailable',
-        EncryptionErrorCode.SEALED_SENDER_REQUIRED,
-        { recipientUserId: message.recipientUserId }
-      );
+    if (required) {
+      throw sealedSenderRequiredError('Required group sealed-sender transport is unavailable', { recipientUserId: message.recipientUserId });
     }
     return sendStoredDeviceMessage(context, intent, message, true, declaration);
   }
   if (forceIdentified || !message.sealedSenderMessage) {
+    if (required) {
+      throw sealedSenderRequiredError('Required group sealed-sender delivery cannot fall back to identified transport', {
+        recipientUserId: message.recipientUserId,
+        groupId: intent.recipientId,
+      });
+    }
     const acceptance = await context.postToSignalProtocolRelay(
       () =>
         signalProtocolRelay.send({
@@ -503,8 +511,8 @@ async function sendStoredDeviceMessage(
         ? await context.resolveGroupAuthorization(intent.recipientId, [message.recipientUserId])
         : null;
   if (!auth) {
-    if (message.sealedSenderDeliveryMode === 'required') {
-      throw new Error('Required group sealed-sender authorization is unavailable');
+    if (required) {
+      throw sealedSenderRequiredError('Required group sealed-sender authorization is unavailable', { recipientUserId: message.recipientUserId });
     }
     return sendStoredDeviceMessage(context, intent, message, true, declaration);
   }
@@ -876,14 +884,10 @@ async function sendStoredGroupIntent(
     intent = leaving.intent;
 
     if (
-      intent.groupSharedMessage?.deliveryMode === 'required' &&
+      (intent.groupSharedMessage?.deliveryMode === 'required' || (required && Boolean(intent.groupSharedMessage))) &&
       !signalProtocolRelay.sendMultiRecipientUnidentified
     ) {
-      throw new EncryptionError(
-        'Required group sealed-sender transport is unavailable',
-        EncryptionErrorCode.SEALED_SENDER_REQUIRED,
-        { groupId: intent.recipientId }
-      );
+      throw sealedSenderRequiredError('Required group sealed-sender transport is unavailable', { groupId: intent.recipientId });
     }
 
     if (intent.groupSharedMessage && signalProtocolRelay.sendMultiRecipientUnidentified) {
@@ -892,8 +896,8 @@ async function sendStoredGroupIntent(
         intent.groupSharedMessage.recipientUserIds
       );
       if (!auth) {
-        if (intent.groupSharedMessage.deliveryMode === 'required') {
-          throw new Error('Required group sealed-sender authorization is unavailable');
+        if (intent.groupSharedMessage.deliveryMode === 'required' || required) {
+          throw sealedSenderRequiredError('Required group sealed-sender authorization is unavailable', { groupId: intent.recipientId });
         }
       } else {
         const shared = intent.groupSharedMessage;
@@ -920,7 +924,7 @@ async function sendStoredGroupIntent(
           acceptances.push(result);
         } catch (error) {
           if (!(error instanceof SealedSenderAuthError)) throw error;
-          if (intent.groupSharedMessage.deliveryMode === 'required') throw error;
+          if (intent.groupSharedMessage.deliveryMode === 'required' || required) throw error;
           await context.prepareEach(intent.groupSharedMessage.recipientUserIds, (recipientUserId) =>
             context.reportIdentifiedFallback(recipientUserId)
           );
@@ -1328,12 +1332,8 @@ async function sendDeclaredGroupIntent(
     const posts: DeviceSetPost<SignalProtocolRelayPostAcceptance>[] = [];
     let bodyDevices = new Map<string, number>();
     const body = intent.groupSharedMessage;
-    if (body?.deliveryMode === 'required' && !signalProtocolRelay.sendMultiRecipientUnidentified) {
-      throw new EncryptionError(
-        'Required group sealed-sender transport is unavailable',
-        EncryptionErrorCode.SEALED_SENDER_REQUIRED,
-        { groupId }
-      );
+    if ((body?.deliveryMode === 'required' || (required && Boolean(body))) && !signalProtocolRelay.sendMultiRecipientUnidentified) {
+      throw sealedSenderRequiredError('Required group sealed-sender transport is unavailable', { groupId });
     }
     if (body && !signalProtocolRelay.sendMultiRecipientUnidentified) forceIdentified = true;
     if (body && !forceIdentified) {
@@ -1350,8 +1350,8 @@ async function sendDeclaredGroupIntent(
       } else {
         const auth = await context.resolveGroupAuthorization(body.groupId, body.recipientUserIds);
         if (!auth) {
-          if (body.deliveryMode === 'required') {
-            throw new Error('Required group sealed-sender authorization is unavailable');
+          if (body.deliveryMode === 'required' || required) {
+            throw sealedSenderRequiredError('Required group sealed-sender authorization is unavailable', { groupId });
           }
           forceIdentified = true;
           bodyDevices = new Map();
@@ -1392,7 +1392,7 @@ async function sendDeclaredGroupIntent(
             if (!(error instanceof SealedSenderAuthError)) {
               bodyPosts({ ok: false, error });
             } else {
-              if (body.deliveryMode === 'required') throw error;
+              if (body.deliveryMode === 'required' || required) throw error;
               await context.prepareEach(body.recipientUserIds, (recipientUserId) =>
                 context.reportIdentifiedFallback(recipientUserId)
               );
@@ -1666,11 +1666,11 @@ async function addDeclaredGroupSync(
       unread: false,
     };
   } catch (error) {
+    rethrowSignalProtocolRelayWorkStopped(error);
     deviceSets.warn('Could not read the own device list for the sync phase of a send', error);
     return { intent, unread: true };
   }
 }
-
 /**
  * Run the declared sync phase of a completed group intent. A device that a
  * repair refreshes or adds gets a transcript of the logged content when the

@@ -2,8 +2,12 @@ import { parseUrl, type ParsedUrl } from "../../internal/platform";
 import type {
   RemoteObjectDownload,
   RemoteObjectUpload,
+  RemoteObjectUploadReceipt,
   RemoteObjectUploadRequest,
 } from "./types";
+
+const HTTP_HEADER_NAME_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const FORBIDDEN_HEADER_VALUE_CHARS = /[\r\n\0]/;
 
 /** Check a broker receipt without exposing its object identity or digest in errors. */
 export function matchesUploadReceipt(
@@ -81,12 +85,26 @@ function normalizeHeaders(
   const headers: Record<string, string> = {};
   for (const [name, headerValue] of Object.entries(value)) {
     requireNonEmptyString(name, `${field} header name`);
+    if (!HTTP_HEADER_NAME_TOKEN.test(name)) {
+      throw new TypeError(`${field} header name '${name}' is not a valid HTTP token`);
+    }
     if (typeof headerValue !== "string") {
       throw new TypeError(`${field}.${name} must be a string`);
+    }
+    if (FORBIDDEN_HEADER_VALUE_CHARS.test(headerValue)) {
+      throw new TypeError(`${field}.${name} header value contains forbidden control characters`);
     }
     headers[name] = headerValue;
   }
   return headers;
+}
+
+export function validateReadCapability(readCapability: string | undefined): void {
+  if (readCapability === undefined) return;
+  requireNonEmptyString(readCapability, "readCapability");
+  if (FORBIDDEN_HEADER_VALUE_CHARS.test(readCapability)) {
+    throw new TypeError("readCapability contains forbidden control characters");
+  }
 }
 
 export function validateUploadRequest(
@@ -96,6 +114,9 @@ export function validateUploadRequest(
   requireNonEmptyString(input.requestId, "requestId");
   requireExpiration(input.preparedAt, "preparedAt");
   requireNonEmptyString(input.contentType, "contentType");
+  if (FORBIDDEN_HEADER_VALUE_CHARS.test(input.contentType)) {
+    throw new TypeError("contentType contains forbidden control characters");
+  }
   if (!Number.isSafeInteger(input.contentLength) || input.contentLength < 0) {
     throw new TypeError("contentLength must be a non-negative safe integer");
   }
@@ -107,6 +128,41 @@ export function validateUploadRequest(
   if (!(input.digest instanceof Uint8Array) || input.digest.length !== 32) {
     throw new TypeError("digest must be a 32-byte SHA-256 digest");
   }
+  if (
+    input.readCapabilityDigest !== undefined &&
+    (!(input.readCapabilityDigest instanceof Uint8Array) ||
+      input.readCapabilityDigest.length !== 32)
+  ) {
+    throw new TypeError("readCapabilityDigest must be a 32-byte SHA-256 digest");
+  }
+}
+
+export function validateUploadReceipt(
+  value: unknown,
+  expectedObjectId: string,
+  maxSizeBytes: number,
+): RemoteObjectUploadReceipt {
+  const record = requireRecord(value, "upload receipt");
+  const objectId = requireNonEmptyString(record.objectId, "receipt.objectId");
+  if (objectId !== expectedObjectId) {
+    throw new TypeError("upload receipt objectId does not match requested objectId");
+  }
+  if (
+    typeof record.contentLength !== "number" ||
+    !Number.isSafeInteger(record.contentLength) ||
+    record.contentLength < 0
+  ) {
+    throw new TypeError("receipt.contentLength must be a non-negative safe integer");
+  }
+  if (record.contentLength > maxSizeBytes) {
+    throw new RangeError(
+      `Upload receipt length ${record.contentLength} exceeds configured limit ${maxSizeBytes}`,
+    );
+  }
+  if (!(record.digest instanceof Uint8Array) || record.digest.length !== 32) {
+    throw new TypeError("receipt.digest must be a 32-byte SHA-256 digest");
+  }
+  return value as RemoteObjectUploadReceipt;
 }
 
 export function validateObjectId(objectId: string): void {

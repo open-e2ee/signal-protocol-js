@@ -177,8 +177,8 @@ export function serializeCredentialPublicKey(pub: CredentialPublicKey): Uint8Arr
  * Deserialize a CredentialPublicKey from bytes.
  */
 export function deserializeCredentialPublicKey(bytes: Uint8Array): CredentialPublicKey {
-  if (bytes.length < 7 * 32) {
-    throw new Error('deserializeCredentialPublicKey: too short');
+  if (bytes.length !== 7 * 32) {
+    throw new Error('deserializeCredentialPublicKey: invalid length');
   }
   const C_W = Point.fromBytes(bytes.subarray(0, 32)) as RistrettoPoint;
   const I: RistrettoPoint[] = [];

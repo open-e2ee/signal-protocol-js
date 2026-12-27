@@ -147,6 +147,8 @@ async function openDatabase(file: string, key: Uint8Array | null): Promise<DB> {
     if (journalMode !== 'wal') {
       throw new Error(`SQLite kept journal mode ${String(journalMode)} instead of wal.`);
     }
+    await database.execute('PRAGMA locking_mode=EXCLUSIVE');
+    await database.execute('SELECT count(*) FROM sqlite_master');
     await database.execute('PRAGMA synchronous=FULL');
     return database;
   } catch (error) {

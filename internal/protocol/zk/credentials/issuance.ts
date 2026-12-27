@@ -13,6 +13,7 @@
  */
 
 import { ShoHmacSha256, RistrettoPoint } from '../proofs/sho';
+import { fixedBaseMultiply } from '../proofs/point-multiplication';
 import { Statement } from '../proofs/statement';
 import { PointArgs } from '../proofs/args';
 
@@ -81,7 +82,7 @@ export class BlindingKeyPair {
 
   private constructor(y: bigint) {
     this.y = y;
-    this.publicKey = { Y: Point.BASE.multiply(y) };
+    this.publicKey = { Y: fixedBaseMultiply(y) };
   }
 
   static generate(sho: { getScalar(): bigint }): BlindingKeyPair {
@@ -90,7 +91,7 @@ export class BlindingKeyPair {
 
   blind(attr: RevealedAttribute, sho: { getScalar(): bigint }): BlindedPointWithNonce {
     const r = sho.getScalar();
-    const D1 = Point.BASE.multiply(r);
+    const D1 = fixedBaseMultiply(r);
     const D2 = this.publicKey.Y.multiply(r).add(attr.asPoint());
     return { D1, D2, r };
   }

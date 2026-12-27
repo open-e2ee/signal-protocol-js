@@ -124,6 +124,7 @@ const hostedRuntimes = new WeakMap<object, HostedSignalProtocolRelayPushRuntime>
  * pulls from the head of the mailbox.
  */
 const pullCursors = new WeakMap<HostedSignalProtocolRelayPushRuntime, string>();
+const wakePullChains = new WeakMap<HostedSignalProtocolRelayPushRuntime, Promise<unknown>>();
 
 /** @internal Bind the SDK-owned transport to the client that uses it. */
 export function bindHostedSignalProtocolRelayPushRuntime(
@@ -280,10 +281,27 @@ async function commitHeld(
  * One call makes one pull. The result copies `retainedWork` from the Relay
  * page. When it is true, the caller runs the next pass.
  */
-export async function pullHostedSignalProtocolRelayAfterWake(
+export function pullHostedSignalProtocolRelayAfterWake(
   options: HostedSignalProtocolRelayWakeOptions,
 ): Promise<HostedSignalProtocolRelayWakeResult> {
   const runtime = hostedRuntime(options.client);
+  const previous = wakePullChains.get(runtime) ?? Promise.resolve();
+  const next = previous.then(() => runHostedWakePull(runtime, options));
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  wakePullChains.set(runtime, settled);
+  void settled.then(() => {
+    if (wakePullChains.get(runtime) === settled) wakePullChains.delete(runtime);
+  });
+  return next;
+}
+
+async function runHostedWakePull(
+  runtime: HostedSignalProtocolRelayPushRuntime,
+  options: HostedSignalProtocolRelayWakeOptions,
+): Promise<HostedSignalProtocolRelayWakeResult> {
   // A wake that fails anywhere leaves the cursor cleared, so the next wake
   // pulls from the head. This includes a Relay refusal of the cursor.
   const cursor = pullCursors.get(runtime);

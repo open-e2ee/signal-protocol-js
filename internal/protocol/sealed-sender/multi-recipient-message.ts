@@ -177,12 +177,17 @@ export function serializeSentMessage(
     // Device list: for each device [deviceId(1)][regId_with_flag(2 BE)]
     for (let i = 0; i < recipient.devices.length; i++) {
       const device = recipient.devices[i];
+      if (!Number.isInteger(device.deviceId) || device.deviceId < 1 || device.deviceId > 255) {
+        throw new Error(
+          `Invalid deviceId: ${device.deviceId} (expected integer in 1..255)`
+        );
+      }
       const isLast = i === recipient.devices.length - 1;
       const regIdWithFlag =
         (device.registrationId & REG_ID_MASK) | (isLast ? 0x0000 : HAS_MORE_DEVICES_FLAG);
 
       const deviceBytes = new Uint8Array(3);
-      deviceBytes[0] = device.deviceId & 0xff;
+      deviceBytes[0] = device.deviceId;
       // Big-endian 16-bit registration ID with flag
       deviceBytes[1] = (regIdWithFlag >> 8) & 0xff;
       deviceBytes[2] = regIdWithFlag & 0xff;
@@ -276,8 +281,13 @@ export function deserializeSentMessage(data: Uint8Array): DeserializedSentMessag
     if (offset + SERVICE_ID_WIRE_SIZE > data.length) {
       throw new Error('Truncated ServiceId');
     }
-    // Skip the marker byte (ACI_MARKER = 0x00)
-    offset += 1;
+    // Validate the ServiceId kind marker byte (ACI_MARKER = 0x00)
+    const markerByte = data[offset++];
+    if (markerByte !== ACI_MARKER) {
+      throw new Error(
+        `Unsupported ServiceId marker byte: 0x${markerByte.toString(16).padStart(2, '0')}`
+      );
+    }
     const uuidBytes = data.slice(offset, offset + UUID_BYTES);
     offset += UUID_BYTES;
     const serviceId = bytesToServiceId(uuidBytes);

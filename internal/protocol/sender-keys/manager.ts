@@ -26,7 +26,7 @@ import type {
   SignalProtocolLocalStore,
 } from '../../../types/api';
 import type { Signature, PublicKey, PrivateKey } from '../../../keys';
-import { SENDER_KEY_FORMAT, SENDER_KEY_MESSAGE_VERSION } from '../../../versions';
+import { SENDER_KEY_FORMAT } from '../../../versions';
 import { defaultSignalProtocolLogger, type Logger } from '../../../logger';
 import { asBase64, type Base64 } from '../../../types/utils';
 import {
@@ -510,6 +510,37 @@ export class SenderKeyManager {
     message: SenderKeyDistributionMessage
   ): Promise<void> {
     assertSenderKeyVersion(message);
+    if (typeof message.senderKeyId !== 'string' || message.senderKeyId.length === 0) {
+      throw new Error('Invalid sender key distribution: senderKeyId must be a non-empty string');
+    }
+    if (
+      !Number.isInteger(message.chainId) ||
+      message.chainId < 0 ||
+      message.chainId > 0xffffffff
+    ) {
+      throw new Error('Invalid sender key distribution: chainId must be a uint32');
+    }
+    if (!Number.isInteger(message.generation) || message.generation < 0) {
+      throw new Error('Invalid sender key distribution: generation must be a non-negative integer');
+    }
+    const incomingChainIndex = message.chainIndex ?? 0;
+    if (!Number.isInteger(incomingChainIndex) || incomingChainIndex < 0) {
+      throw new Error('Invalid sender key distribution: chainIndex must be a non-negative integer');
+    }
+    if (
+      typeof message.chainKey !== 'string' ||
+      crypto.base64ToBytes(asBase64(message.chainKey)).length !== 32
+    ) {
+      throw new Error('Invalid sender key distribution: chainKey must decode to 32 bytes');
+    }
+    if (
+      typeof message.publicSignatureKey !== 'string' ||
+      crypto.base64ToBytes(asBase64(message.publicSignatureKey)).length !== 32
+    ) {
+      throw new Error(
+        'Invalid sender key distribution: publicSignatureKey must decode to 32 bytes'
+      );
+    }
     // Validate against existing state (Specification Section 3.4)
     const existing = await this.loadSenderKey(groupId, senderId, senderDeviceId);
     const sameKey = existing !== null && existing.senderKeyId === message.senderKeyId;
@@ -771,6 +802,7 @@ export class SenderKeyManager {
   ): Promise<string> {
     // Parse framed SenderKeyMessage: [version_byte(1)] [protobuf(N)] [signature(64)]
     const { protobufBytes, signature } = parseSenderKeyMessage(framedMessage);
+    const signedBytes = framedMessage.subarray(0, framedMessage.length - signature.length);
     const decoded = decodeSenderKeyMessage(protobufBytes);
 
     // Convert to internal representation
@@ -801,6 +833,8 @@ export class SenderKeyManager {
         senderId,
         senderDeviceId,
         message,
+        signedBytes,
+        decoded.chainId,
         receiveWork
       );
 
@@ -811,22 +845,19 @@ export class SenderKeyManager {
       throw new Error('SENDER_KEY_MISMATCH: Key rotation needed (use newer sender key)');
     }
 
-    // Verify signature over [version_byte + protobuf_bytes]
-    const messageToVerify = this.serializeForSigning(
-      message.chainIndex,
-      message.ciphertext,
-      message.senderKeyId,
-      state.chainId
-    );
-
+    // Verify signature directly over the raw signed wire bytes [version_byte || protobuf_bytes]
     const isValid = await crypto.verify(
       state.publicSignatureKey as PublicKey,
-      messageToVerify,
+      signedBytes,
       message.signature as Signature
     );
 
     if (!isValid) {
       throw new Error('INVALID_SIGNATURE: Message signature verification failed');
+    }
+
+    if (decoded.chainId !== state.chainId) {
+      throw new Error('SENDER_KEY_MISMATCH: Sender key chainId does not match state');
     }
 
     const skippedKeys: NonNullable<SenderKeyReceiveCommit['skippedKeys']> = {
@@ -1016,6 +1047,8 @@ export class SenderKeyManager {
     senderId: string,
     senderDeviceId: number,
     message: EncryptedGroupMessage,
+    signedBytes: Uint8Array,
+    wireChainId: number | undefined,
     receiveWork?: ReceiveWorkSeed
   ): Promise<string | null> {
     // Load previous states from the stored record
@@ -1037,21 +1070,19 @@ export class SenderKeyManager {
     const prevState = prevStates[matchIdx];
     assertSenderKeyVersion(prevState);
 
-    // Verify signature with previous state's public key
-    const messageToVerify = this.serializeForSigning(
-      message.chainIndex,
-      message.ciphertext,
-      message.senderKeyId,
-      prevState.chainId
-    );
+    // Verify signature directly over the raw signed wire bytes with previous state's public key
     const isValid = await crypto.verify(
       prevState.publicSignatureKey as PublicKey,
-      messageToVerify,
+      signedBytes,
       message.signature as Signature
     );
 
     if (!isValid) {
       throw new Error('INVALID_SIGNATURE: Message signature verification failed');
+    }
+
+    if (wireChainId !== prevState.chainId) {
+      throw new Error('SENDER_KEY_MISMATCH: Sender key chainId does not match previous state');
     }
 
     const skippedKeys: NonNullable<SenderKeyReceiveCommit['skippedKeys']> = {
@@ -1388,55 +1419,5 @@ export class SenderKeyManager {
     } finally {
       crypto.secureZeroBytes(chainKey);
     }
-  }
-
-  /**
-   * Serialize sender key message for signing (protobuf format).
-   *
-   * Format: version_byte || protobuf_encode(SenderKeyMessage)
-   *
-   * The Ed25519 signature covers the version byte and protobuf message bytes.
-   *
-   * Proto schema (wire.proto):
-   * ```proto
-   *   message SenderKeyMessage {
-   *     optional bytes  distribution_uuid = 1;  // our senderKeyId
-   *     optional uint32 chain_id          = 2;  // FNV-1a hash of senderKeyId
-   *     optional uint32 iteration         = 3;  // our chainIndex
-   *     optional bytes  ciphertext        = 4;
-   *   }
-   * ```
-   *
-   * The senderKeyId is encoded as distribution_uuid (field 1) which binds
-   * the signature to the distribution, preventing cross-session replay.
-   *
-   * @param chainIndex - Message number in chain (0-based)
-   * @param ciphertext - Base64-encoded ciphertext
-   * @param senderKeyId - Optional sender key ID (bound into signature as distribution_uuid)
-   * @param chainId - Optional chain identifier (uint32, included in protobuf encoding)
-   * @returns Binary data to be signed
-   *
-   */
-  private serializeForSigning(
-    chainIndex: number,
-    ciphertext: string,
-    senderKeyId?: string,
-    chainId?: number
-  ): Uint8Array {
-    // Current sender-key profile version
-    const versionByte = new Uint8Array([SENDER_KEY_MESSAGE_VERSION]);
-
-    // Canonical signing format: version_byte || protobuf_encode(SenderKeyMessage)
-    // This is stable regardless of transport format (JSON or protobuf).
-    // Switching transport from JSON to protobuf will NOT require re-signing
-    // because the signed bytes are already protobuf.
-    const protoBytes = encodeSenderKeyMessage({
-      distributionUuid: senderKeyId ? crypto.stringToBytes(senderKeyId) : undefined,
-      chainId,
-      iteration: chainIndex,
-      ciphertext: crypto.base64ToBytes(asBase64(ciphertext)),
-    });
-
-    return crypto.concatBytes(versionByte, protoBytes);
   }
 }

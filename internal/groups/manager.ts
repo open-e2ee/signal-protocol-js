@@ -87,6 +87,7 @@ import {
   serializeProfileKeyCredentialRequest,
 } from '../protocol/zk/groups/profile-key-credential';
 import type { PresentationContext } from './encrypted-state';
+import { isUnauthorizedServerError, withGroupMutationLock } from './group-locks';
 import { SECONDS_PER_DAY } from '../protocol/zk/groups/group-params';
 import AsyncLock from 'async-lock';
 import {
@@ -600,35 +601,25 @@ export class GroupManager {
    * Group profile-key introductions are never permitted without this proof.
    */
   private async getPresentationContext(): Promise<PresentationContext> {
-    const today = Math.floor(Date.now() / 1000 / SECONDS_PER_DAY) * SECONDS_PER_DAY;
-
-    if (
-      !this.cachedProfileKeyCredential ||
-      this.cachedProfileKeyCredential.redemptionTime !== today
-    ) {
-      const requestContext = createProfileKeyCredentialRequest(
-        this.aci,
-        this.profileKey,
-        await generateRandomBytes(32)
-      );
-      const responseBytes = await this.issueProfileKeyCredentialFn(
-        serializeProfileKeyCredentialRequest(requestContext.request)
-      );
+    const credential = await this.credentialLock.acquire('profile-key-credential', async () => {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (this.cachedProfileKeyCredential && nowSeconds + SECONDS_PER_DAY < this.cachedProfileKeyCredential.redemptionTime) {
+        return this.cachedProfileKeyCredential.credential;
+      }
+      const requestContext = createProfileKeyCredentialRequest(this.aci, this.profileKey, await generateRandomBytes(32));
+      const responseBytes = await this.issueProfileKeyCredentialFn(serializeProfileKeyCredentialRequest(requestContext.request));
       const response = deserializeProfileKeyCredentialResponse(new Uint8Array(responseBytes));
-      const credential = receiveProfileKeyCredential(
+      const next = receiveProfileKeyCredential(
         this.profileKeyCredentialPublicKey,
         response,
         requestContext,
         response.redemptionTime,
         Math.floor(Date.now() / 1000)
       );
-      this.cachedProfileKeyCredential = { redemptionTime: today, credential };
-    }
-
-    return {
-      credential: this.cachedProfileKeyCredential.credential,
-      credentialPublicKey: this.profileKeyCredentialPublicKey,
-    };
+      this.cachedProfileKeyCredential = { redemptionTime: response.redemptionTime, credential: next };
+      return next;
+    });
+    return { credential, credentialPublicKey: this.profileKeyCredentialPublicKey };
   }
 
   /**
@@ -647,10 +638,7 @@ export class GroupManager {
     try {
       return await operation(authorization);
     } catch (err: unknown) {
-      const isUnauthorized = err instanceof Error && err.message.includes('UNAUTHORIZED');
-      if (!isUnauthorized) throw err;
-
-      // Clear stale credential and retry once
+      if (!isUnauthorizedServerError(err)) throw err;
       this.cachedCredential = null;
       const freshAuth = await this.getAuthorization(rawGroupId);
       return await operation(freshAuth);
@@ -867,7 +855,11 @@ export class GroupManager {
    */
   async syncGroup(groupId: GroupId): Promise<DecryptedGroup> {
     const rawId = extractGroupId(groupId);
-    await this.retryPendingSenderKeyRotation(groupId);
+    return withGroupMutationLock(this.store, rawId, () => this.syncGroupLocked(rawId));
+  }
+
+  private async syncGroupLocked(rawId: string): Promise<DecryptedGroup> {
+    await this.retryPendingSenderKeyRotationLocked(rawId);
     const secretParams = await this.getSecretParams(rawId);
 
     // Check current cached revision
@@ -1019,28 +1011,25 @@ export class GroupManager {
   ): Promise<DecryptedGroup | null> {
     if (!this.serverSigningPublicKey) return null;
     const rawId = extractGroupId(groupId);
-    const state = await this.store.getGroupState(rawId);
-    if (
-      !state ||
-      revision !== state.revision + 1 ||
-      !isMember(state, this.aci.uuid) ||
-      !this.isReadableBySelf(state)
-    ) {
-      return null;
-    }
-    try {
-      await this.retryPendingSenderKeyRotation(rawId);
-      const signed = deserializeSignedGroupChange(change);
-      return await this.applyVerifiedChange(rawId, state, {
-        version: revision,
-        actions: signed.actions,
-        serverSignature: signed.serverSignature,
-        changeEpoch: signed.changeEpoch,
-        timestamp: 0,
-      });
-    } catch {
-      return null;
-    }
+    return withGroupMutationLock(this.store, rawId, async () => {
+      const state = await this.store.getGroupState(rawId);
+      if (!state || revision !== state.revision + 1 || !isMember(state, this.aci.uuid) || !this.isReadableBySelf(state)) {
+        return null;
+      }
+      try {
+        await this.retryPendingSenderKeyRotationLocked(rawId);
+        const signed = deserializeSignedGroupChange(change);
+        return await this.applyVerifiedChange(rawId, state, {
+          version: revision,
+          actions: signed.actions,
+          serverSignature: signed.serverSignature,
+          changeEpoch: signed.changeEpoch,
+          timestamp: 0,
+        });
+      } catch {
+        return null;
+      }
+    });
   }
 
   /**
@@ -1261,12 +1250,13 @@ export class GroupManager {
   /**
    * Retry and clear a durable C7 barrier, including after reconstruction.
    */
-  async retryPendingSenderKeyRotation(
-    groupId: GroupId | string
-  ): Promise<void> {
+  async retryPendingSenderKeyRotation(groupId: GroupId | string): Promise<void> {
     const rawGroupId = extractGroupId(groupId);
-    const revision =
-      await this.store.getSenderKeyRotationBarrier(rawGroupId);
+    await withGroupMutationLock(this.store, rawGroupId, () => this.retryPendingSenderKeyRotationLocked(rawGroupId));
+  }
+
+  private async retryPendingSenderKeyRotationLocked(rawGroupId: string): Promise<void> {
+    const revision = await this.store.getSenderKeyRotationBarrier(rawGroupId);
     if (revision === null) return;
     await this.completePendingSenderKeyRotation(rawGroupId, revision);
     await this.invalidateEndorsements(rawGroupId);
@@ -1862,9 +1852,13 @@ export class GroupManager {
     const groupIdHex = bytesToHex(secretParams.groupId);
     const groupIdPrefixed = createGroupId(groupIdHex);
 
-    // Store master key locally (needed for getAuthorization)
-    await this.store.storeMasterKey(groupIdHex, parsed.masterKey);
-    const cachedBaseline = await this.store.getGroupState(groupIdHex);
+    return withGroupMutationLock(this.store, groupIdHex, async () => {
+      const hadMasterKey = (await this.store.getMasterKey(groupIdHex)) !== null;
+      if (!hadMasterKey) {
+        await this.store.storeMasterKey(groupIdHex, parsed.masterKey);
+      }
+      try {
+        const cachedBaseline = await this.store.getGroupState(groupIdHex);
 
     // A non-member receives only the reduced projection. The password is
     // independently checked here and again with the eventual submission
@@ -1948,7 +1942,7 @@ export class GroupManager {
           return { groupId: groupIdPrefixed, status: 'joined' };
         }
 
-        const synced = await this.syncGroup(groupIdPrefixed);
+        const synced = await this.syncGroupLocked(groupIdHex);
         if (synced.revision < readableState.revision) {
           if (this.isReadableBySelf(synced)) {
             throw new Error(
@@ -2061,7 +2055,7 @@ export class GroupManager {
     });
 
     if (cachedBaseline && this.isReadableBySelf(cachedBaseline)) {
-      const synced = await this.syncGroup(groupIdPrefixed);
+      const synced = await this.syncGroupLocked(groupIdHex);
       if (isMember(synced, userAci)) {
         await this.invalidateEndorsements(groupIdHex);
         return { groupId: groupIdPrefixed, status: 'joined' };
@@ -2130,10 +2124,14 @@ export class GroupManager {
     if (!isMember(joinedState, userAci)) {
       throw new Error('INVALID_GROUP_SNAPSHOT: Accepted join is absent from returned state');
     }
-    await this.store.storeGroupState(groupIdHex, joinedState);
-    await this.invalidateEndorsements(groupIdHex);
-
-    return { groupId: groupIdPrefixed, status: 'joined' };
+        await this.store.storeGroupState(groupIdHex, joinedState);
+        await this.invalidateEndorsements(groupIdHex);
+        return { groupId: groupIdPrefixed, status: 'joined' };
+      } catch (error: unknown) {
+        if (!hadMasterKey) await this.store.deleteMasterKey(groupIdHex).catch(() => undefined);
+        throw error;
+      }
+    });
   }
 
   // =========================================================================
@@ -2272,75 +2270,36 @@ export class GroupManager {
     change: DecryptedGroupChange,
     memberPresentationContexts?: ReadonlyMap<string, PresentationContext>
   ): Promise<void> {
-    const MAX_VERSION_CONFLICT_RETRIES = 3;
-
-    let state = currentState;
-    for (let attempt = 0; attempt <= MAX_VERSION_CONFLICT_RETRIES; attempt++) {
-      const editorServiceIdBytes =
-        this.actionNamedSourceServiceId(change) ??
-        this.sourceServiceIdForState(state);
-      // Re-base the change onto the current state revision
-      const rebasedChange = {
-        ...change,
-        editorServiceIdBytes,
-        revision: state.revision + 1,
-      };
-
-      // Authorization and structural validity are deliberately independent.
-      const authorizationErrors = validateChangeAuthorization(state, rebasedChange);
-      if (authorizationErrors.length > 0) {
-        throw new Error(`UNAUTHORIZED_CHANGE: ${authorizationErrors.join(', ')}`);
-      }
-      const structuralErrors = validateChangeStructure(
-        state,
-        rebasedChange,
-        'submission'
-      );
-      if (structuralErrors.length > 0) {
-        throw new Error(`INVALID_CHANGE: ${structuralErrors.join(', ')}`);
-      }
-
-      // The server applies ciphertext actions to its own pre-change state.
-      // Sending a client-computed replacement snapshot would make S4/S5
-      // enforcement meaningless.
-      const secretParams = await this.getSecretParams(rawGroupId);
-      const actions = encryptAndSerializeChange(
-        rebasedChange,
-        secretParams,
-        memberPresentationContexts
-      );
-
-      try {
-        const entry = await this.withAuthRetry(rawGroupId, (auth) =>
-          this.server.submitGroupChange(
-            secretParams.groupId,
-            state.revision,
-            actions,
-            new Uint8Array(0),
-            auth
-          )
-        );
-
-        await this.applyVerifiedChange(rawGroupId, state, entry);
-        return;
-      } catch (err: unknown) {
-        const conflictData =
-          err != null && typeof err === 'object' && 'data' in err
-            ? (err as { data?: { code?: string } }).data
-            : undefined;
-
-        // Detect VERSION_CONFLICT from ConvexError structured data
-        const isVersionConflict = conflictData?.code === 'VERSION_CONFLICT';
-
-        if (!isVersionConflict || attempt === MAX_VERSION_CONFLICT_RETRIES) {
-          throw err;
+    await withGroupMutationLock(this.store, rawGroupId, async () => {
+      const MAX_VERSION_CONFLICT_RETRIES = 3;
+      const latestCached = await this.store.getGroupState(rawGroupId);
+      let state = latestCached && latestCached.revision > currentState.revision ? latestCached : currentState;
+      for (let attempt = 0; attempt <= MAX_VERSION_CONFLICT_RETRIES; attempt++) {
+        const editorServiceIdBytes =
+          this.actionNamedSourceServiceId(change) ?? this.sourceServiceIdForState(state);
+        const rebasedChange = { ...change, editorServiceIdBytes, revision: state.revision + 1 };
+        const authorizationErrors = validateChangeAuthorization(state, rebasedChange);
+        if (authorizationErrors.length > 0) throw new Error(`UNAUTHORIZED_CHANGE: ${authorizationErrors.join(', ')}`);
+        const structuralErrors = validateChangeStructure(state, rebasedChange, 'submission');
+        if (structuralErrors.length > 0) throw new Error(`INVALID_CHANGE: ${structuralErrors.join(', ')}`);
+        const secretParams = await this.getSecretParams(rawGroupId);
+        const actions = encryptAndSerializeChange(rebasedChange, secretParams, memberPresentationContexts);
+        try {
+          const entry = await this.withAuthRetry(rawGroupId, (auth) =>
+            this.server.submitGroupChange(secretParams.groupId, state.revision, actions, new Uint8Array(0), auth)
+          );
+          await this.applyVerifiedChange(rawGroupId, state, entry);
+          return;
+        } catch (err: unknown) {
+          const conflictData =
+            err != null && typeof err === 'object' && 'data' in err
+              ? (err as { data?: { code?: string } }).data
+              : undefined;
+          if (conflictData?.code !== 'VERSION_CONFLICT' || attempt === MAX_VERSION_CONFLICT_RETRIES) throw err;
+          state = await this.syncGroupLocked(rawGroupId);
         }
-
-        // Re-sync group state from server and retry
-        const groupId = createGroupId(rawGroupId);
-        state = await this.syncGroup(groupId);
       }
-    }
+    });
   }
 
   /**

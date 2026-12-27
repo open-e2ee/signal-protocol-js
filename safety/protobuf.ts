@@ -152,6 +152,11 @@ export function decodeCombinedFingerprints(data: Uint8Array): CombinedFingerprin
         {
           const { value: localLen, bytesRead: localLenBytes } = decodeVarint(data, offset);
           offset += localLenBytes;
+          if (offset + localLen > data.length) {
+            throw new Error(
+              `Truncated local_fingerprint: expected ${localLen} bytes, only ${data.length - offset} available`
+            );
+          }
           const localData = data.slice(offset, offset + localLen);
           localFingerprint = decodeLogicalFingerprint(localData);
           offset += localLen;
@@ -167,6 +172,11 @@ export function decodeCombinedFingerprints(data: Uint8Array): CombinedFingerprin
         {
           const { value: remoteLen, bytesRead: remoteLenBytes } = decodeVarint(data, offset);
           offset += remoteLenBytes;
+          if (offset + remoteLen > data.length) {
+            throw new Error(
+              `Truncated remote_fingerprint: expected ${remoteLen} bytes, only ${data.length - offset} available`
+            );
+          }
           const remoteData = data.slice(offset, offset + remoteLen);
           remoteFingerprint = decodeLogicalFingerprint(remoteData);
           offset += remoteLen;

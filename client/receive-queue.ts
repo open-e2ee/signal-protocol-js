@@ -1196,6 +1196,7 @@ export class ReceiveQueue {
     this.backoff.delete(workId);
     this.conversations.delete(workId);
     this.offeredAtCap.delete(workId);
+    this.joinWaits.delete(workId);
   }
 
   /**
@@ -1429,19 +1430,17 @@ export class ReceiveQueue {
     const due = sizedReceiveWork(
       decided === undefined ? dueRecord : withSignalProtocolRelayOwnsReceipt(dueRecord, decided)
     );
-    if (!(await ctx.storage.putReceiveWork(due, attempted.revision))) return DONE;
-    // The key is recorded right after the receipt-due write, and again with
-    // the completion of the receipt record, which carries it. A stop before
-    // this write leaves the key to that completion.
+    if (!(await ctx.storage.putReceiveWork(due, attempted.revision))) {
+      this.forget(record.workId);
+      return DONE;
+    }
+    // Record key after receipt-due write (and again on receipt completion).
     if (received !== undefined) await recordReceivedTimestamp(ctx.storage, received);
     // The record keeps the decision.
     if (decided !== undefined) this.decisions.delete(record.workId);
-    // Outcome 2: the application has the content, and the receipt follows.
-    if (due.failedEnvelopeId !== undefined) {
-      await reportResendRecovered(ctx, due.failedEnvelopeId, true);
-    }
-    await this.receiptStep(pass, due, at);
-    return DONE;
+    if (due.failedEnvelopeId !== undefined) await reportResendRecovered(ctx, due.failedEnvelopeId, true);
+    const receipt = await this.receiptStep(pass, due, at);
+    return { next: receipt.next, processed: true };
   }
 
   /**

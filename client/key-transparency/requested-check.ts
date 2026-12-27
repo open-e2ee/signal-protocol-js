@@ -76,7 +76,9 @@ export class RequestedContactChecks {
     const running = this.#searches.get(key);
     if (running !== undefined) return running;
     const at = now();
-    this.#starts = this.#starts.filter((start) => at - start < CONTACT_CHECK_WINDOW_MILLISECONDS);
+    this.#starts = this.#starts.filter(
+      (start) => start <= at && at - start < CONTACT_CHECK_WINDOW_MILLISECONDS
+    );
     if (this.#starts.length >= REQUESTED_CONTACT_CHECKS_PER_WINDOW) {
       return unavailableCheck('rate-limited');
     }

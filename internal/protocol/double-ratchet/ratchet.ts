@@ -295,64 +295,66 @@ export async function performDHRatchetStep(
   // ========================================================================
   // DHRatchet (Signal Protocol Section 3.5)
   // ========================================================================
+  // Compute all DH and KDF outputs into locals before mutating state so any
+  // failure leaves the existing ratchet state completely untouched.
 
-  // Step 1: Store current sending chain length in PN (previous chain length)
-  state.PN = state.Ns;
-  state.Ns = 0;
-  state.Nr = 0;
-
-  // Step 2: Update DHr with received public key
-  state.DHr = asBase64(receivedDHPublicKey);
-
-  // Step 3: DH(DHs, DHr) - compute shared secret with our current key
+  const nextDHr = asBase64(receivedDHPublicKey);
   const rootKeyBytes = base64ToBytes(state.RK);
+  let dhOutput1: Uint8Array | undefined;
+  let newRootKey1: Uint8Array | undefined;
+  let newReceivingChainKey: Uint8Array | undefined;
+  let dhOutput2: Uint8Array | undefined;
+  let newRootKey2: Uint8Array | undefined;
+  let newSendingChainKey: Uint8Array | undefined;
 
-  logger.debug('Computing DH1 for receiving chain', {
-    category: 'E2EE',
-    data: {
-      operation: 'ratchet',
-      step: 'DH1',
-      description: 'DH(our current DHs, received DHr)',
-    },
-  });
+  try {
+    // Step 3: DH(DHs, DHr) - compute shared secret with our current key
+    logger.debug('Computing DH1 for receiving chain', {
+      category: 'E2EE',
+      data: {
+        operation: 'ratchet',
+        step: 'DH1',
+        description: 'DH(our current DHs, received DHr)',
+      },
+    });
 
-  const dhOutput1 = await computeSharedSecret(state.DHs.privateKey, asBase64(receivedDHPublicKey));
+    dhOutput1 = await computeSharedSecret(state.DHs.privateKey, nextDHr);
 
-  // Step 4: Derive new root key and receiving chain key
-  const { rootKey: newRootKey1, chainKey: newReceivingChainKey } = await kdfRootKey(
-    rootKeyBytes,
-    dhOutput1
-  );
+    // Step 4: Derive new root key and receiving chain key
+    const kdf1 = await kdfRootKey(rootKeyBytes, dhOutput1);
+    newRootKey1 = kdf1.rootKey;
+    newReceivingChainKey = kdf1.chainKey;
 
-  // Securely zero old root key after deriving new one (Spec 8.1)
-  secureZeroBytes(rootKeyBytes);
+    // Step 5: Generate new DH key pair for sending
+    const nextDHs = await generateECDHKeyPair();
 
-  state.RK = bytesToBase64(newRootKey1);
-  state.CKr = bytesToBase64(newReceivingChainKey);
+    // Step 6: DH(DHs, DHr) - compute shared secret with our new key
+    dhOutput2 = await computeSharedSecret(nextDHs.privateKey, nextDHr);
 
-  // Step 5: Generate new DH key pair for sending
-  state.DHs = await generateECDHKeyPair();
+    // Step 7: Derive new root key and sending chain key
+    const kdf2 = await kdfRootKey(newRootKey1, dhOutput2);
+    newRootKey2 = kdf2.rootKey;
+    newSendingChainKey = kdf2.chainKey;
 
-  // Step 6: DH(DHs, DHr) - compute shared secret with our new key
-  const dhOutput2 = await computeSharedSecret(state.DHs.privateKey, state.DHr);
-
-  // Step 7: Derive new root key and sending chain key
-  const { rootKey: newRootKey2, chainKey: newSendingChainKey } = await kdfRootKey(
-    newRootKey1,
-    dhOutput2
-  );
-
-  // Securely zero intermediate root key and DH outputs (Spec 8.1)
-  secureZeroBytes(newRootKey1);
-  secureZeroBytes(dhOutput1);
-  secureZeroBytes(dhOutput2);
-
-  state.RK = bytesToBase64(newRootKey2);
-  state.CKs = bytesToBase64(newSendingChainKey);
-
-  // Securely zero derived chain keys after storing (Spec 8.1)
-  secureZeroBytes(newReceivingChainKey);
-  secureZeroBytes(newSendingChainKey);
+    // Commit atomically only after all DH and KDF steps succeed.
+    state.PN = state.Ns;
+    state.Ns = 0;
+    state.Nr = 0;
+    state.DHr = nextDHr;
+    state.DHs = nextDHs;
+    state.RK = bytesToBase64(newRootKey2);
+    state.CKr = bytesToBase64(newReceivingChainKey);
+    state.CKs = bytesToBase64(newSendingChainKey);
+  } finally {
+    // Securely zero all intermediate and derived key material (Spec 8.1)
+    secureZeroBytes(rootKeyBytes);
+    if (dhOutput1) secureZeroBytes(dhOutput1);
+    if (newRootKey1) secureZeroBytes(newRootKey1);
+    if (newReceivingChainKey) secureZeroBytes(newReceivingChainKey);
+    if (dhOutput2) secureZeroBytes(dhOutput2);
+    if (newRootKey2) secureZeroBytes(newRootKey2);
+    if (newSendingChainKey) secureZeroBytes(newSendingChainKey);
+  }
 
   logger.debug('DH ratchet step complete', {
     category: 'E2EE',

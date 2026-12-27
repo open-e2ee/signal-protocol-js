@@ -121,8 +121,10 @@ export async function rotateOwnProfileKey(
   const logger = resolveSignalProtocolLogger(providedLogger);
   logger.info('Starting profile key rotation', { category: 'Profile' });
 
-  // 1. Get current profile key (needed to decrypt existing avatar)
+  // 1. Get current profile key (and any staged pending key from an interrupted rotation)
   const oldKey = await getOwnProfileKey(secretVault);
+  const OWN_PROFILE_PENDING_KEY_ID = `${OWN_PROFILE_KEY_ID}_pending`;
+  const pendingKey = await secretVault.getSecret(OWN_PROFILE_PENDING_KEY_ID).catch(() => null);
 
   // 2. Generate new profile key
   const newKey = await generateProfileKey();
@@ -160,7 +162,10 @@ export async function rotateOwnProfileKey(
     stage = 'avatar-upload';
     await reencryptAndUploadAvatar(
       oldKey,
+      pendingKey,
       newKey,
+      secretVault,
+      OWN_PROFILE_PENDING_KEY_ID,
       convex,
       api,
       localProfile?.avatarStorageId ?? null,
@@ -170,6 +175,8 @@ export async function rotateOwnProfileKey(
     // The local active key is the transaction's commit marker.
     stage = 'local-key-commit';
     await secretVault.setSecret(OWN_PROFILE_KEY_ID, newKey);
+    // Best-effort cleanup of the staged pending key now that active key is committed.
+    await secretVault.deleteSecret(OWN_PROFILE_PENDING_KEY_ID).catch(() => undefined);
   } catch (cause) {
     logger.error('Profile key rotation incomplete; retry is mandatory', {
       category: 'Profile',
@@ -190,15 +197,18 @@ export async function rotateOwnProfileKey(
  * Reference pattern: Must re-upload avatar immediately during rotation
  * so blocked user cannot decrypt any future profile fetches.
  *
- * If user has no avatar, this is a no-op.
+ * Persists `newKey` in a staged vault slot after decrypting the existing avatar
+ * and BEFORE overwriting the R2 blob in place so a retry after an interrupted
+ * commit can always recover the avatar without data loss.
  *
- * @param oldKey - Previous profile key (for decryption)
- * @param newKey - New profile key (for encryption)
- * @param convex - Convex client for storage operations
+ * If user has no avatar, this is a no-op.
  */
 async function reencryptAndUploadAvatar(
   oldKey: Uint8Array | null,
+  pendingKey: Uint8Array | null,
   newKey: Uint8Array,
+  secretVault: SignalProtocolLocalSecretVault,
+  pendingKeyId: string,
   convex: ConvexReactClient,
   api: ProfileKeyApi,
   avatarKey: string | null,
@@ -228,8 +238,8 @@ async function reencryptAndUploadAvatar(
   // 2. Download encrypted blob
   const encryptedBytes = await downloadBinary(downloadUrl);
 
-  // 3. Decrypt with OLD key
-  if (!oldKey) {
+  // 3. Decrypt with OLD key (or staged pending key if a previous rotation overwrote R2 before local-key-commit)
+  if (!oldKey && !pendingKey) {
     // This should not happen - if we have an avatar, we should have a key
     logger.error('No old profile key for avatar decryption during rotation', {
       category: 'Profile',
@@ -237,12 +247,29 @@ async function reencryptAndUploadAvatar(
     throw new Error('Cannot rotate: missing old profile key');
   }
 
-  const decryptedBytes = await decryptProfileData(oldKey, encryptedBytes);
+  let decryptedBytes: Uint8Array;
+  if (oldKey) {
+    try {
+      decryptedBytes = await decryptProfileData(oldKey, encryptedBytes);
+    } catch (oldKeyError) {
+      if (!pendingKey) {
+        throw oldKeyError;
+      }
+      decryptedBytes = await decryptProfileData(pendingKey, encryptedBytes);
+    }
+  } else {
+    decryptedBytes = await decryptProfileData(pendingKey!, encryptedBytes);
+  }
 
-  // 4. Re-encrypt with NEW key
+  // 4. Stage newKey in the local vault BEFORE overwriting the R2 blob in place
+  // so that if local-key-commit (or upload acknowledgment) fails, a subsequent
+  // retry can still decrypt the overwritten R2 avatar.
+  await secretVault.setSecret(pendingKeyId, newKey);
+
+  // 5. Re-encrypt with NEW key
   const reencryptedBytes = await encryptProfileData(newKey, decryptedBytes);
 
-  // 5. Upload new blob with SAME R2 key (overwrites in place - no orphaned blobs!)
+  // 6. Upload new blob with SAME R2 key (overwrites in place - no orphaned blobs!)
   const { url: uploadUrl } = await convex.mutation(api.storage.generateUploadUrl, {
     key: avatarKey,
   });
@@ -250,10 +277,6 @@ async function reencryptAndUploadAvatar(
   if (!uploadResponse.ok) {
     throw new Error(`Failed to upload re-encrypted avatar: ${uploadResponse.statusText}`);
   }
-
-  // 6. R2 key is unchanged (we overwrote the existing blob in place)
-
-  // 7. No deletion needed - we overwrote in place!
 
   logger.info('Avatar re-encrypted and uploaded with new profile key', {
     category: 'Profile',

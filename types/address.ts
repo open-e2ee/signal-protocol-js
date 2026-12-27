@@ -61,10 +61,18 @@ export namespace ProtocolAddress {
     if (!userId || userId.trim().length === 0) {
       return 'userId cannot be empty';
     }
-    if (!Number.isInteger(deviceId) || deviceId < 0) {
+    if (!Number.isSafeInteger(deviceId) || deviceId < 0) {
       return 'deviceId must be a non-negative integer';
     }
     return null;
+  }
+
+  function parseStrictDeviceId(deviceIdStr: string | undefined): number | null {
+    if (deviceIdStr === undefined || !/^-?\d+$/.test(deviceIdStr)) {
+      return null;
+    }
+    const parsed = Number(deviceIdStr);
+    return Number.isSafeInteger(parsed) ? parsed : null;
   }
 
   /**
@@ -82,9 +90,9 @@ export namespace ProtocolAddress {
     }
 
     const [userId, deviceIdStr] = parts;
-    const deviceId = parseInt(deviceIdStr ?? '', 10);
+    const deviceId = parseStrictDeviceId(deviceIdStr);
 
-    if (isNaN(deviceId)) {
+    if (deviceId === null) {
       return { error: `Invalid deviceId: "${deviceIdStr}"` };
     }
 
@@ -263,9 +271,9 @@ export namespace ProtocolAddress {
     }
 
     const userId = parts[1];
-    const deviceId = parseInt(parts[2] ?? '', 10);
+    const deviceId = parseStrictDeviceId(parts[2]);
 
-    if (isNaN(deviceId)) {
+    if (deviceId === null) {
       throw new Error(`Invalid deviceId in storage key: "${parts[2]}"`);
     }
 

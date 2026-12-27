@@ -162,9 +162,8 @@ export class SessionResolver {
       });
     }
 
-    // Archived sessions (for race condition handling)
-    // Iteration order follows insertion order in modern JS engines
-    for (const [baseKey, session] of Object.entries(sessionRecord.archivedSessions)) {
+    // Archived sessions newest-first (reverse insertion order)
+    for (const [baseKey, session] of Object.entries(sessionRecord.archivedSessions).reverse()) {
       if (session) {
         candidates.push({
           session,

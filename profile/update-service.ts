@@ -97,13 +97,15 @@ export async function updateEncryptedProfile(params: UpdateEncryptedProfileParam
   // 4. Encrypt fields
   const encryptedName = await encryptProfileName(profileKey, name);
 
-  const encryptedAbout = about
-    ? await encryptProfileString(profileKey, about, PROFILE_ABOUT_PADDED_LENGTHS)
-    : undefined;
+  const encryptedAbout =
+    about !== undefined
+      ? await encryptProfileString(profileKey, about, PROFILE_ABOUT_PADDED_LENGTHS)
+      : undefined;
 
-  const encryptedEmoji = aboutEmoji
-    ? await encryptProfileString(profileKey, aboutEmoji, PROFILE_EMOJI_PADDED_LENGTHS)
-    : undefined;
+  const encryptedEmoji =
+    aboutEmoji !== undefined
+      ? await encryptProfileString(profileKey, aboutEmoji, PROFILE_EMOJI_PADDED_LENGTHS)
+      : undefined;
 
   const encryptedAppData = applicationData
     ? await encryptProfileAppData(profileKey, applicationData)

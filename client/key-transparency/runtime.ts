@@ -101,7 +101,11 @@ const IDLE_RUNTIME: KeyTransparencyRuntime = {
 };
 
 const DEFAULT_TIMERS: KeyTransparencyTimers = {
-  set: (callback, delay) => setTimeout(callback, delay),
+  set: (callback, delay) => {
+    const handle = setTimeout(callback, delay);
+    (handle as { unref?: () => void }).unref?.();
+    return handle;
+  },
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
@@ -190,6 +194,7 @@ class ActiveKeyTransparencyRuntime implements KeyTransparencyRuntime {
       }),
       transport.subscribeRelayConnectionState((state) => {
         if (state.state === 'connected') this.#tick();
+        else this.#clearTimer();
       }),
     ];
     this.#tick();
@@ -237,6 +242,7 @@ class ActiveKeyTransparencyRuntime implements KeyTransparencyRuntime {
       .then(
         (run) => this.#afterSelfCheck(run),
         (error: unknown) => {
+          if (!this.#active) return;
           this.#logError(error);
           this.#schedule(MAXIMUM_SELF_CHECK_TIMER_MILLISECONDS);
         }
@@ -262,6 +268,7 @@ class ActiveKeyTransparencyRuntime implements KeyTransparencyRuntime {
   }
 
   #afterSelfCheck(run: SelfCheckRun): void {
+    if (!this.#active) return;
     const now = this.#search.now();
     switch (run.kind) {
       case 'not-due':
@@ -281,9 +288,15 @@ class ActiveKeyTransparencyRuntime implements KeyTransparencyRuntime {
   }
 
   #report(event: KeyTransparencyFailureEvent): void {
+    if (!this.#active) return;
     void Promise.resolve()
-      .then(() => this.#options.report(event))
-      .catch((error: unknown) => this.#logError(error));
+      .then(() => {
+        if (!this.#active) return;
+        return this.#options.report(event);
+      })
+      .catch((error: unknown) => {
+        if (this.#active) this.#logError(error);
+      });
   }
 
   #logError(error: unknown): void {

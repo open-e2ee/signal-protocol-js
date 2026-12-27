@@ -525,6 +525,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
 
   /** Ends the subscription of the send driver to relay connection states. */
   private sendDriverOnConnect: (() => void) | undefined;
+  private receiptIntakeUnsubscribe: Unsubscribe | undefined;
 
   /**
    * The stop() in progress. It is set before a step of stop() runs, so a
@@ -837,7 +838,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
 
     // The client applies each Relay delivery receipt of its relay.
     if (this.signalProtocolRelay) {
-      signalRelayReceiptIntakeOf(this.signalProtocolRelay)?.subscribe((receipt) => this.receiveSignalProtocolRelayReceipt(receipt));
+      this.receiptIntakeUnsubscribe = signalRelayReceiptIntakeOf(this.signalProtocolRelay)?.subscribe((receipt) => this.receiveSignalProtocolRelayReceipt(receipt));
     }
 
     // Set up auto-session establishment and stale-session refresh.
@@ -2058,20 +2059,20 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
   }
 
   private async regeneratePreKeysWithFreshIds(): Promise<void> {
-    await PreKeyOps.regeneratePreKeysWithFreshIds(this.ctx);
-    const now = Date.now();
-    // Update debounce timestamp so concurrent call sites (signal-relay-subscription + retry.ts)
-    // do not both trigger rotation for the same stale prekey event.
-    this.state.setLastPreKeyRotationTime(now);
-    // Persist the debounce timestamp across application restarts.
-    await this._storage.setMetadata('lastForcedPreKeyRotation', String(now));
+    const previous = this.state.getLastPreKeyRotationTime();
+    this.state.setLastPreKeyRotationTime(Date.now());
+    try {
+      await PreKeyOps.regeneratePreKeysWithFreshIds(this.ctx);
+      const now = Date.now();
+      this.state.setLastPreKeyRotationTime(now);
+      await this._storage.setMetadata('lastForcedPreKeyRotation', String(now));
+    } catch (error) {
+      this.state.setLastPreKeyRotationTime(previous);
+      throw error;
+    }
   }
 
-  /**
-   * Verify server has correct keys after upload.
-   *
-   * Delegates to PreKeyOps.verifyServerKeys for implementation.
-   */
+  /** Verify server has correct keys after upload. */
   private async verifyServerKeys(
     signedPreKey: { keyId: number; publicKey: string },
     kyberPreKey: { keyId: number; publicKey: string } | null,
@@ -2089,7 +2090,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
     const result = await PreKeyOps.forceCompleteKeyReset(this.ctx);
 
     // Clear internal tracking state via state manager
-    this.state.clearForStop();
+    this.state.clearAll();
 
     return result;
   }
@@ -3344,6 +3345,9 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
       return;
     }
 
+    if (!this.receiptIntakeUnsubscribe) {
+      this.receiptIntakeUnsubscribe = signalRelayReceiptIntakeOf(this.signalProtocolRelay)?.subscribe((receipt) => this.receiveSignalProtocolRelayReceipt(receipt));
+    }
     // Avoid duplicate subscriptions
     if (this.signalProtocolRelayUnsubscribe) {
       this.logger.debug('Relay subscription already active', {
@@ -3810,14 +3814,8 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
     this.resendJobsOnConnect = undefined;
     this.sendDriverOnConnect?.();
     this.sendDriverOnConnect = undefined;
-
-    // 1. Start the receipt deadline, 5 s from now. Take the receipt sends in
-    // progress, except a send that an earlier stop() stopped, and start the
-    // send of the batched delivery receipts, once each, as relay work. Until
-    // the end of step 6, a delivery that finishes batches its receipt with no
-    // timer, and stopRelaySubscription() does not send it. Step 5 sends the
-    // batches that wait at the end of each wait, again while the deadline is
-    // not past. A receipt batched after its last flush is dropped in step 6
+    this.receiptIntakeUnsubscribe?.();
+    this.receiptIntakeUnsubscribe = undefined;
     const receiptDeadline = Date.now() + SignalProtocolRelaySubscriptionOps.STOP_RECEIPT_FLUSH_MS;
     const receiptSends = [
       ...[...this.deliveryReceiptSends]

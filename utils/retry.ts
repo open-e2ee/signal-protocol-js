@@ -25,6 +25,8 @@ export interface SignalProtocolRetryConfig {
   enableJitter?: boolean;
   /** Maximum delay cap in ms. Default: 10000 */
   maxDelay?: number;
+  /** Exponential backoff multiplier. Default: 2 */
+  backoffMultiplier?: number;
   /** Operation name for logging */
   operationName?: string;
   /** Return false to end the retries at an error. Default: retry each retryable error */
@@ -32,7 +34,7 @@ export interface SignalProtocolRetryConfig {
 }
 
 const SIGNAL_RETRY_CONFIG = {
-  maxRetries: 3,
+  maxRetries: 2,
   baseDelay: 1000,
   maxDelay: 10000,
   backoffMultiplier: 2,
@@ -59,16 +61,49 @@ const SIGNAL_RETRY_CONFIG = {
  *   caller decides when to try again.
  */
 const NON_RETRYABLE_ERROR_CODES = new Set([
+  EncryptionErrorCode.SESSION_CORRUPTED,
   EncryptionErrorCode.INVALID_PREKEY_BUNDLE,
+  EncryptionErrorCode.INVALID_CIPHERTEXT,
+  EncryptionErrorCode.DECRYPTION_FAILED,
   EncryptionErrorCode.ENCRYPTION_FAILED,
+  EncryptionErrorCode.INVALID_SEND_TIMESTAMP,
+  EncryptionErrorCode.SEND_ACCEPTANCE_UNKNOWN,
+  EncryptionErrorCode.SEND_NEVER_ACCEPTED,
+  EncryptionErrorCode.MESSAGE_DUPLICATE,
   EncryptionErrorCode.TOO_MANY_SKIPPED_MESSAGES,
+  EncryptionErrorCode.REPLAY_DETECTED,
+  EncryptionErrorCode.GROUP_MASTER_KEY_MISSING,
   EncryptionErrorCode.KEY_STORAGE_ERROR,
+  EncryptionErrorCode.STORAGE_QUOTA_EXCEEDED,
+  EncryptionErrorCode.SECRET_VAULT_REQUIRED,
+  EncryptionErrorCode.LOCAL_STORE_KEY_LOST,
+  EncryptionErrorCode.SECURE_RANDOM_UNAVAILABLE,
+  EncryptionErrorCode.SIGNAL_PROTOCOL_RELAY_NAME_CONFLICT,
 
   EncryptionErrorCode.UNTRUSTED_IDENTITY,
+  EncryptionErrorCode.IDENTITY_MISMATCH,
   EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED,
   EncryptionErrorCode.RECIPIENT_NOT_REGISTERED,
+  EncryptionErrorCode.PREKEY_NOT_FOUND,
+  EncryptionErrorCode.PREKEY_ROTATION_REQUIRED,
   EncryptionErrorCode.PREKEY_FETCH_RATE_LIMITED,
   EncryptionErrorCode.SESSION_LOCK_CONTENTION,
+  EncryptionErrorCode.COUNTER_OVERFLOW,
+  EncryptionErrorCode.INVALID_DH_KEY,
+  EncryptionErrorCode.PQXDH_REQUIRED,
+  EncryptionErrorCode.PQXDH_FAILED,
+  EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
+  EncryptionErrorCode.SPQR_EPOCH_OUT_OF_RANGE,
+  EncryptionErrorCode.SPQR_MESSAGE_JUMP_TOO_LARGE,
+  EncryptionErrorCode.SPQR_COUNTER_OVERFLOW,
+  EncryptionErrorCode.SPQR_INVALID_CIPHERTEXT,
+  EncryptionErrorCode.SPQR_VERSION_MISMATCH,
+  EncryptionErrorCode.SEALED_SENDER_AUTH_FAILED,
+  EncryptionErrorCode.SEALED_SENDER_REQUIRED,
+  EncryptionErrorCode.BINARY_BLOB_UNAVAILABLE,
+  EncryptionErrorCode.SQLITE_ENGINE_UNAVAILABLE,
+  EncryptionErrorCode.OPFS_UNAVAILABLE,
+  EncryptionErrorCode.INVALID_STATE,
 ]);
 
 function sleep(ms: number): Promise<void> {
@@ -163,6 +198,11 @@ export function isRetryableError(error: Error): boolean {
     return false;
   }
 
+  // Honor an explicit retryable: false flag on typed SDK/Relay errors.
+  if ('retryable' in error && (error as { retryable?: unknown }).retryable === false) {
+    return false;
+  }
+
   // Network/timeout errors are retryable
   if (isNetworkError(error)) {
     return true;
@@ -205,15 +245,35 @@ export async function withRetry<T>(
   config: SignalProtocolRetryConfig = {}
 ): Promise<T> {
   const {
-    maxRetries = 2,
-    baseDelay = 1000,
-    enableJitter = true,
-    maxDelay = 10000,
+    maxRetries = SIGNAL_RETRY_CONFIG.maxRetries,
+    baseDelay = SIGNAL_RETRY_CONFIG.baseDelay,
+    enableJitter = SIGNAL_RETRY_CONFIG.enableJitter,
+    maxDelay = SIGNAL_RETRY_CONFIG.maxDelay,
+    backoffMultiplier = SIGNAL_RETRY_CONFIG.backoffMultiplier,
     operationName = 'unknown operation',
     shouldRetry = () => true,
   } = config;
 
-  const totalAttempts = maxRetries + 1;
+  const clampedRetries =
+    typeof maxRetries === 'number' && Number.isFinite(maxRetries)
+      ? Math.max(0, Math.floor(maxRetries))
+      : SIGNAL_RETRY_CONFIG.maxRetries;
+  const clampedBaseDelay =
+    typeof baseDelay === 'number' && Number.isFinite(baseDelay)
+      ? Math.max(0, baseDelay)
+      : SIGNAL_RETRY_CONFIG.baseDelay;
+  const clampedMaxDelay =
+    typeof maxDelay === 'number' && Number.isFinite(maxDelay)
+      ? Math.max(clampedBaseDelay, maxDelay)
+      : Math.max(clampedBaseDelay, SIGNAL_RETRY_CONFIG.maxDelay);
+  const clampedMultiplier =
+    typeof backoffMultiplier === 'number' &&
+    Number.isFinite(backoffMultiplier) &&
+    backoffMultiplier > 0
+      ? backoffMultiplier
+      : SIGNAL_RETRY_CONFIG.backoffMultiplier;
+
+  const totalAttempts = clampedRetries + 1;
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < totalAttempts; attempt++) {
@@ -234,9 +294,9 @@ export async function withRetry<T>(
 
       const delay = calculateBackoffDelay(
         attempt,
-        baseDelay,
-        maxDelay,
-        SIGNAL_RETRY_CONFIG.backoffMultiplier,
+        clampedBaseDelay,
+        clampedMaxDelay,
+        clampedMultiplier,
         enableJitter
       );
       await sleep(delay);

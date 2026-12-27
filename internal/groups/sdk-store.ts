@@ -7,6 +7,7 @@ import type { SignalProtocolLocalStore } from '../../types/api';
 import { base64ToBytes, bytesToBase64 } from '../../encoding/base64';
 import { asBase64 } from '../../types/utils';
 import { cloneProtocolState } from '../crypto/utils';
+import { registerGroupLockOwner } from './group-locks';
 import type { GroupStateStore } from './manager';
 import {
   cloneGroupReceiveRecord,
@@ -22,6 +23,7 @@ const RECORD_PREFIX = 'open-e2ee:group-state:v2:';
 const V1_RECORD_PREFIX = 'open-e2ee:group-state:v1:';
 const INDEX_KEY = 'open-e2ee:group-state:v2-index';
 const BYTES_TAG = '__openE2eeGroupBytes';
+const MAX_INDEX_CAS_ATTEMPTS = 64;
 
 interface StoredGroupRecordV1 {
   version: 1;
@@ -108,6 +110,22 @@ function parseIndex(encoded: string | null): string[] {
   return parsed as string[];
 }
 
+function isEmptyDefaultRecord(record: StoredGroupRecord): boolean {
+  return (
+    record.masterKey === undefined &&
+    record.state === undefined &&
+    record.senderKeyRotationBarrier === undefined &&
+    record.source === 'local' &&
+    record.requiredRevision === 0 &&
+    record.unverified === undefined &&
+    record.init.attempts === 0 &&
+    record.init.nextAttemptAt === 0 &&
+    record.init.head === undefined &&
+    record.init.fetchedClaims === undefined &&
+    record.init.denied === undefined
+  );
+}
+
 /**
  * Adapts the SDK local store to the group manager's focused storage contract.
  *
@@ -129,7 +147,14 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
   /** Groups that this process has confirmed in the index. */
   private readonly indexed = new Set<string>();
 
-  constructor(private readonly storage: SignalProtocolLocalStore) {}
+  constructor(private readonly storage: SignalProtocolLocalStore) {
+    registerGroupLockOwner(this, storage);
+  }
+
+  get storeIdentity(): string | undefined {
+    const id: unknown = Reflect.get(this.storage, 'storeIdentity');
+    return typeof id === 'string' && id.length > 0 ? id : undefined;
+  }
 
   async storeMasterKey(
     groupId: string,
@@ -147,9 +172,9 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
   }
 
   async deleteMasterKey(groupId: string): Promise<void> {
-    await this.update(groupId, (record) => {
+    await this.updateExisting(groupId, (record) => {
       delete record.masterKey;
-      return record;
+      return isEmptyDefaultRecord(record) ? null : record;
     });
   }
 
@@ -192,7 +217,7 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
     groupId: string,
     expectedRevision: number
   ): Promise<void> {
-    await this.update(groupId, (record) => {
+    await this.updateExisting(groupId, (record) => {
       if (record.senderKeyRotationBarrier === expectedRevision) {
         delete record.senderKeyRotationBarrier;
       }
@@ -201,10 +226,10 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
   }
 
   async deleteGroupState(groupId: string): Promise<void> {
-    await this.update(groupId, (record) => {
+    await this.updateExisting(groupId, (record) => {
       delete record.state;
       delete record.senderKeyRotationBarrier;
-      return record;
+      return isEmptyDefaultRecord(record) ? null : record;
     });
   }
 
@@ -295,6 +320,22 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
     });
   }
 
+  private async updateExisting(
+    groupId: string,
+    apply: (record: StoredGroupRecord) => StoredGroupRecord | null
+  ): Promise<void> {
+    await this.lock.acquire(groupId, async () => {
+      const current = await this.load(groupId);
+      if (current === null) return;
+      const next = apply(current);
+      if (next === null) {
+        await this.remove(groupId);
+      } else {
+        await this.write(groupId, next);
+      }
+    });
+  }
+
   /** Index the group, then write its record. */
   private async write(
     groupId: string,
@@ -325,7 +366,7 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
   private async changeIndex(
     change: (ids: string[]) => string[]
   ): Promise<void> {
-    for (;;) {
+    for (let attempt = 0; attempt < MAX_INDEX_CAS_ATTEMPTS; attempt += 1) {
       const encoded = await this.storage.getMetadata(INDEX_KEY);
       const ids = parseIndex(encoded);
       const next = change(ids);
@@ -340,5 +381,8 @@ export class SignalProtocolGroupStateStore implements GroupStateStore {
         return;
       }
     }
+    throw new Error(
+      `GROUP_STORE_CONFLICT: Failed to update group-state index after ${MAX_INDEX_CAS_ATTEMPTS} concurrent attempts`
+    );
   }
 }

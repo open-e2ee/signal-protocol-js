@@ -11,6 +11,17 @@ async function transform(
   data: Uint8Array,
   additionalData?: Uint8Array
 ): Promise<Uint8Array> {
+  if (key.length !== 32) {
+    throw new Error(`${mode} requires a 32-byte key, got ${key.length}`);
+  }
+  const expectedIvLength = mode === 'AES-GCM' ? 12 : 16;
+  if (iv.length !== expectedIvLength) {
+    throw new Error(`${mode} requires a ${expectedIvLength}-byte IV, got ${iv.length}`);
+  }
+  if (operation === 'decrypt' && mode === 'AES-GCM' && data.length < 16) {
+    throw new Error(`AES-GCM ciphertext must include a 16-byte authentication tag, got ${data.length}`);
+  }
+
   const subtle = globalThis.crypto?.subtle;
   if (subtle) {
     const cryptoKey = await subtle.importKey('raw', key as Uint8Array<ArrayBuffer>, { name: mode }, false, [operation]);

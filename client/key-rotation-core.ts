@@ -13,23 +13,22 @@
  *
  * ## Thread Safety
  *
- * A per-identity AsyncLock serializes concurrent rotations for one device, so
- * two callers cannot both generate and publish different keys. The lock wraps
- * the whole read → decide → generate → publish → store sequence.
+ * A per-storage, per-identity lock serializes concurrent rotations for one
+ * device (shared with `prekeys.ts` forced regeneration), so two callers cannot
+ * both generate and publish different keys. The lock wraps the whole
+ * read → decide → generate → store → publish sequence.
  *
  * ## Transactional Pattern
  *
- * Signed keys use publish-first ordering:
+ * Signed keys and one-time prekeys both use store-before-publish ordering:
  * 1. Read the inventory (through the relay adapter's publication fence)
- * 2. Generate the due keys locally
- * 3. Publish (may fail - the signed keys are not stored)
- * 4. Store the signed keys locally only after the publication succeeds
- *
- * One-time prekeys are stored before the publication, because their private
- * halves must exist before a peer can consume the public halves.
+ * 2. Generate the due keys locally with monotonic `*MaxId() + 1` key IDs
+ * 3. Store the new private keys locally while retaining prior keys by key ID
+ * 4. Publish to the relay (if publication fails, prior active keys remain
+ *    intact and decryptable; if a crash occurs after relay commit, the new
+ *    private keys are already durable locally)
  */
 
-import AsyncLock from 'async-lock';
 import { defaultSignalProtocolLogger, type Logger } from '../logger';
 import type { PreKeyRotationResult, SignalProtocolLocalStore } from '../types';
 import type { EcSignedPreKey, IdentityKeyPair, KyberPreKey } from '../keys';
@@ -49,18 +48,9 @@ import {
   refillOneTimePreKeys,
   type OneTimePreKeyRefill,
 } from './one-time-prekey-refill';
+import { withPreKeyRotationLock } from './prekey-rotation-lock';
 
-/**
- * Lock for key rotation operations.
- *
- * One lock per user, device, and identity type. A rotation holds it for the
- * whole read, decide, publish, and store sequence.
- */
 export {};
-const rotationLock = new AsyncLock({
-  timeout: 60000, // 60 second timeout for entire rotation operation
-  maxPending: 10, // Limit queued rotation requests
-});
 
 // ============================================================================
 // SHARED HELPERS
@@ -107,6 +97,7 @@ type LockedOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
  * others.
  */
 async function withRotationLock<T>(
+  storage: SignalProtocolLocalStore,
   userId: string,
   deviceId: number,
   identityType: IdentityType,
@@ -114,9 +105,7 @@ async function withRotationLock<T>(
   errorMessage: string,
   logger: Required<Logger>
 ): Promise<LockedOutcome<T>> {
-  const lockKey = `${userId}:${deviceId}:rotation:${identityType}`;
-
-  return rotationLock.acquire(lockKey, async (): Promise<LockedOutcome<T>> => {
+  return withPreKeyRotationLock(storage, userId, deviceId, identityType, async (): Promise<LockedOutcome<T>> => {
     try {
       return { ok: true, value: await operation() };
     } catch (error) {
@@ -216,18 +205,40 @@ export function isPreKeyExpired(
 }
 
 /**
+ * The key id for the next EC signed prekey of one identity type.
+ *
+ * Uses the store's monotonic max ID so newly generated keys never collide with
+ * any retained or previously failed key.
+ */
+export async function nextEcSignedPreKeyId(
+  storage: Pick<SignalProtocolLocalStore, 'getEcSignedPreKey'> &
+    Partial<Pick<SignalProtocolLocalStore, 'getEcSignedPreKeyMaxId'>>,
+  identityType: IdentityType
+): Promise<number> {
+  const [current, maxId] = await Promise.all([
+    storage.getEcSignedPreKey(undefined, identityType),
+    storage.getEcSignedPreKeyMaxId ? storage.getEcSignedPreKeyMaxId(identityType) : Promise.resolve(0),
+  ]);
+  return Math.max(current?.keyId ?? 0, maxId) + 1;
+}
+
+/**
  * The key id for the next Kyber last-resort prekey of one identity type.
  *
  * Each retained Kyber prekey keeps its own id, so a session that names an id
- * resolves to exactly one key. The next id follows the current key, and a store
- * with no current key starts at 1.
+ * resolves to exactly one key. Uses the store's monotonic max ID so newly
+ * generated keys never collide with any retained or previously failed key.
  */
 export async function nextKyberLastResortPreKeyId(
-  storage: Pick<SignalProtocolLocalStore, 'getKyberPreKey'>,
+  storage: Pick<SignalProtocolLocalStore, 'getKyberPreKey'> &
+    Partial<Pick<SignalProtocolLocalStore, 'getKyberPreKeyMaxId'>>,
   identityType: IdentityType
 ): Promise<number> {
-  const current = await storage.getKyberPreKey(identityType);
-  return (current?.keyId ?? 0) + 1;
+  const [current, maxId] = await Promise.all([
+    storage.getKyberPreKey(identityType),
+    storage.getKyberPreKeyMaxId ? storage.getKyberPreKeyMaxId(identityType) : Promise.resolve(0),
+  ]);
+  return Math.max(current?.keyId ?? 0, maxId) + 1;
 }
 
 /** Options for one prekey rotation. */
@@ -294,6 +305,7 @@ export async function rotatePreKeysCore(
 
   for (const identityType of identityTypes) {
     const outcome = await withRotationLock(
+      storage,
       userId,
       deviceId,
       identityType,
@@ -372,7 +384,12 @@ async function rotatePreKeysForIdentity(
       if (signedDue || kyberDue) {
         const identityKey = await getRequiredIdentityKey(storage, identityType);
         if (signedDue) {
-          planned.signed = await generateEcSignedPreKey(identityKey);
+          // Store before publish so the private key is durable before Relay can serve it.
+          planned.signed = await generateEcSignedPreKey(
+            identityKey,
+            await nextEcSignedPreKeyId(storage, identityType)
+          );
+          await storage.storeEcSignedPreKey(planned.signed, identityType);
           uploads.push({
             type: 'ecSignedPreKey',
             keyId: planned.signed.keyId,
@@ -381,9 +398,19 @@ async function rotatePreKeysForIdentity(
           });
         }
         if (kyberDue) {
+          // Store before publish so the private key is durable before Relay can serve it.
           planned.kyber = await generateKyberLastResortPreKey(
             identityKey,
             await nextKyberLastResortPreKeyId(storage, identityType)
+          );
+          await storage.storeKyberPreKey(
+            {
+              ...planned.kyber,
+              publicKey: planned.kyber.publicKey as PublicKey,
+              privateKey: planned.kyber.privateKey as PrivateKey,
+              signature: planned.kyber.signature as Signature,
+            },
+            identityType
           );
           uploads.push({
             type: 'kemLastResortPreKey',
@@ -411,21 +438,6 @@ async function rotatePreKeysForIdentity(
     identityType
   );
 
-  // TRANSACTIONAL PATTERN: the publication succeeded, so commit the signed keys locally.
-  if (planned.signed) {
-    await storage.storeEcSignedPreKey(planned.signed, identityType);
-  }
-  if (planned.kyber) {
-    await storage.storeKyberPreKey(
-      {
-        ...planned.kyber,
-        publicKey: planned.kyber.publicKey as PublicKey,
-        privateKey: planned.kyber.privateKey as PrivateKey,
-        signature: planned.kyber.signature as Signature,
-      },
-      identityType
-    );
-  }
   if (planned.signed || planned.kyber || planned.refill) {
     logger.info('Prekeys rotated', {
       category: 'E2EE',

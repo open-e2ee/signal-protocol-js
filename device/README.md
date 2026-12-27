@@ -217,6 +217,22 @@ const backup = await sending.getBackup();
 The QR code and the backup carry only the metadata fields that `device`
 supplies. Pass `{}` to send none.
 
+Transfer Protocol v2 is the default starting in `15.3.1` (distinct from backup
+format version `2`). The new device's QR code embeds a 32-byte out-of-band
+pairing `secret`. Both devices bind `senderPublicKey || receiverPublicKey || secret || protocolVersion=2`
+into HKDF, authenticate the transfer packet with `authenticateTransferPacket()`
+/ `verifyTransferPacket()`, and bind backup metadata with AES-256-GCM AAD.
+
+**Upgrade the old device first.** A device running `15.3.0` or earlier only
+speaks unauthenticated Transfer Protocol v1 and rejects v2 QR codes. Upgrade
+both devices to `15.3.1+` before transferring. When an old device cannot be
+upgraded first, an application may explicitly pass `{ allowInsecureLegacyV1: true }`
+to `generateTransferQRCode()` / `prepareNewDeviceTransfer()`,
+`verifyTransferQRCode()`, `deriveTransferKeys()`, `encryptBackup()`,
+`decryptBackup()`, and `verifyTransferPacket()`. There is never an automatic
+fallback to v1 after a v2 authentication failure, and `allowInsecureLegacyV1`
+is removed in `v16.0.0`.
+
 The application owns transport selection, peer confirmation, progress UI,
 interruption recovery, and wiping old-device state after a successful
 replacement. Do not erase the old device before the new device validates and

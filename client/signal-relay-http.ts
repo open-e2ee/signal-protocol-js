@@ -1,4 +1,6 @@
 import type { HostedSignalProtocolRelayConnection } from "./hosted-connection";
+import { utf8Decode } from "../internal/platform";
+import { stringToBytes } from "../internal/crypto";
 import { HostedSignalProtocolRelayHttpError } from "./hosted-http-error";
 import { throwIfDeviceRevoked } from "./hosted-device-standing";
 import { readSignalProtocolRelayResponse } from "./signal-relay-response-reference";
@@ -24,14 +26,46 @@ export function identifiedEndpoint(connection: HostedSignalProtocolRelayConnecti
   return connection.protocolEndpoint.replace(/\/$/u, "");
 }
 
+async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
+  const reader = Object.hasOwn(response, "text") ? undefined : response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    return stringToBytes(text).byteLength > maxBytes ? null : text;
+  }
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value === undefined) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return utf8Decode(merged);
+}
+
 /**
  * Read the body of a Relay answer. An error answer throws, and the error
  * records the protocol version of the request that it answers.
  */
 export async function parseResponse(response: Response): Promise<unknown> {
-  const body = await response.text();
+  const body = await readBoundedText(response, MAXIMUM_RESPONSE_BYTES);
   return readSignalProtocolRelayResponse(response, () => {
-    if (body.length > MAXIMUM_RESPONSE_BYTES) {
+    if (body === null || body.length > MAXIMUM_RESPONSE_BYTES) {
       throw new Error("Signal Protocol Relay response is too large");
     }
     if (response.ok && response.status === 204) {

@@ -19,13 +19,24 @@ import {
 } from './config';
 import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS } from './config';
 import { nextKyberLastResortPreKeyId } from './key-rotation-core';
+import { withPreKeyRotationLock } from './prekey-rotation-lock';
 import { MIN_PREKEY_REPLENISHMENT_THRESHOLD, refillOneTimePreKeys } from './one-time-prekey-refill';
 import type { SignalProtocolClientContext } from './types';
 
 /** Timestamp of last prekey check (for throttling). */
 export {};
-const lastPreKeySyncTimeByClient = new Map<string, number>();
-const lastPreKeyStatusCheckTimeByIdentity = new Map<string, number>();
+const MAX_PREKEY_THROTTLE_ENTRIES = 4096;
+class BoundedThrottleMap extends Map<string, number> {
+  override set(key: string, value: number): this {
+    if (!this.has(key) && this.size >= MAX_PREKEY_THROTTLE_ENTRIES) {
+      const oldest = this.keys().next().value;
+      if (oldest !== undefined) this.delete(oldest);
+    }
+    return super.set(key, value);
+  }
+}
+const lastPreKeySyncTimeByClient = new BoundedThrottleMap();
+const lastPreKeyStatusCheckTimeByIdentity = new BoundedThrottleMap();
 const PREKEY_PUBLICATION_CANDIDATE_VERSION = 1;
 
 interface PreKeyPublicationCandidate {
@@ -558,6 +569,21 @@ export async function regeneratePreKeysWithFreshIds(
       EncryptionErrorCode.INITIALIZATION_FAILED
     );
   }
+  await withPreKeyRotationLock(ctx.storage, ctx.userId, ctx.deviceId, identityType, async () => {
+    await regeneratePreKeysWithFreshIdsLocked(ctx, identityType);
+  });
+}
+
+async function regeneratePreKeysWithFreshIdsLocked(
+  ctx: SignalProtocolClientContext,
+  identityType: IdentityType
+): Promise<void> {
+  if (!ctx.relay) {
+    throw new EncryptionError(
+      'Cannot regenerate prekeys: relay not configured',
+      EncryptionErrorCode.INITIALIZATION_FAILED
+    );
+  }
 
   // Get identity key for signing new prekeys
   const identityKey = await ctx.storage.getIdentityKey(identityType);
@@ -706,10 +732,10 @@ export async function forceCompleteKeyReset(
   // Delete all sessions and all prekeys. A session writer that read before
   // the end of these deletes writes nothing after them.
   const { deletedSessions, deletedPreKeys } = await runWipe(ctx.storage, async () => {
-    await ctx.storage.clearAllSessions();
     const sessionStats = await ctx.storage.getDetailedStats();
+    await ctx.storage.clearAllSessions();
     return {
-      deletedSessions: sessionStats.sessions, // Should be 0 after clear
+      deletedSessions: sessionStats.sessions,
       deletedPreKeys: await ctx.storage.deleteAllPreKeys(identityType),
     };
   });

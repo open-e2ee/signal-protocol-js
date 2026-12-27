@@ -860,6 +860,26 @@ export class PolyDecoder implements Decoder {
       return;
     }
 
+    // Cap retained chunks at k = dataChunks so excess parity chunks cannot inflate state.
+    // Once k chunks are stored, ignore additional parity chunks (>= k), and
+    // evict a parity chunk if a systematic data chunk (< k) arrives.
+    const k = this.config.dataChunks;
+    if (this.receivedChunks.size >= k) {
+      if (chunkIndex >= k) {
+        return;
+      }
+      let evictIndex: number | undefined;
+      for (const existingIndex of this.receivedChunks.keys()) {
+        if (existingIndex >= k && (evictIndex === undefined || existingIndex > evictIndex)) {
+          evictIndex = existingIndex;
+        }
+      }
+      if (evictIndex === undefined) {
+        return;
+      }
+      this.receivedChunks.delete(evictIndex);
+    }
+
     // Bound retained public transcript data and isolate it from caller mutation.
     this.receivedChunks.set(chunkIndex, Uint8Array.from(chunk));
   }

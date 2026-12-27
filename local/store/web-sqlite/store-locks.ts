@@ -22,6 +22,15 @@
  */
 
 import { EncryptionError, EncryptionErrorCode } from '../../../types/errors';
+import { ORIGIN_LOCK_TIMEOUT_MESSAGE, withOriginLock } from '../../../utils/origin-lock';
+
+const DEFAULT_SQLITE_LOCK_TIMEOUT_MS = 30_000;
+let sqliteLockTimeoutMs = DEFAULT_SQLITE_LOCK_TIMEOUT_MS;
+
+/** Override SQLite Web Lock wait timeout in tests so timeout rejections run promptly. */
+export function setSqliteWebLockTimeoutMsForTest(timeoutMs?: number): void {
+  sqliteLockTimeoutMs = timeoutMs ?? DEFAULT_SQLITE_LOCK_TIMEOUT_MS;
+}
 
 function assertWebLocks(operation: string): void {
   if (typeof navigator.locks?.request !== 'function') {
@@ -40,7 +49,7 @@ export async function withSqliteOpenLock<T>(
   run: () => Promise<T>
 ): Promise<T> {
   assertWebLocks(operation);
-  return navigator.locks.request(`open-e2ee:sqlite-open:${name}`, run);
+  return withOriginLock(`open-e2ee:sqlite-open:${name}`, run, { timeoutMs: sqliteLockTimeoutMs });
 }
 
 /**
@@ -61,16 +70,41 @@ export async function acquireSqliteStoreLock(
     release = resolve;
   });
   const granted = await new Promise<boolean>((resolve, reject) => {
+    if (mode === 'exclusive') {
+      navigator.locks
+        .request(
+          `open-e2ee:sqlite-store:${name}`,
+          { mode, ifAvailable: true },
+          (lock) => {
+            resolve(lock !== null);
+            return lock === null ? undefined : held;
+          }
+        )
+        .catch(reject);
+      return;
+    }
+    const wait = new AbortController();
+    let settled = false;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      wait.abort(new Error(ORIGIN_LOCK_TIMEOUT_MESSAGE));
+    }, sqliteLockTimeoutMs);
     navigator.locks
-      .request(
-        `open-e2ee:sqlite-store:${name}`,
-        { mode, ifAvailable: mode === 'exclusive' },
-        (lock) => {
-          resolve(lock !== null);
-          return lock === null ? undefined : held;
+      .request(`open-e2ee:sqlite-store:${name}`, { mode, signal: wait.signal }, (lock) => {
+        settled = true;
+        clearTimeout(timer);
+        resolve(lock !== null);
+        return lock === null ? undefined : held;
+      })
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          reject(timedOut ? new Error(ORIGIN_LOCK_TIMEOUT_MESSAGE) : error);
         }
-      )
-      .catch(reject);
+      });
   });
   if (!granted) {
     throw new EncryptionError(

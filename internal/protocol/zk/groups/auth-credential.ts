@@ -167,7 +167,13 @@ export function receiveAuthCredential(
   pni: ServiceId | undefined,
   redemptionTime: number
 ): AuthCredentialWithPni {
-  if (redemptionTime % SECONDS_PER_DAY !== 0) {
+  if (
+    !Number.isSafeInteger(redemptionTime) ||
+    redemptionTime < 0 ||
+    !Number.isSafeInteger(response.redemptionTime) ||
+    response.redemptionTime !== redemptionTime ||
+    redemptionTime % SECONDS_PER_DAY !== 0
+  ) {
     throw new VerificationFailure();
   }
   if (

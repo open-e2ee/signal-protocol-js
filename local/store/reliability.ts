@@ -4,7 +4,13 @@ import type { ContentHint } from '../../types/messages';
 import { InvalidSendTimestampError } from '../../types/errors';
 import { defaultSignalProtocolLogger, type Logger } from '../../logger';
 import { createKeyedLocks, withKeyedLock } from '../../utils/keyed-lock';
-import { originLockScope, withOriginLock } from '../../utils/origin-lock';
+import { originLockScope } from '../../utils/origin-lock';
+import {
+  casUpdateMetadataJson,
+  serializeReliabilityMutation,
+  withProcessedEnvelopeOriginLock,
+  withReliabilityOriginLock,
+} from './reliability-locks';
 
 const OUTBOX_PREFIX = 'reliability:exact-ciphertext-outbox:v2';
 const INCOMING_PREFIX = 'reliability:processed-envelopes:v2';
@@ -333,7 +339,7 @@ type ReliabilityMetadataStore = Pick<
   SignalProtocolLocalStore,
   'getMetadata' | 'setMetadata' | 'deleteMetadata'
 > &
-  Partial<Pick<SignalProtocolLocalStore, 'listMetadataKeys'>>;
+  Partial<Pick<SignalProtocolLocalStore, 'listMetadataKeys' | 'compareAndSetMetadata'>>;
 type LedgerKind =
   | 'outbox'
   | 'incoming'
@@ -344,10 +350,8 @@ type LedgerKind =
   | 'delivery-status'
   | 'received-timestamp';
 
-const mutationTails = new WeakMap<object, Promise<void>>();
 const outgoingIntentLocks = createKeyedLocks();
 const outgoingIntentEndReports = new WeakMap<object, Map<string, OutgoingIntentEndReport>>();
-const incomingEnvelopeLocks = createKeyedLocks();
 const sendTimestampLocks = createKeyedLocks();
 
 const LEDGER_PREFIXES: Record<LedgerKind, string> = {
@@ -408,17 +412,7 @@ async function serializeMutation<T>(
   store: ReliabilityMetadataStore,
   operation: () => Promise<T>
 ): Promise<T> {
-  const key = store as object;
-  const previous = mutationTails.get(key) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(operation);
-  mutationTails.set(
-    key,
-    current.then(
-      () => undefined,
-      () => undefined
-    )
-  );
-  return current;
+  return serializeReliabilityMutation(store, operation);
 }
 
 /**
@@ -480,7 +474,7 @@ export async function withOutgoingMessageIntentLock<T>(
     : operation;
   const scope = originLockScope(store);
   if (scope !== null) {
-    return withOriginLock(`open-e2ee:outbox:${scope}:${clientMessageId}`, reported);
+    return withReliabilityOriginLock(`open-e2ee:outbox:${scope}:${clientMessageId}`, reported);
   }
   return withKeyedLock(outgoingIntentLocks, store, clientMessageId, reported);
 }
@@ -490,7 +484,7 @@ export async function withProcessedEnvelopeLock<T>(
   envelopeId: string,
   operation: () => Promise<T>
 ): Promise<T> {
-  return withKeyedLock(incomingEnvelopeLocks, store, envelopeId, operation);
+  return withProcessedEnvelopeOriginLock(store, envelopeId, operation);
 }
 
 async function pruneExpiredBuckets(
@@ -536,16 +530,13 @@ async function keepOutgoingIntent(
   if (retainedFrom < now - RELIABILITY_RECORD_TTL_MS) return false;
   const day = dayFor(retainedFrom);
   const dayKey = bucketKey('outbox', day);
-  const ids = parseJson<string[]>(await store.getMetadata(dayKey), []);
-  if (!ids.includes(clientMessageId)) {
-    ids.push(clientMessageId);
-    await store.setMetadata(dayKey, JSON.stringify(ids));
-  }
+  await casUpdateMetadataJson<string[]>(store, dayKey, [], (ids) =>
+    ids.includes(clientMessageId) ? { value: ids, changed: false } : { value: [...ids, clientMessageId], changed: true }
+  );
   if (!manifest.has(day)) {
     manifest.add(day);
-    await store.setMetadata(
-      manifestKey('outbox'),
-      JSON.stringify([...manifest].sort((a, b) => a - b))
+    await casUpdateMetadataJson<number[]>(store, manifestKey('outbox'), [], (days) =>
+      days.includes(day) ? { value: days, changed: false } : { value: [...days, day].sort((a, b) => a - b), changed: true }
     );
   }
   return true;
@@ -559,17 +550,20 @@ async function indexRecord(
   retainedDays: number[]
 ): Promise<void> {
   const day = dayFor(timestamp);
-  const dayKey = bucketKey(kind, day);
-  const ids = parseJson<string[]>(await store.getMetadata(dayKey), []);
-  if (!ids.includes(id)) {
-    ids.push(id);
-    await store.setMetadata(dayKey, JSON.stringify(ids));
-  }
+  await casUpdateMetadataJson<string[]>(store, bucketKey(kind, day), [], (ids) =>
+    ids.includes(id) ? { value: ids, changed: false } : { value: [...ids, id], changed: true }
+  );
   if (!retainedDays.includes(day)) {
     retainedDays.push(day);
     retainedDays.sort((a, b) => a - b);
   }
-  await store.setMetadata(manifestKey(kind), JSON.stringify(retainedDays));
+  await casUpdateMetadataJson<number[]>(store, manifestKey(kind), [], (days) => {
+    const merged = Array.from(new Set([...days.filter((d) => retainedDays.includes(d)), ...retainedDays])).sort(
+      (a, b) => a - b
+    );
+    const same = merged.length === days.length && merged.every((d, i) => d === days[i]);
+    return { value: merged, changed: !same };
+  });
 }
 
 /** Remove one record ID from the bucket of its day, and the empty bucket from the manifest. */
@@ -580,20 +574,17 @@ async function unindexRecord(
   timestamp: number
 ): Promise<void> {
   const day = dayFor(timestamp);
-  const dayKey = bucketKey(kind, day);
-  const ids = parseJson<string[]>(await store.getMetadata(dayKey), []).filter(
-    (candidate) => candidate !== id
-  );
-  if (ids.length > 0) {
-    await store.setMetadata(dayKey, JSON.stringify(ids));
-    return;
-  }
-  await store.deleteMetadata(dayKey);
-  const days = parseJson<number[]>(await store.getMetadata(manifestKey(kind)), []);
-  await store.setMetadata(
-    manifestKey(kind),
-    JSON.stringify(days.filter((retainedDay) => retainedDay !== day))
-  );
+  let emptied = false;
+  await casUpdateMetadataJson<string[]>(store, bucketKey(kind, day), [], (ids) => {
+    const next = ids.filter((candidate) => candidate !== id);
+    emptied = next.length === 0;
+    return { value: emptied ? null : next, changed: true };
+  });
+  if (!emptied) return;
+  await casUpdateMetadataJson<number[]>(store, manifestKey(kind), [], (days) => {
+    const next = days.filter((retainedDay) => retainedDay !== day);
+    return { value: next, changed: next.length !== days.length };
+  });
 }
 
 function sameIntent(a: StoredOutgoingMessageIntent, b: StoredOutgoingMessageIntent): boolean {
@@ -1711,7 +1702,7 @@ function withSendTimestampLock<T>(
   operation: () => Promise<T>
 ): Promise<T> {
   const scope = originLockScope(store);
-  if (scope !== null) return withOriginLock(`open-e2ee:send-timestamp:${scope}`, operation);
+  if (scope !== null) return withReliabilityOriginLock(`open-e2ee:send-timestamp:${scope}`, operation);
   return withKeyedLock(sendTimestampLocks, store, 'send-timestamp', operation);
 }
 
@@ -1784,8 +1775,7 @@ export async function reserveSendTimestamp(
   request: SendTimestampRequest,
   now = Date.now()
 ): Promise<SendTimestampReservation> {
-  return serializeMutation(store, () =>
-    withSendTimestampLock(store, async () => {
+  return withSendTimestampLock(store, async () => {
       let retainedDays = await pruneExpiredBuckets(store, 'sent-timestamp', now);
       const markerKey = pendingSendTimestampKey(request.clientMessageId);
       let timestamp = request.timestamp;
@@ -1855,8 +1845,7 @@ export async function reserveSendTimestamp(
         timestamp += 1;
         if (timestamp > request.latest) return { kind: 'past-latest', timestamp };
       }
-    })
-  );
+    });
 }
 
 /**
@@ -1898,17 +1887,15 @@ export async function releaseSendTimestamp(
   reservation: { readonly clientMessageId: string; readonly timestamp: number; readonly reservedAt: number },
   now = Date.now()
 ): Promise<void> {
-  await serializeMutation(store, () =>
-    withSendTimestampLock(store, async () => {
-      const intent = await getOutgoingMessageIntent(store, reservation.clientMessageId, now);
-      if (intent?.clientTimestamp === reservation.timestamp) return;
-      await removeSentTimestampId(store, reservation.clientMessageId, reservation);
-      const pending = await pendingSendTimestamp(store, reservation.clientMessageId);
-      if (pending?.timestamp === reservation.timestamp) {
-        await store.deleteMetadata(pendingSendTimestampKey(reservation.clientMessageId));
-      }
-    })
-  );
+  await withSendTimestampLock(store, async () => {
+    const intent = await getOutgoingMessageIntent(store, reservation.clientMessageId, now);
+    if (intent?.clientTimestamp === reservation.timestamp) return;
+    await removeSentTimestampId(store, reservation.clientMessageId, reservation);
+    const pending = await pendingSendTimestamp(store, reservation.clientMessageId);
+    if (pending?.timestamp === reservation.timestamp) {
+      await store.deleteMetadata(pendingSendTimestampKey(reservation.clientMessageId));
+    }
+  });
 }
 
 /**
@@ -3265,7 +3252,7 @@ export async function migrateRetryRequestRecords(
 ): Promise<void> {
   const scope = originLockScope(store);
   if (scope !== null) {
-    return withOriginLock(`open-e2ee:retry-request-migration:${scope}`, () =>
+    return withReliabilityOriginLock(`open-e2ee:retry-request-migration:${scope}`, () =>
       moveRetryRequestRecords(store, now)
     );
   }
@@ -3372,7 +3359,7 @@ export async function migrateReceivedTimestampRecords(
   const scope = originLockScope(store);
   const counts =
     scope !== null
-      ? await withOriginLock(`open-e2ee:received-timestamp-migration:${scope}`, () =>
+      ? await withReliabilityOriginLock(`open-e2ee:received-timestamp-migration:${scope}`, () =>
           moveReceivedTimestampRecords(store)
         )
       : await moveReceivedTimestampRecords(store);

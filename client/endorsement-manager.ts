@@ -300,7 +300,7 @@ export class EndorsementManager {
     // Decompress all endorsements. If any member lacks one, bail out
     const endorsements: Endorsement[] = [];
     const aciBytesByUserId = new Map<string, Uint8Array>();
-    for (const userId of recipientUserIds) {
+    for (const userId of new Set(recipientUserIds)) {
       const entry = cached.endorsements.get(userId);
       if (!entry) {
         // Missing member endorsement. Cannot produce valid combined token.

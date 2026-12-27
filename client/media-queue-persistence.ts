@@ -86,6 +86,12 @@ function merge(
       pointers.set(id, desired.pointers[id]);
     else pointers.delete(id);
   }
+  for (const id of uploads.keys()) {
+    if (!jobs.has(id)) uploads.delete(id);
+  }
+  for (const id of pointers.keys()) {
+    if (!jobs.has(id)) pointers.delete(id);
+  }
   return {
     version: 1,
     jobs: [...jobs.values()],

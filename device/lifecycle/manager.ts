@@ -24,6 +24,14 @@ import { clearDeviceIdCache } from '../device-id';
 import { readVaultText, writeVaultText } from '../vault-text';
 import { requireSecretVault } from '../../local/vault/require';
 import { decryptDeviceName } from '../device-name-crypto';
+import {
+  compositeIdentitiesEqual,
+  createCompositeIdentityV1,
+  decodeCompositeIdentityV1,
+  encodeCompositeIdentityV1,
+} from '../../keys/identity';
+import { base64ToBytes, bytesToBase64 } from '../../internal/crypto';
+import { asBase64 } from '../../types/utils';
 import type {
   ActionResult,
   DeviceChoice,
@@ -65,11 +73,66 @@ export {};
 export class DeviceLifecycleManager {
   private userId: string;
   private deps: DeviceLifecycleDeps;
+  private lifecycleLock: Promise<void> = Promise.resolve();
+  private inFlightInitialize: Promise<InitializationResult> | null = null;
+  private inFlightVerifiedInitialize: Promise<VerifiedInitializationResult> | null = null;
 
   constructor(userId: string, deps: DeviceLifecycleDeps) {
     requireSecretVault(deps.vault, 'DeviceLifecycleManager');
     this.userId = userId;
     this.deps = deps;
+  }
+
+  private async runExclusive<T>(operation: () => Promise<T>): Promise<T> {
+    const previous = this.lifecycleLock;
+    let release!: () => void;
+    this.lifecycleLock = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  private encodeLocalCompositeIdentity(pair: IdentityKeyPair): string | null {
+    try {
+      return bytesToBase64(encodeCompositeIdentityV1(createCompositeIdentityV1(pair)));
+    } catch {
+      return null;
+    }
+  }
+
+  private matchesServerCompositeIdentity(
+    localPair: IdentityKeyPair,
+    serverIdentityKey: string
+  ): boolean {
+    try {
+      const localComposite = createCompositeIdentityV1(localPair);
+      const serverComposite = decodeCompositeIdentityV1(
+        base64ToBytes(asBase64(serverIdentityKey))
+      );
+      return compositeIdentitiesEqual(localComposite, serverComposite);
+    } catch {
+      return false;
+    }
+  }
+
+  private isRegistrationConflictError(error: unknown): boolean {
+    if (error && typeof error === 'object') {
+      const maybeData = (error as { data?: { code?: unknown; status?: unknown } }).data;
+      if (maybeData?.code === 'CONFLICT' || maybeData?.status === 409) {
+        return true;
+      }
+      const code = (error as { code?: unknown; status?: unknown }).code;
+      const status = (error as { status?: unknown }).status;
+      if (code === 'CONFLICT' || status === 409) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -158,6 +221,19 @@ export class DeviceLifecycleManager {
    * @returns Initialization result indicating how device was resolved
    */
   async initialize(onProgress?: OnProgress): Promise<InitializationResult> {
+    if (this.inFlightInitialize) {
+      return this.inFlightInitialize;
+    }
+    const pending = this.runExclusive(() => this.initializeLocked(onProgress)).finally(() => {
+      if (this.inFlightInitialize === pending) {
+        this.inFlightInitialize = null;
+      }
+    });
+    this.inFlightInitialize = pending;
+    return pending;
+  }
+
+  private async initializeLocked(onProgress?: OnProgress): Promise<InitializationResult> {
     // Step 1: Try to load from the local secret vault
     const stored = await this.loadStoredDeviceId();
 
@@ -184,7 +260,7 @@ export class DeviceLifecycleManager {
         data: { staleDeviceId: stored.deviceId, reason: staleCheck.reason },
       });
 
-      const result = await this.handleStaleDevice(stored.deviceId, { onProgress });
+      const result = await this.handleStaleDeviceLocked(stored.deviceId, { onProgress });
 
       // Check if stale device was reclaimed via fingerprint (same physical device)
       if (result.reclaimed) {
@@ -212,7 +288,7 @@ export class DeviceLifecycleManager {
       category: 'Device',
     });
 
-    const result = await this.registerDevice({ onProgress });
+    const result = await this.registerDeviceLocked({ onProgress });
 
     // Check if device was reclaimed via fingerprint match
     if (result.reclaimed) {
@@ -348,6 +424,12 @@ export class DeviceLifecycleManager {
    * @returns Registration result
    */
   async registerDevice(options: RegisterDeviceOptions = {}): Promise<RegistrationResult> {
+    return this.runExclusive(() => this.registerDeviceLocked(options));
+  }
+
+  private async registerDeviceLocked(
+    options: RegisterDeviceOptions = {}
+  ): Promise<RegistrationResult> {
     const { forceDeviceId, onProgress } = options;
 
     // Step 1: Generate device name
@@ -495,6 +577,13 @@ export class DeviceLifecycleManager {
     staleDeviceId: number,
     options: HandleStaleDeviceOptions = {}
   ): Promise<RegistrationResult> {
+    return this.runExclusive(() => this.handleStaleDeviceLocked(staleDeviceId, options));
+  }
+
+  private async handleStaleDeviceLocked(
+    staleDeviceId: number,
+    options: HandleStaleDeviceOptions = {}
+  ): Promise<RegistrationResult> {
     const { onProgress } = options;
 
     // Step 1: Clean up orphaned keys in backend
@@ -514,7 +603,7 @@ export class DeviceLifecycleManager {
     }
 
     // Step 4: Register new device
-    return this.registerDevice({ onProgress });
+    return this.registerDeviceLocked({ onProgress });
   }
 
   /**
@@ -525,7 +614,7 @@ export class DeviceLifecycleManager {
     try {
       await this.deps.vault.deleteSecret(DEVICE_ID_KEY);
       await this.deps.vault.deleteSecret(DEVICE_NAME_KEY);
-      clearDeviceIdCache();
+      clearDeviceIdCache(this.deps.vault);
       this.deps.logger.debug('Cleared local device data', { category: 'Device' });
     } catch (error) {
       this.deps.logger.error('Failed to clear local device', {
@@ -565,6 +654,7 @@ export class DeviceLifecycleManager {
     try {
       await writeVaultText(this.deps.vault, DEVICE_ID_KEY, id.toString());
       await writeVaultText(this.deps.vault, DEVICE_NAME_KEY, name);
+      clearDeviceIdCache(this.deps.vault);
     } catch (error) {
       this.deps.logger.error('Failed to save device ID to the local secret vault', {
         category: 'Device',
@@ -601,15 +691,29 @@ export class DeviceLifecycleManager {
    * Clear local crypto state (sessions, message records, and the send log).
    * Per SESAME spec: when device state is deleted, old sessions become invalid.
    */
-  private async clearLocalCryptoState(): Promise<void> {
+  private async clearLocalCryptoState(options?: {
+    fullReset?: boolean;
+    propagateErrors?: boolean;
+  }): Promise<void> {
     try {
       await this.deps.keyStorage.clearAllSessions();
       await this.deps.keyStorage.clearAllMessageRecords();
       await this.deps.keyStorage.clearSendLog();
+      if (options?.fullReset && this.deps.keyStorage.clearAllKeys) {
+        await this.deps.keyStorage.clearAllKeys();
+      }
       this.deps.logger.debug('Cleared stale sessions, message records, and the send log', {
         category: 'Device',
+        data: { fullReset: options?.fullReset === true },
       });
     } catch (error) {
+      if (options?.propagateErrors) {
+        this.deps.logger.error('Failed to clear local crypto state during reset', {
+          category: 'Device',
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
+        throw error;
+      }
       // Non-fatal - log and continue
       this.deps.logger.warn('Failed to clear stale crypto data (non-fatal)', {
         category: 'Device',
@@ -621,7 +725,7 @@ export class DeviceLifecycleManager {
   /**
    * Create identity keys for every identity type if they are missing.
    * Generates and stores keys if missing (generate at registration).
-   * Saves ACI public key to the local secret vault for device verification on subsequent launches.
+   * Saves ACI composite identity public key to the local secret vault for device verification on subsequent launches.
    */
   private async ensureIdentityKeys(deviceId: number): Promise<void> {
     if (!this.deps.keyStorage.hasIdentityKey || !this.deps.keyStorage.generateAndStoreIdentityKey) {
@@ -652,14 +756,23 @@ export class DeviceLifecycleManager {
           const { publicKey } =
             await this.deps.keyStorage.generateAndStoreIdentityKey(identityType);
           if (identityType === 'aci') {
-            await this.saveLocalIdentityKey(publicKey);
+            const generatedPair = await this.loadStoredIdentityKeyPair();
+            const encodedComposite = generatedPair
+              ? this.encodeLocalCompositeIdentity(generatedPair)
+              : null;
+            await this.saveLocalIdentityKey(encodedComposite ?? publicKey);
           }
         } else if (identityType === 'aci') {
           // Key exists in the local store but may be missing from the vault
           // (e.g., after reinstall reclaim clears the vault but keeps the local store)
           const vaultKey = await this.getLocalIdentityKey();
-          if (!vaultKey && this.deps.keyStorage.getIdentityPublicKey) {
-            const publicKey = await this.deps.keyStorage.getIdentityPublicKey();
+          if (!vaultKey) {
+            const existingPair = await this.loadStoredIdentityKeyPair();
+            const encodedComposite = existingPair
+              ? this.encodeLocalCompositeIdentity(existingPair)
+              : null;
+            const publicKey =
+              encodedComposite ?? (await this.deps.keyStorage.getIdentityPublicKey?.()) ?? null;
             if (publicKey) {
               await this.saveLocalIdentityKey(publicKey);
               this.deps.logger.info('Synced existing identity key to the local secret vault', {
@@ -814,6 +927,23 @@ export class DeviceLifecycleManager {
    * @returns Result indicating completion or user choice needed
    */
   async initializeWithVerification(onProgress?: OnProgress): Promise<VerifiedInitializationResult> {
+    if (this.inFlightVerifiedInitialize) {
+      return this.inFlightVerifiedInitialize;
+    }
+    const pending = this.runExclusive(() =>
+      this.initializeWithVerificationLocked(onProgress)
+    ).finally(() => {
+      if (this.inFlightVerifiedInitialize === pending) {
+        this.inFlightVerifiedInitialize = null;
+      }
+    });
+    this.inFlightVerifiedInitialize = pending;
+    return pending;
+  }
+
+  private async initializeWithVerificationLocked(
+    onProgress?: OnProgress
+  ): Promise<VerifiedInitializationResult> {
     this.deps.logger.debug('Starting initializeWithVerification', { category: 'Device' });
 
     // Step 1: Get device fingerprint (IDFV)
@@ -839,20 +969,21 @@ export class DeviceLifecycleManager {
     }
 
     if (localIdentityPair) {
-      const localIdentityPublicKey = localIdentityPair.dhKey.publicKey;
-      if (localIdentityKey !== localIdentityPublicKey) {
+      const localCompositeKey =
+        this.encodeLocalCompositeIdentity(localIdentityPair) ?? localIdentityPair.dhKey.publicKey;
+      if (localIdentityKey !== localCompositeKey) {
         const hadVaultKey = !!localIdentityKey;
-        localIdentityKey = localIdentityPublicKey;
+        localIdentityKey = localCompositeKey;
 
         try {
-          await this.saveLocalIdentityKey(localIdentityPublicKey);
+          await this.saveLocalIdentityKey(localCompositeKey);
           this.deps.logger.info(
             hadVaultKey
               ? 'Repaired stale vault identity key from local key pair'
               : 'Restored missing vault identity key from local key pair',
             {
               category: 'Device',
-              data: { keyPrefix: localIdentityPublicKey.slice(0, 8) + '...' },
+              data: { keyPrefix: localCompositeKey.slice(0, 8) + '...' },
             }
           );
         } catch (error) {
@@ -875,10 +1006,18 @@ export class DeviceLifecycleManager {
     if (idfv) {
       deviceByIdfv = await this.getDeviceByIdfv(idfv);
     }
+    const activeDeviceByIdfv =
+      deviceByIdfv &&
+      deviceByIdfv.registered &&
+      deviceByIdfv.enabled &&
+      (deviceByIdfv.deviceId === 1 || deviceByIdfv.linked)
+        ? deviceByIdfv
+        : null;
     this.deps.logger.debug('IDFV device lookup result', {
       category: 'Device',
       data: {
         found: !!deviceByIdfv,
+        active: !!activeDeviceByIdfv,
         deviceId: deviceByIdfv?.deviceId,
       },
     });
@@ -901,9 +1040,9 @@ export class DeviceLifecycleManager {
 
     // Step 5: Determine state based on conditions
 
-    // CASE A: IDFV matches an existing device
-    if (deviceByIdfv) {
-      const deviceId = deviceByIdfv.deviceId;
+    // CASE A: IDFV matches an active (registered, enabled, and linked if secondary) device
+    if (activeDeviceByIdfv) {
+      const deviceId = activeDeviceByIdfv.deviceId;
       const isPrimary = deviceId === 1;
 
       // Linked devices cannot self-reclaim after reinstall because they must
@@ -931,7 +1070,7 @@ export class DeviceLifecycleManager {
         });
 
         // Auto-handle reinstall reclaim
-        const result = await this.handleReinstallReclaim(deviceId, isPrimary, onProgress);
+        const result = await this.handleReinstallReclaimLocked(deviceId, isPrimary, onProgress);
         if (result.success && result.deviceId !== undefined) {
           return {
             status: 'complete',
@@ -969,7 +1108,7 @@ export class DeviceLifecycleManager {
         });
 
         // Treat as reinstall - clear local state and re-register
-        const result = await this.handleReinstallReclaim(deviceId, isPrimary, onProgress);
+        const result = await this.handleReinstallReclaimLocked(deviceId, isPrimary, onProgress);
         if (result.success && result.deviceId !== undefined) {
           return {
             status: 'complete',
@@ -986,8 +1125,12 @@ export class DeviceLifecycleManager {
         };
       }
 
-      // STATE 2a: Keys match → verified return
-      if (serverIdentityKey && localIdentityKey === serverIdentityKey && hasUsableLocalIdentity) {
+      // STATE 2a: Full CompositeIdentityV1 (X25519 + Ed25519) matches → verified return
+      if (
+        serverIdentityKey &&
+        localIdentityPair &&
+        this.matchesServerCompositeIdentity(localIdentityPair, serverIdentityKey)
+      ) {
         this.deps.logger.info('STATE 2a: Verified return (keys match)', {
           category: 'Device',
           data: { deviceId, isPrimary },
@@ -996,50 +1139,51 @@ export class DeviceLifecycleManager {
         // Save device ID and proceed
         const stored = await this.loadStoredDeviceId();
         if (!stored || stored.deviceId !== deviceId) {
-          await this.saveDeviceId(deviceId, deviceByIdfv.deviceName ?? this.generateDeviceName());
+          await this.saveDeviceId(
+            deviceId,
+            activeDeviceByIdfv.deviceName ?? this.generateDeviceName()
+          );
         }
 
         return {
           status: 'complete',
           deviceId,
-          deviceName: deviceByIdfv.deviceName ?? 'Unknown Device',
+          deviceName: activeDeviceByIdfv.deviceName ?? 'Unknown Device',
           isPrimary,
         };
       }
 
       // STATE 2c: Keys differ → security concern
-      if (serverIdentityKey && localIdentityKey !== serverIdentityKey) {
-        const localKeyPrefix = localIdentityKey?.slice(0, 8) ?? 'missing';
-        this.deps.logger.warn('STATE 2c: Key mismatch detected', {
-          category: 'Device',
-          data: {
-            deviceId,
-            isPrimary,
-            localKeyPrefix,
-            serverKeyPrefix: serverIdentityKey.slice(0, 8),
-          },
-        });
+      const localKeyPrefix = localIdentityKey?.slice(0, 8) ?? 'missing';
+      this.deps.logger.warn('STATE 2c: Key mismatch detected', {
+        category: 'Device',
+        data: {
+          deviceId,
+          isPrimary,
+          localKeyPrefix,
+          serverKeyPrefix: serverIdentityKey.slice(0, 8),
+        },
+      });
 
-        return {
-          status: 'user_choice_required',
-          state: {
-            status: 'key_mismatch',
-            deviceId,
-            isPrimary,
-            serverKeyPrefix: serverIdentityKey.slice(0, 8),
-          },
-        };
-      }
+      return {
+        status: 'user_choice_required',
+        state: {
+          status: 'key_mismatch',
+          deviceId,
+          isPrimary,
+          serverKeyPrefix: serverIdentityKey.slice(0, 8),
+        },
+      };
     }
 
-    // CASE B: No IDFV match (unknown device)
+    // CASE B: No active IDFV match (unknown or revoked/unlinked/disabled device)
 
     // STATE 3: First device (no devices exist)
     if (registeredDevices.length === 0) {
       this.deps.logger.info('STATE 3: First device', { category: 'Device' });
 
       // Auto-register as primary
-      const result = await this.registerDevice({ onProgress });
+      const result = await this.registerDeviceLocked({ onProgress });
       return {
         status: 'complete',
         deviceId: result.deviceId,
@@ -1061,10 +1205,12 @@ export class DeviceLifecycleManager {
       };
     }
 
-    // Check if this is an orphaned linked device (has stored ID but no matching device)
+    // Check if this is an orphaned/revoked linked device (has stored ID but no matching active device)
     const storedDevice = await this.loadStoredDeviceId();
     if (storedDevice && storedDevice.deviceId !== 1) {
-      const matchingDevice = registeredDevices.find((d) => d.deviceId === storedDevice.deviceId);
+      const matchingDevice = registeredDevices.find(
+        (d) => d.deviceId === storedDevice.deviceId && d.enabled && d.linked
+      );
       if (!matchingDevice) {
         // STATE 6: Orphaned linked device
         this.deps.logger.info('STATE 6: Orphaned linked device', {
@@ -1095,16 +1241,49 @@ export class DeviceLifecycleManager {
   // Action Handlers
   // ==========================================================================
 
-  /**
-   * Handle reinstall reclaim (STATE 2b).
-   * IDFV matches but no local identity key → user reinstalled app.
-   *
-   * Actions:
-   * 1. Clear local crypto state (sessions invalid after reinstall)
-   * 2. If primary device, unlink secondary devices
-   * 3. Re-register device to get fresh keys
-   */
+  private async registerPrimaryThenUnlinkOthers(
+    forceDeviceId: number,
+    unlinkOthers: boolean,
+    onProgress?: OnProgress
+  ): Promise<RegistrationResult> {
+    let result: RegistrationResult;
+    try {
+      result = await this.registerDeviceLocked({ forceDeviceId, onProgress });
+    } catch (error) {
+      if (forceDeviceId === 1 && unlinkOthers && this.isRegistrationConflictError(error)) {
+        await this.deps.convex.mutation(this.deps.api.devices.unlinkAllDevices, {});
+        result = await this.registerDeviceLocked({ forceDeviceId, onProgress });
+      } else {
+        throw error;
+      }
+    }
+
+    if (unlinkOthers) {
+      try {
+        await this.deps.convex.mutation(this.deps.api.devices.unlinkSecondaryDevices, {});
+        this.deps.logger.info('Unlinked secondary devices after primary registration', {
+          category: 'Device',
+        });
+      } catch (error) {
+        this.deps.logger.warn('Failed to unlink secondary devices (non-fatal)', {
+          category: 'Device',
+          error: error as Error,
+        });
+      }
+    }
+
+    return result;
+  }
+
   async handleReinstallReclaim(
+    deviceId: number,
+    isPrimary: boolean,
+    onProgress?: OnProgress
+  ): Promise<ActionResult> {
+    return this.runExclusive(() => this.handleReinstallReclaimLocked(deviceId, isPrimary, onProgress));
+  }
+
+  private async handleReinstallReclaimLocked(
     deviceId: number,
     isPrimary: boolean,
     onProgress?: OnProgress
@@ -1115,30 +1294,12 @@ export class DeviceLifecycleManager {
         data: { deviceId, isPrimary },
       });
 
-      // Step 1: Clear local crypto state
-      await this.clearLocalCryptoState();
+      // Step 1: Clear full local crypto state before touching the server
+      await this.clearLocalCryptoState({ fullReset: true, propagateErrors: true });
       await this.clearLocalIdentityKey();
 
-      // Step 2: If primary, unlink secondary devices (their sessions are now invalid)
-      if (isPrimary) {
-        try {
-          await this.deps.convex.mutation(this.deps.api.devices.unlinkSecondaryDevices, {});
-          this.deps.logger.info('Unlinked secondary devices after primary reinstall', {
-            category: 'Device',
-          });
-        } catch (error) {
-          this.deps.logger.warn('Failed to unlink secondary devices (non-fatal)', {
-            category: 'Device',
-            error: error as Error,
-          });
-        }
-      }
-
-      // Step 3: Register device (will reclaim via IDFV)
-      const result = await this.registerDevice({
-        forceDeviceId: deviceId,
-        onProgress,
-      });
+      // Step 2: Register device first, then unlink secondary devices if primary
+      const result = await this.registerPrimaryThenUnlinkOthers(deviceId, isPrimary, onProgress);
 
       return {
         success: true,
@@ -1158,32 +1319,21 @@ export class DeviceLifecycleManager {
     }
   }
 
-  /**
-   * Make this device the primary device.
-   * Used for STATE 5 (unknown device) and STATE 4 (orphan state).
-   *
-   * Actions:
-   * 1. Unlink all existing devices
-   * 2. Clear local crypto state
-   * 3. Register as primary device (deviceId = 1)
-   */
   async makePrimary(onProgress?: OnProgress): Promise<ActionResult> {
+    return this.runExclusive(() => this.makePrimaryLocked(onProgress));
+  }
+
+  private async makePrimaryLocked(onProgress?: OnProgress): Promise<ActionResult> {
     try {
       this.deps.logger.info('Making this device primary', { category: 'Device' });
 
-      // Step 1: Unlink all existing devices
-      await this.deps.convex.mutation(this.deps.api.devices.unlinkAllDevices, {});
-      this.deps.logger.info('Unlinked all existing devices', { category: 'Device' });
-
-      // Step 2: Clear local crypto state
-      await this.clearLocalCryptoState();
+      // Step 1: Clear full local crypto state first (propagate wipe failures before touching server)
+      await this.clearLocalCryptoState({ fullReset: true, propagateErrors: true });
+      await this.clearLocalIdentityKey();
       await this.clearLocalDevice();
 
-      // Step 3: Register as primary
-      const result = await this.registerDevice({
-        forceDeviceId: 1,
-        onProgress,
-      });
+      // Step 2: Register as primary before unlinking other devices
+      const result = await this.registerPrimaryThenUnlinkOthers(1, true, onProgress);
 
       return {
         success: true,
@@ -1203,32 +1353,21 @@ export class DeviceLifecycleManager {
     }
   }
 
-  /**
-   * Handle key mismatch by resetting and making this device primary.
-   * Used for STATE 2c.
-   *
-   * Actions:
-   * 1. Unlink all existing devices
-   * 2. Clear local crypto state and identity key
-   * 3. Register as primary device with new keys
-   */
   async handleKeyMismatchReset(onProgress?: OnProgress): Promise<ActionResult> {
+    return this.runExclusive(() => this.handleKeyMismatchResetLocked(onProgress));
+  }
+
+  private async handleKeyMismatchResetLocked(onProgress?: OnProgress): Promise<ActionResult> {
     try {
       this.deps.logger.warn('Handling key mismatch reset', { category: 'Device' });
 
-      // Step 1: Unlink all existing devices
-      await this.deps.convex.mutation(this.deps.api.devices.unlinkAllDevices, {});
-
-      // Step 2: Clear local crypto state
-      await this.clearLocalCryptoState();
+      // Step 1: Wipe full local crypto state (including mismatched identity key) before touching server
+      await this.clearLocalCryptoState({ fullReset: true, propagateErrors: true });
       await this.clearLocalIdentityKey();
       await this.clearLocalDevice();
 
-      // Step 3: Register as primary
-      const result = await this.registerDevice({
-        forceDeviceId: 1,
-        onProgress,
-      });
+      // Step 2: Register as primary with fresh keys before unlinking other devices
+      const result = await this.registerPrimaryThenUnlinkOthers(1, true, onProgress);
 
       return {
         success: true,
@@ -1248,23 +1387,17 @@ export class DeviceLifecycleManager {
     }
   }
 
-  /**
-   * Handle orphaned linked device by re-linking.
-   * Used for STATE 6.
-   *
-   * Actions:
-   * 1. Clear local device data
-   * 2. Clear local crypto state
-   * 3. Return user_choice_required for the device link flow
-   *
-   * Note: This does not complete registration. The user must link the device.
-   */
   async handleOrphanedLinkedDevice(): Promise<ActionResult> {
+    return this.runExclusive(() => this.handleOrphanedLinkedDeviceLocked());
+  }
+
+  private async handleOrphanedLinkedDeviceLocked(): Promise<ActionResult> {
     try {
       this.deps.logger.info('Handling orphaned linked device', { category: 'Device' });
 
-      // Clear local state
-      await this.clearLocalCryptoState();
+      // Clear full local state
+      await this.clearLocalCryptoState({ fullReset: true, propagateErrors: true });
+      await this.clearLocalIdentityKey();
       await this.clearLocalDevice();
 
       // Return success but no deviceId - user needs to complete linking flow

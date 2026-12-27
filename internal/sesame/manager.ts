@@ -77,9 +77,14 @@ import {
 } from '../session/record-locks';
 import { SessionResolver } from '../session/session-resolver';
 import { isSessionLockContention } from '../session/session-trust';
-import { wipeEpoch, writeAfterWipes } from '../session/wipe-epoch';
+import { SessionWipedError, wipeEpoch, writeAfterWipes } from '../session/wipe-epoch';
 import type { Ciphertext } from '../../keys';
-import { EncryptionError } from '../../types/errors';
+import {
+  DuplicatedMessageError,
+  EncryptionError,
+  EncryptionErrorCode,
+  UntrustedIdentityError,
+} from '../../types/errors';
 import type { ReceiveWorkSeed } from '../../types/api';
 import {
   canonicalizeDeviceIdentityKey,
@@ -805,6 +810,16 @@ export class DefaultSesameManager implements SesameManager {
       );
     }
 
+    // Phase 1b: Validate device list version BEFORE advancing ratchet (SESAME §3.3)
+    const localDeviceListVersion = options?.localDeviceListVersion;
+    if (localDeviceListVersion !== undefined) {
+      const userRecord = await this.getUserRecord(recipientUserId);
+      const serverVersion = userRecord?.deviceListVersion ?? 0;
+      if (localDeviceListVersion < serverVersion) {
+        throw new StaleDeviceListError(recipientUserId, localDeviceListVersion, serverVersion);
+      }
+    }
+
     // Phase 2: Encrypt message using Double Ratchet
     const recipientAddress = ProtocolAddress.create(recipientUserId, recipientDeviceId);
 
@@ -813,22 +828,11 @@ export class DefaultSesameManager implements SesameManager {
       const plaintextString = utf8Decode(plaintext);
       const ciphertext = await this.protocol.encrypt(recipientAddress, plaintextString);
 
-      // Phase 3: Validate device list version (SESAME spec §3.3)
-      // MUST happen BEFORE persisting session metadata.
-      // Per §3.3: "If any error occurs in encrypting to a particular user,
-      // then the sending device shall discard any changes to the relevant UserRecord."
-      const localDeviceListVersion = options?.localDeviceListVersion;
-      if (localDeviceListVersion !== undefined) {
-        const userRecord = await this.getUserRecord(recipientUserId);
-        const serverVersion = userRecord?.deviceListVersion ?? 0;
-        if (localDeviceListVersion < serverVersion) {
-          throw new StaleDeviceListError(recipientUserId, localDeviceListVersion, serverVersion);
-        }
-      }
-
-      // Update session lastSentAt timestamp via SessionRecord
-      // Placed AFTER Phase 3 validation so metadata is not persisted if validation fails
+      // Update session lastSentAt timestamp via SessionRecord and capture post-encrypt DHs
+      let postEncryptDHs: string | undefined;
       await this.withDeviceLocks(recipientUserId, recipientDeviceId, async () => {
+        const latest = await this.protocol!.getSession(recipientAddress);
+        postEncryptDHs = latest?.currentSession?.DHs?.publicKey as string | undefined;
         const deviceRecord = await this.getDeviceRecord(recipientUserId, recipientDeviceId);
         if (deviceRecord?.session) {
           const updatedSession = updateSessionRecordAfterSend(deviceRecord.session);
@@ -862,10 +866,8 @@ export class DefaultSesameManager implements SesameManager {
             // The store sets createdAt from its clock at the first write.
             // Retention reads it, so the client timestamp never moves it.
             createdAt: Date.now(),
-            // store sender's
-            // current ratchet key (DHs) for retry session matching. Detects intra-session
-            // ratchet advancement, not just cross-session changes.
-            sessionStateId: (activeSession.DHs?.publicKey as string) ?? '',
+            // Capture post-encrypt ratchet key (DHs) for retry session matching.
+            sessionStateId: postEncryptDHs ?? (activeSession.DHs?.publicKey as string) ?? '',
           });
         } catch (storeError) {
           // CRITICAL: If this fails, retry requests will not work after reinstall
@@ -1209,7 +1211,7 @@ export class DefaultSesameManager implements SesameManager {
         // > "If any error occurs in encrypting to a particular user, then the
         // > sending device shall discard any changes to the relevant
         // > UserRecord."
-        if (error instanceof StaleDeviceListError) {
+        if (error instanceof StaleDeviceListError || isSessionLockContention(error)) {
           throw error;
         }
         failures.push({
@@ -1370,60 +1372,46 @@ export class DefaultSesameManager implements SesameManager {
       }
     }
 
-    // 4. Try each session in order (active first, then archived)
+    // 4. Delegate once to protocol.decrypt() (which tries active + archived sessions internally)
+    const previousActiveBaseKey = sessionRecord?.currentSession?.baseKey ?? null;
     let decryptedPlaintext: Uint8Array | null = null;
-    let successfulCandidate: (typeof candidates)[0] | null = null;
-
-    for (const candidate of candidates) {
-      try {
-        const plaintextString = await this.protocol.decrypt(senderAddress, ciphertext, receiveWork);
-        decryptedPlaintext = new TextEncoder().encode(plaintextString);
-        successfulCandidate = candidate;
-        break;
-      } catch (error) {
-        // A decrypt that could not take the session locks of an own identity
-        // repair changed no pin and no session. Another candidate or a new session would
-        // repeat it, so the receive fails and keeps the message.
-        if (isSessionLockContention(error)) throw error;
-        // This session failed - try next one
-        continue;
+    try {
+      const plaintextString = await this.protocol.decrypt(senderAddress, ciphertext, receiveWork);
+      decryptedPlaintext = new TextEncoder().encode(plaintextString);
+    } catch (error) {
+      // Rethrow terminal / non-recoverable errors immediately without falling through to PreKey fallback.
+      if (
+        isSessionLockContention(error) ||
+        error instanceof UntrustedIdentityError ||
+        error instanceof DuplicatedMessageError ||
+        error instanceof SessionWipedError ||
+        (error instanceof EncryptionError &&
+          error.code === EncryptionErrorCode.PREKEY_NOT_FOUND)
+      ) {
+        throw error;
       }
     }
 
     // 5. Handle successful decryption
-    if (decryptedPlaintext && successfulCandidate && sessionRecord) {
-      // If we decrypted on an archived session, emit convergence event for observability
-      // Note: The actual promotion is already handled by the protocol layer (cipher.ts)
-      if (!successfulCandidate.isActive && successfulCandidate.baseKey) {
+    if (decryptedPlaintext && sessionRecord) {
+      const updatedSession = await this.persistSessionAfterReceive(senderAddress, sessionRecord);
+      const promotedBaseKey = updatedSession?.currentSession?.baseKey ?? null;
+      if (
+        promotedBaseKey &&
+        promotedBaseKey !== previousActiveBaseKey &&
+        candidates.some((c) => !c.isActive && c.baseKey === promotedBaseKey)
+      ) {
         this.logger.debug('SESAME: Session convergence - archived session used', {
           category: 'E2EE',
-          data: {
-            operation: 'sesame-receive',
-            senderUserId: message.senderUserId,
-            senderDeviceId: message.senderDeviceId,
-            baseKey: successfulCandidate.baseKey,
-          },
+          data: { operation: 'sesame-receive', senderUserId: message.senderUserId, senderDeviceId: message.senderDeviceId, baseKey: promotedBaseKey },
         });
-
-        // Emit session convergence event
-        this.events.onSessionConverged?.(senderAddress, successfulCandidate.baseKey);
+        this.events.onSessionConverged?.(senderAddress, promotedBaseKey);
       } else {
         this.logger.debug('SESAME: Message decrypted with active session', {
           category: 'E2EE',
-          data: {
-            operation: 'sesame-receive',
-            senderUserId: message.senderUserId,
-            senderDeviceId: message.senderDeviceId,
-          },
+          data: { operation: 'sesame-receive', senderUserId: message.senderUserId, senderDeviceId: message.senderDeviceId },
         });
       }
-
-      // Update session metadata and persist. The protocol.decrypt() call
-      // above saved the updated session (Nr, chain keys, and any archived
-      // session promotion) to KeyStorage, so the persist reads it back from
-      // the protocol rather than writing the stale sessionRecord.
-      await this.persistSessionAfterReceive(senderAddress, sessionRecord);
-
       return decryptedPlaintext;
     }
 
@@ -2022,18 +2010,16 @@ export class DefaultSesameManager implements SesameManager {
   private async persistSessionAfterReceive(
     senderAddress: ProtocolAddress,
     previous: SessionRecord
-  ): Promise<void> {
+  ): Promise<SessionRecord | null> {
     const { userId, deviceId } = senderAddress;
-    await this.withDeviceLocks(userId, deviceId, async () => {
+    return this.withDeviceLocks(userId, deviceId, async () => {
       const session = await this.protocol!.getSession(senderAddress);
-      if (!session) return;
+      if (!session) return null;
       const updatedSession = updateSessionRecordAfterReceive(session);
       const deviceRecord = await this.storage.getDeviceRecord(userId, deviceId);
       if (deviceRecord) {
-        // Update session index for the new session state
         this.removeDeviceFromSessionIndex(userId, deviceId);
         this.indexSessionRecord(userId, deviceId, updatedSession);
-
         const relisted =
           isRemovedDevice(deviceRecord) && startedNewSession(previous, updatedSession);
         if (relisted) delete deviceRecord.removedAt;
@@ -2042,6 +2028,7 @@ export class DefaultSesameManager implements SesameManager {
         await this.storage.setDeviceRecord(userId, deviceId, deviceRecord);
         if (relisted) reportRelisted(this.logger, this.events, userId, deviceId);
       }
+      return updatedSession;
     });
   }
 
@@ -2397,11 +2384,11 @@ export class DefaultSesameManager implements SesameManager {
       const userRecord = await this.storage.getUserRecord(userId);
 
       if (!userRecord) {
-        // New user - create record with all devices
+        // New user - create record with all devices (version persisted below)
         for (const [deviceId, identityKey] of devices) {
           await this.addDeviceLocked(userId, deviceId, identityKey);
         }
-        return null;
+        return [];
       }
 
       // Devices that no longer exist on server. A device that is already
@@ -2449,8 +2436,6 @@ export class DefaultSesameManager implements SesameManager {
 
       return replaced;
     });
-
-    if (replacedDeviceIds === null) return;
 
     for (const deviceId of replacedDeviceIds) {
       const identityKey = devices.get(deviceId);

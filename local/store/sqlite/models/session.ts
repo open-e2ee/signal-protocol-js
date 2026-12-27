@@ -11,6 +11,7 @@
 
 import type { SqliteExecutor } from '../driver';
 import { SESSION_COLUMNS, placeholders, type SessionRow } from '../schema';
+import { ProtocolAddress } from '../../../../types/address';
 import {
   assertCurrentSessionRecord,
   CURRENT_SESSION_RECORD_VERSION,
@@ -149,10 +150,18 @@ export async function getSessionIdsByUserId(
   userId: string
 ): Promise<string[]> {
   const results = await db.all<{ sessionId: string }>(
-    'SELECT session_id AS sessionId FROM sessions WHERE session_id LIKE ?',
-    [userId + ':%']
+    'SELECT session_id AS sessionId FROM sessions WHERE session_id >= ? AND session_id < ?',
+    [userId + ':', userId + ';']
   );
-  return results.map((r) => r.sessionId);
+  return results
+    .map((r) => r.sessionId)
+    .filter((id) => {
+      try {
+        return ProtocolAddress.parse(id).userId === userId;
+      } catch {
+        return false;
+      }
+    });
 }
 
 /**

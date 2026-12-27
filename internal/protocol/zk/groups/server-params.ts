@@ -18,6 +18,7 @@
 
 import { RistrettoPoint } from '../proofs/sho';
 
+
 import { schnorrVerifySignature } from '../proofs/sign';
 
 import { type CredentialPublicKey } from '../credentials/credentials';

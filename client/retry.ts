@@ -11,6 +11,8 @@ import { EncryptionError, EncryptionErrorCode } from '../types';
 import { ContentHint } from '../types/messages';
 import { ProtocolAddress } from '../types/address';
 import { determineRetryReason, retryFailedEnvelope } from './retry-utils';
+import { failedGroupOf } from './retry-terminal-recovery';
+import { rethrowSignalProtocolRelayWorkStopped } from './signal-relay-work';
 import { acknowledgesRetryRequest, requestRetryInFamily } from './retry-request-lifecycle';
 import { retryRequestPost } from './retry-request-envelope';
 import type { RetryFamilyReceive } from './retry-family';
@@ -541,32 +543,24 @@ export async function sendRetryRequestInternal(
         const timeSinceLastRotation = now - rateLimitState.lastPreKeyRotationTime;
 
         if (timeSinceLastRotation > config.keyRotationDebounceMs || timeSinceLastRotation < 0) {
+          const previousRotationTime = rateLimitState.lastPreKeyRotationTime;
           try {
             if (ctx.relay) {
+              rateLimitState.lastPreKeyRotationTime = now;
               await callbacks.forcePreKeyRotation();
               rateLimitState.lastPreKeyRotationTime = Date.now();
-              ctx.logger.info('Forced prekey rotation before retry (relay)', {
-                category: 'E2EE',
-                data: { errorCode: (error as EncryptionError).code },
-              });
+              ctx.logger.info('Forced prekey rotation before retry (relay)', { category: 'E2EE', data: { errorCode: (error as EncryptionError).code } });
             } else if (options?.forcePreKeyRotation) {
+              rateLimitState.lastPreKeyRotationTime = now;
               await options.forcePreKeyRotation();
               rateLimitState.lastPreKeyRotationTime = Date.now();
-              ctx.logger.info('Forced prekey rotation before retry (callback)', {
-                category: 'E2EE',
-                data: { errorCode: (error as EncryptionError).code },
-              });
+              ctx.logger.info('Forced prekey rotation before retry (callback)', { category: 'E2EE', data: { errorCode: (error as EncryptionError).code } });
             } else {
-              ctx.logger.warn('Cannot force prekey rotation: no relay or callback available', {
-                category: 'E2EE',
-                data: { errorCode: (error as EncryptionError).code },
-              });
+              ctx.logger.warn('Cannot force prekey rotation: no relay or callback available', { category: 'E2EE', data: { errorCode: (error as EncryptionError).code } });
             }
           } catch (rotationError) {
-            ctx.logger.warn('Failed to force prekey rotation before retry', {
-              category: 'E2EE',
-              data: { error: (rotationError as Error).message },
-            });
+            rateLimitState.lastPreKeyRotationTime = previousRotationTime;
+            ctx.logger.warn('Failed to force prekey rotation before retry', { category: 'E2EE', data: { error: (rotationError as Error).message } });
           }
         } else {
           ctx.logger.debug('Skipping prekey rotation (debounced)', {
@@ -598,7 +592,7 @@ export async function sendRetryRequestInternal(
         sessionId: `${envelope.senderUserId}:${envelope.senderDeviceId}`,
         // Used to extract sender ratchet key for SDK retry validation.
         ciphertext: failedCiphertext,
-        isInitiating: false,
+        isInitiating: envelope.messageType === 'prekey_bundle',
         initHeader: null,
         timestamp: envelope.timestamp,
       };
@@ -621,6 +615,7 @@ export async function sendRetryRequestInternal(
       failedEnvelope: await retryFailedEnvelope(ctx.storage, envelope),
       createRequest,
       schedule: ctx.scheduleRetryRequest,
+      groupId: failedGroupOf(error),
       reset: ctx.retryTerminalReset?.(ctx),
     });
     if (outcome === 'posted' || outcome === 'pending') {
@@ -657,6 +652,7 @@ export async function sendRetryRequestInternal(
       });
     }
   } catch (retryError) {
+    rethrowSignalProtocolRelayWorkStopped(retryError);
     ctx.logger.warn('Failed to send retry request', {
       category: 'E2EE',
       data: { error: (retryError as Error).message },

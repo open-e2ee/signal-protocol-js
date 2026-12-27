@@ -320,12 +320,18 @@ async function signEs256Jwt(
 function parseScopeBytes(scope: Uint8Array | string): Uint8Array {
   if (scope instanceof Uint8Array) {
     if (scope.length !== 16) {
-      throw new Error('Signal Protocol Relay scope ID must be 16 bytes');
+      throw new MemberStatementVerificationError(
+        'INVALID_POLICY',
+        'Signal Protocol Relay scope ID must be 16 bytes',
+      );
     }
     return scope;
   }
   if (typeof scope !== 'string' || scope.length === 0) {
-    throw new Error('Signal Protocol Relay scope ID is invalid');
+    throw new MemberStatementVerificationError(
+      'INVALID_POLICY',
+      'Signal Protocol Relay scope ID is invalid',
+    );
   }
   let decoded: Uint8Array | undefined;
   if (/^[A-Za-z0-9_-]{21}[AQgw]$/.test(scope)) {
@@ -962,6 +968,11 @@ export async function verifyMemberStatement(
         'signer certificate key, validity window, or signature length is invalid',
       );
     }
+    const certCheckTime =
+      nowMilliseconds + clockSkewMilliseconds >= issuer.notBefore &&
+      nowMilliseconds - clockSkewMilliseconds <= issuer.notAfter
+        ? Math.min(Math.max(nowMilliseconds, issuer.notBefore), issuer.notAfter)
+        : nowMilliseconds;
     await validateServerCertificate(
       {
         id: issuer.id,
@@ -972,7 +983,7 @@ export async function verifyMemberStatement(
         signature: bytesToBase64(outer.signature),
       },
       trustRoots.map(bytesToBase64),
-      nowMilliseconds,
+      certCheckTime,
     );
     const validSignature = await verify(
       bytesToBase64(issuer.key) as PublicKey,

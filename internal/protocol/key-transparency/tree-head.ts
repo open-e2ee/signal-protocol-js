@@ -109,7 +109,11 @@ export function verifyIdentityLogHeadSignature(
  * after `now`, the local clock.
  */
 export function verifyIdentityLogHeadFreshness(head: IdentityLogHead, now: number): void {
-  if (Math.abs(now - head.timestamp) > TREE_HEAD_MAXIMUM_AGE_MILLISECONDS) {
+  if (
+    !Number.isFinite(now) ||
+    !Number.isFinite(head.timestamp) ||
+    Math.abs(now - head.timestamp) > TREE_HEAD_MAXIMUM_AGE_MILLISECONDS
+  ) {
     throw new KeyTransparencyVerificationError(
       'TREE_HEAD_STALE',
       'The identity log head time is more than 24 hours from the local clock'

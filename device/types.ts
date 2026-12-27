@@ -43,12 +43,41 @@ export interface TransferKeyPair {
 export interface TransferQRCode {
   /** New device's transfer public key */
   publicKey: string;
-  /** Protocol version (for future compatibility) */
+  /** Transfer protocol version (2 for authenticated v2; 1 for explicit legacy opt-in) */
   version: number;
+  /** Out-of-band 32-byte pairing secret (Base64). Required in v2; omitted only in legacy v1. */
+  secret?: string;
   /** Device platform type (absent when the new device did not supply it) */
   deviceType?: 'ios' | 'android';
   /** Creation timestamp (for freshness check) */
   timestamp: number;
+}
+
+/**
+ * Protocol options for device transfer interop.
+ */
+export interface TransferProtocolOptions {
+  /**
+   * Explicitly opt into legacy unauthenticated Transfer Protocol v1 for
+   * interop with an un-upgraded 15.3.0 device. Disabled by default and never
+   * triggered as an automatic fallback after a v2 authentication failure.
+   * Removed in v16.0.0.
+   */
+  allowInsecureLegacyV1?: boolean;
+}
+
+/**
+ * Transcript and out-of-band secret context for transfer key derivation.
+ */
+export interface TransferKeyDerivationContext extends TransferProtocolOptions {
+  /** Out-of-band 32-byte pairing secret from the QR code (Base64). Required in v2. */
+  secret?: string;
+  /** Old (sending) device's ephemeral X25519 public key (Base64). Required in v2. */
+  senderPublicKey?: string;
+  /** New (receiving) device's ephemeral X25519 public key (Base64). Required in v2. */
+  receiverPublicKey?: string;
+  /** Transfer protocol version (defaults to TRANSFER_PROTOCOL_VERSION = 2). */
+  protocolVersion?: number;
 }
 
 // ============================================================================
@@ -132,10 +161,17 @@ export interface EncryptedBackup {
  * The receiver needs the sender's public key to derive the encryption key via ECDH
  */
 export interface TransferPacket {
+  /** Transfer protocol version (2 for authenticated v2; omitted or 1 for legacy v1) */
+  protocolVersion?: number;
   /** Base64 sender's ECDH public key */
   senderPublicKey: string;
   /** Encrypted backup data */
   encryptedBackup: EncryptedBackup;
+  /**
+   * Keyed HMAC-SHA256 authentication tag (Base64) binding protocolVersion,
+   * senderPublicKey, receiverPublicKey, and encryptedBackup. Required in v2.
+   */
+  authMac?: string;
   /** SHA-256 checksum of encrypted data for verification */
   checksum: string;
   /** Total size in bytes for progress tracking */
@@ -270,6 +306,17 @@ export interface SignalProtocolRelayConfig extends ConnectionConfig {
   deleteChannel: (channelId: string) => Promise<void>;
   completeChannel: (channelId: string) => Promise<void>;
   retryConfig?: RetryConfig;
+  /**
+   * Optional receiver transfer key pair. When supplied on a receiver connection,
+   * `receiveData()` authenticates the incoming packet's `authMac` before marking
+   * the channel complete.
+   */
+  transferKeyPair?: TransferKeyPair;
+  /**
+   * Explicitly allow unauthenticated legacy v1 packets when `transferKeyPair`
+   * is supplied on a receiver connection. Disabled by default.
+   */
+  allowInsecureLegacyV1?: boolean;
 }
 
 // ============================================================================
@@ -292,11 +339,21 @@ export const DEFAULT_RETRY_CONFIG: RetryConfig = {
 export const QR_CODE_MAX_AGE = 5 * 60 * 1000;
 
 /**
- * Transfer protocol version
+ * Maximum age of a device transfer backup (15 minutes)
  */
-export const TRANSFER_PROTOCOL_VERSION = 1;
+export const BACKUP_MAX_AGE = 15 * 60 * 1000;
 
 /**
- * Backup format version
+ * Legacy unauthenticated transfer protocol version (opt-in only in 15.x; removed in v16.0.0)
+ */
+export const LEGACY_TRANSFER_PROTOCOL_VERSION = 1;
+
+/**
+ * Transfer protocol version (distinct from BACKUP_FORMAT_VERSION)
+ */
+export const TRANSFER_PROTOCOL_VERSION = 2;
+
+/**
+ * Backup format version (distinct from TRANSFER_PROTOCOL_VERSION)
  */
 export const BACKUP_FORMAT_VERSION = 2;

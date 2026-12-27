@@ -17,8 +17,16 @@ import type {
   RetryConfig,
   SignalProtocolRelayConfig,
 } from './types';
-import { DEFAULT_RETRY_CONFIG } from './types';
-import { bytesToHex, generateRandomBytesSync, sha256 } from '../internal/crypto';
+import { DEFAULT_RETRY_CONFIG, LEGACY_TRANSFER_PROTOCOL_VERSION, TRANSFER_PROTOCOL_VERSION } from './types';
+import {
+  bytesToHex,
+  constantTimeEqual,
+  generateRandomBytesSync,
+  secureZeroBytes,
+  sha256,
+  stringToBytes,
+} from '../internal/crypto';
+import { deriveTransferKeys, verifyTransferPacket } from './transfer';
 
 // ============================================================================
 // Utility Functions
@@ -29,15 +37,16 @@ import { bytesToHex, generateRandomBytesSync, sha256 } from '../internal/crypto'
  */
 export {};
 async function calculateChecksum(data: string): Promise<string> {
-  return bytesToHex(await sha256(new TextEncoder().encode(data)));
+  return bytesToHex(await sha256(stringToBytes(data)));
 }
 
 /**
  * Verify checksum matches data
  */
 async function verifyChecksum(data: string, expectedChecksum: string): Promise<boolean> {
+  if (typeof expectedChecksum !== 'string') return false;
   const actualChecksum = await calculateChecksum(data);
-  return actualChecksum === expectedChecksum;
+  return constantTimeEqual(stringToBytes(actualChecksum), stringToBytes(expectedChecksum));
 }
 
 /**
@@ -236,6 +245,43 @@ export class SignalProtocolRelayConnection implements LocalConnection {
 
           if (!isValid) {
             throw new Error('Data integrity check failed. Transfer may be corrupted.');
+          }
+
+          // When receiver transfer keys are provided, authenticate the packet
+          // (binding senderPublicKey and encryptedBackup) before completing the channel.
+          if (this.config.transferKeyPair) {
+            const packetVersion = packet.protocolVersion;
+            const useLegacy =
+              (packetVersion === undefined ||
+                packetVersion === LEGACY_TRANSFER_PROTOCOL_VERSION) &&
+              this.config.allowInsecureLegacyV1 === true;
+            const keys = await deriveTransferKeys(
+              this.config.transferKeyPair.privateKey,
+              packet.senderPublicKey,
+              useLegacy
+                ? {
+                    protocolVersion: LEGACY_TRANSFER_PROTOCOL_VERSION,
+                    allowInsecureLegacyV1: true,
+                  }
+                : {
+                    secret: this.config.transferKeyPair.secret,
+                    senderPublicKey: packet.senderPublicKey,
+                    receiverPublicKey: this.config.transferKeyPair.publicKey,
+                    protocolVersion: packetVersion ?? TRANSFER_PROTOCOL_VERSION,
+                  },
+              this.logger
+            );
+            try {
+              verifyTransferPacket(
+                packet,
+                this.config.transferKeyPair.publicKey,
+                keys.authenticationKey,
+                { allowInsecureLegacyV1: this.config.allowInsecureLegacyV1 }
+              );
+            } finally {
+              secureZeroBytes(keys.encryptionKey);
+              secureZeroBytes(keys.authenticationKey);
+            }
           }
 
           // Mark transfer as complete

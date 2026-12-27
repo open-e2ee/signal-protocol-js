@@ -57,6 +57,8 @@ export interface KeyStorageOps {
   clearAllMessageRecords(): Promise<number>;
   /** Clear the send log: the resendable group content and its resend jobs */
   clearSendLog(): Promise<number>;
+  /** Clear all local cryptographic state (identity keys, prekeys, sender keys, sessions, message records, send log). */
+  clearAllKeys?(): Promise<void>;
   /** Get the local identity public key (base64-encoded) */
   getIdentityPublicKey?(): Promise<string | null>;
   /** Get the local identity key pair for decrypting encrypted device names */

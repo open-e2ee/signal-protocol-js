@@ -1,4 +1,5 @@
 import { isQuotaExceededError } from '../quota-error';
+import { withIdbUserRecordLock } from './device-record-locks';
 /**
  * Web Storage Adapter
  *
@@ -1745,8 +1746,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async setUserRecord(userId: string, record: UserRecord): Promise<void> {
     this.ensureInitialized();
-    const encrypted = await this.encrypt(JSON.stringify(encodeUserRecord(record)));
-    await this.db!.put('sesameUsers', { key: userId, data: encrypted, updatedAt: Date.now() });
+    await withIdbUserRecordLock(this, userId, async () => {
+      const encrypted = await this.encrypt(JSON.stringify(encodeUserRecord(record)));
+      await this.db!.put('sesameUsers', { key: userId, data: encrypted, updatedAt: Date.now() });
+    });
   }
 
   async getDeviceRecord(userId: string, deviceId: number): Promise<DeviceRecord | null> {
@@ -1762,71 +1765,67 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     options?: SetDeviceRecordOptions
   ): Promise<void> {
     if (record.session) assertCurrentSessionRecord(record.session);
-    const now = Date.now();
-    const userRecord = (await this.getStoredUserRecord(userId)) ?? {
-      userId,
-      devices: new Map(),
-      createdAt: now,
-      updatedAt: now,
-    };
-    userRecord.devices.set(deviceId, record);
-    userRecord.updatedAt = now;
-
-    // Encryption awaits Web Crypto, so it finishes before the transaction
-    // opens. Both writes then enter the transaction in one synchronous batch.
-    const user = await this.encrypt(JSON.stringify(encodeUserRecord(userRecord)));
-    const session = record.session
-      ? await this.encrypt(serializeSessionRecord(record.session))
-      : null;
-    const invalidation = options?.senderKeyHandoffInvalidation;
-    const invalidatedHash = invalidation
-      ? (await this.senderKeyHandoffs.index()).recipient(invalidation)
-      : undefined;
-    const tx = this.db!.transaction(['sesameUsers', 'sessions', 'senderKeyHandoff'], 'readwrite');
-    await commitTransaction(tx, async (writes) => {
-      const handoffs = tx.objectStore('senderKeyHandoff');
-      const doomedHandoffs =
-        invalidatedHash === undefined
-          ? []
-          : await handoffs.index('by-recipient').getAllKeys(invalidatedHash);
-      writes.push(tx.objectStore('sesameUsers').put({ key: userId, data: user, updatedAt: now }));
-      if (session) {
-        writes.push(
-          tx.objectStore('sessions').put({
-            key: this.serializeAddress(ProtocolAddress.create(userId, deviceId)),
-            userId,
-            deviceId,
-            data: session,
-            updatedAt: now,
-          })
-        );
-      }
-      for (const handoffKey of doomedHandoffs) writes.push(handoffs.delete(handoffKey));
+    await withIdbUserRecordLock(this, userId, async () => {
+      const now = Date.now();
+      const userRecord = (await this.getStoredUserRecord(userId)) ?? {
+        userId,
+        devices: new Map(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      userRecord.devices.set(deviceId, record);
+      userRecord.updatedAt = now;
+      const user = await this.encrypt(JSON.stringify(encodeUserRecord(userRecord)));
+      const session = record.session ? await this.encrypt(serializeSessionRecord(record.session)) : null;
+      const invalidation = options?.senderKeyHandoffInvalidation;
+      const invalidatedHash = invalidation
+        ? (await this.senderKeyHandoffs.index()).recipient(invalidation)
+        : undefined;
+      const tx = this.db!.transaction(['sesameUsers', 'sessions', 'senderKeyHandoff'], 'readwrite');
+      await commitTransaction(tx, async (writes) => {
+        const handoffs = tx.objectStore('senderKeyHandoff');
+        const doomedHandoffs =
+          invalidatedHash === undefined
+            ? []
+            : await handoffs.index('by-recipient').getAllKeys(invalidatedHash);
+        writes.push(tx.objectStore('sesameUsers').put({ key: userId, data: user, updatedAt: now }));
+        if (session) {
+          writes.push(
+            tx.objectStore('sessions').put({
+              key: this.serializeAddress(ProtocolAddress.create(userId, deviceId)),
+              userId,
+              deviceId,
+              data: session,
+              updatedAt: now,
+            })
+          );
+        }
+        for (const handoffKey of doomedHandoffs) writes.push(handoffs.delete(handoffKey));
+      });
     });
   }
 
   async deleteDeviceRecord(userId: string, deviceId: number): Promise<void> {
-    const now = Date.now();
-    const userRecord = await this.getStoredUserRecord(userId);
-    userRecord?.devices.delete(deviceId);
-    const user =
-      userRecord && userRecord.devices.size > 0
-        ? await this.encrypt(JSON.stringify(encodeUserRecord({ ...userRecord, updatedAt: now })))
-        : null;
-
-    // A device can exist through its session alone, so the session goes even
-    // when no stored user record names the device.
-    const sessionKey = this.serializeAddress(ProtocolAddress.create(userId, deviceId));
-    const recipientHash = (await this.senderKeyHandoffs.index()).recipient({ userId, deviceId });
-    const tx = this.db!.transaction(['sesameUsers', 'sessions', 'senderKeyHandoff'], 'readwrite');
-    await commitTransaction(tx, async (writes) => {
-      const users = tx.objectStore('sesameUsers');
-      const handoffs = tx.objectStore('senderKeyHandoff');
-      const doomedHandoffs = await handoffs.index('by-recipient').getAllKeys(recipientHash);
-      writes.push(tx.objectStore('sessions').delete(sessionKey));
-      if (user) writes.push(users.put({ key: userId, data: user, updatedAt: now }));
-      else if (userRecord) writes.push(users.delete(userId));
-      for (const handoffKey of doomedHandoffs) writes.push(handoffs.delete(handoffKey));
+    await withIdbUserRecordLock(this, userId, async () => {
+      const now = Date.now();
+      const userRecord = await this.getStoredUserRecord(userId);
+      userRecord?.devices.delete(deviceId);
+      const user =
+        userRecord && userRecord.devices.size > 0
+          ? await this.encrypt(JSON.stringify(encodeUserRecord({ ...userRecord, updatedAt: now })))
+          : null;
+      const sessionKey = this.serializeAddress(ProtocolAddress.create(userId, deviceId));
+      const recipientHash = (await this.senderKeyHandoffs.index()).recipient({ userId, deviceId });
+      const tx = this.db!.transaction(['sesameUsers', 'sessions', 'senderKeyHandoff'], 'readwrite');
+      await commitTransaction(tx, async (writes) => {
+        const users = tx.objectStore('sesameUsers');
+        const handoffs = tx.objectStore('senderKeyHandoff');
+        const doomedHandoffs = await handoffs.index('by-recipient').getAllKeys(recipientHash);
+        writes.push(tx.objectStore('sessions').delete(sessionKey));
+        if (user) writes.push(users.put({ key: userId, data: user, updatedAt: now }));
+        else if (userRecord) writes.push(users.delete(userId));
+        for (const handoffKey of doomedHandoffs) writes.push(handoffs.delete(handoffKey));
+      });
     });
   }
 
