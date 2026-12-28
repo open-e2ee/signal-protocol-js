@@ -140,8 +140,10 @@ export function getMessageTypeName(type: MessageType): string {
  * Get MessageType value from name
  */
 export function getMessageTypeValue(name: string): MessageType {
-  const value = MessageType[name as keyof typeof MessageType];
-  if (value === undefined) {
+  const value = Object.hasOwn(MessageType, name)
+    ? MessageType[name as keyof typeof MessageType]
+    : undefined;
+  if (typeof value !== 'number') {
     throw new Error(`Unknown message type: ${name}`);
   }
   return value;
@@ -197,8 +199,13 @@ export function serializeMessageJSON(msg: MLKEMBraidMessage): string {
  */
 export function deserializeMessageJSON(jsonStr: string): MLKEMBraidMessage {
   assertWireInput(new TextEncoder().encode(jsonStr), 'ML-KEM Braid JSON message');
-  const parsed: unknown = JSON.parse(jsonStr);
-  if (typeof parsed !== 'object' || parsed === null) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonStr);
+  } catch (error) {
+    throw new Error('Invalid ML-KEM Braid JSON message', { cause: error });
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('ML-KEM Braid JSON message must be an object');
   }
   const json = parsed as MLKEMBraidMessageJSON;
@@ -218,11 +225,18 @@ export function deserializeMessageJSON(jsonStr: string): MLKEMBraidMessage {
     msg.chunkIndex = json.index;
   }
 
-  if (json.data) {
+  if (json.data !== undefined) {
     msg.data = hexToBytes(json.data);
   }
 
-  if (json.versionCapability) {
+  if (json.versionCapability !== undefined) {
+    if (
+      typeof json.versionCapability !== 'object' ||
+      json.versionCapability === null ||
+      Array.isArray(json.versionCapability)
+    ) {
+      throw new Error('ML-KEM Braid versionCapability must be an object');
+    }
     assertV1VersionCapability(json.versionCapability);
     msg.versionCapability = {
       maxVersion: json.versionCapability.maxVersion,
