@@ -14,7 +14,6 @@ import { stringToBytes, concatBytes, secureZeroBytes } from '../utils';
 // ============================================================================
 // Derived Key Branded Type
 // ============================================================================
-export {};
 declare const __brand_derived_key: unique symbol;
 
 /**

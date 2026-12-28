@@ -6,7 +6,7 @@ environment of the OpenE2EE Signal Protocol Relay. Bob decrypts the message
 and prints it. Then the app quits. The app opens no window.
 
 Each identity keeps its state in a `nodeStore()` database in the `userData`
-directory of the app. `ElectronSafeStorageSignalProtocolSecretVault` keeps the
+directory of the app. `SafeStorageVault` keeps the
 database key of each store. It encrypts the key with Electron `safeStorage`,
 and writes only the ciphertext to a file. Thus each identity keeps its Sandbox
 account from one run to the next.
@@ -64,6 +64,7 @@ gives the number.
 
 ## Production
 
-`hostedSignalProtocolRelaySandboxIdentity()` works only in a Sandbox
-environment. A Production environment needs an explicit identity mode. Read
+`sandboxIdentity()` from `@open-e2ee/signal-protocol-sdk/relay` works only in a
+Sandbox environment. A Production environment needs an explicit identity mode.
+Read
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity).

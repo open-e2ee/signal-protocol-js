@@ -1,3 +1,7 @@
+/**
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
+ */
+
 import { DefaultSignalProtocolClient } from './client';
 import type { SignalProtocolClientConfig, SignalProtocolConfig } from './config';
 import type { SignalProtocolRemoteObjectStore } from '../remote/object-store';

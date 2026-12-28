@@ -4,7 +4,12 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayManagedDeviceLinkOptions
 
-# Interface: HostedSignalProtocolRelayManagedDeviceLinkOptions
+# ~~Interface: HostedSignalProtocolRelayManagedDeviceLinkOptions~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Extends
 
@@ -12,13 +17,13 @@
 
 ## Properties
 
-### activeDeviceStorage
+### ~~activeDeviceStorage~~
 
 > `readonly` **activeDeviceStorage**: [`SignalProtocolLocalStore`](SignalProtocolLocalStore.md)
 
 ***
 
-### activeGroupStore?
+### ~~activeGroupStore?~~
 
 > `readonly` `optional` **activeGroupStore?**: [`GroupStateStore`](GroupStateStore.md)
 
@@ -32,13 +37,13 @@ store here, or stop that client before the link.
 
 ***
 
-### adapters
+### ~~adapters~~
 
 > `readonly` **adapters**: `Omit`\<[`SignalProtocolClientCompositionOptions`](SignalProtocolClientCompositionOptions.md)\[`"adapters"`\], `"relay"`\>
 
 ***
 
-### contentAdapter?
+### ~~contentAdapter?~~
 
 > `optional` **contentAdapter?**: [`SignalProtocolContentAdapter`](SignalProtocolContentAdapter.md)
 
@@ -53,7 +58,7 @@ notification batching, and privacy preference policy.
 
 ***
 
-### deliveryReceipts?
+### ~~deliveryReceipts?~~
 
 > `optional` **deliveryReceipts?**: `"auto"` \| `"always"` \| `"off"`
 
@@ -103,7 +108,7 @@ copies.
 
 ***
 
-### enableDebugLogging?
+### ~~enableDebugLogging?~~
 
 > `optional` **enableDebugLogging?**: `boolean`
 
@@ -117,13 +122,13 @@ Recommended: Enable in development, disable in production
 
 ***
 
-### groups?
+### ~~groups?~~
 
 > `readonly` `optional` **groups?**: `HostedGroupOptions`
 
 ***
 
-### hooks?
+### ~~hooks?~~
 
 > `optional` **hooks?**: [`SignalProtocolClientHooks`](SignalProtocolClientHooks.md)
 
@@ -183,33 +188,33 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### hosted
+### ~~hosted~~
 
 > `readonly` **hosted**: `object`
 
-#### adapter?
+#### ~~adapter?~~
 
 > `readonly` `optional` **adapter?**: [`HostedSignalProtocolRelayManagedDeviceLinkAdapter`](HostedSignalProtocolRelayManagedDeviceLinkAdapter.md)
 
 Override the default authenticated device-link transport.
 
-#### onProgress?
+#### ~~onProgress?~~
 
 > `readonly` `optional` **onProgress?**: [`HostedSignalProtocolRelayIdentityProgressCallback`](../type-aliases/HostedSignalProtocolRelayIdentityProgressCallback.md)
 
-#### relayUrl
+#### ~~relayUrl~~
 
 > `readonly` **relayUrl**: `string`
 
 Public environment-scoped Signal Protocol Relay connection URL.
 
-#### sealedSenderAccessMode?
+#### ~~sealedSenderAccessMode?~~
 
 > `readonly` `optional` **sealedSenderAccessMode?**: `SealedSenderAccessMode`
 
 ***
 
-### keyRefreshIntervalMs?
+### ~~keyRefreshIntervalMs?~~
 
 > `optional` **keyRefreshIntervalMs?**: `number`
 
@@ -255,7 +260,7 @@ https://signal.org/docs/specifications/pqxdh/#publishing-keys
 
 ***
 
-### logger?
+### ~~logger?~~
 
 > `optional` **logger?**: [`Logger`](Logger.md)
 
@@ -314,7 +319,7 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### maxPreKeyAgeMs?
+### ~~maxPreKeyAgeMs?~~
 
 > `optional` **maxPreKeyAgeMs?**: `number`
 
@@ -353,7 +358,7 @@ https://signal.org/docs/specifications/pqxdh/#publishing-keys
 
 ***
 
-### media?
+### ~~media?~~
 
 > `optional` **media?**: [`SignalProtocolClientMediaConfig`](SignalProtocolClientMediaConfig.md)
 
@@ -388,7 +393,7 @@ const signal = await createSignalProtocolClient({
 
 ***
 
-### onGroupSenderKeyRotated?
+### ~~onGroupSenderKeyRotated?~~
 
 > `optional` **onGroupSenderKeyRotated?**: (`groupId`, `newGeneration`) => `void`
 
@@ -434,7 +439,7 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### onPreKeyLow?
+### ~~onPreKeyLow?~~
 
 > `optional` **onPreKeyLow?**: (`remaining`) => `void`
 
@@ -473,7 +478,7 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### onProgress?
+### ~~onProgress?~~
 
 > `optional` **onProgress?**: [`ProgressCallback`](../type-aliases/ProgressCallback.md)
 
@@ -502,7 +507,7 @@ const signal = await createSignalProtocolClient({
 
 ***
 
-### preKeyCheckThrottleMs?
+### ~~preKeyCheckThrottleMs?~~
 
 > `optional` **preKeyCheckThrottleMs?**: `number`
 
@@ -527,7 +532,7 @@ https://signal.org/docs/specifications/pqxdh/#publishing-keys
 
 ***
 
-### preKeyLowThreshold?
+### ~~preKeyLowThreshold?~~
 
 > `optional` **preKeyLowThreshold?**: `number`
 
@@ -540,7 +545,7 @@ Default: 50 (warn when fewer than 50 one-time prekeys remain)
 
 ***
 
-### preKeyMaintenance?
+### ~~preKeyMaintenance?~~
 
 > `optional` **preKeyMaintenance?**: [`PreKeyMaintenanceStore`](PreKeyMaintenanceStore.md)
 
@@ -555,7 +560,7 @@ from the protocol-facing local store interface.
 
 ***
 
-### protocol?
+### ~~protocol?~~
 
 > `optional` **protocol?**: [`SignalProtocolConfig`](SignalProtocolConfig.md)
 
@@ -565,7 +570,7 @@ from the protocol-facing local store interface.
 
 ***
 
-### ratchetConfig?
+### ~~ratchetConfig?~~
 
 > `optional` **ratchetConfig?**: [`DoubleRatchetConfig`](DoubleRatchetConfig.md)
 
@@ -580,7 +585,7 @@ creates.
 
 ***
 
-### senderKeys?
+### ~~senderKeys?~~
 
 > `optional` **senderKeys?**: [`SenderKeysConfig`](SenderKeysConfig.md)
 
@@ -620,7 +625,7 @@ const signal = await DefaultSignalProtocolClient.create(userId, {
 
 ***
 
-### throwDetailedErrors?
+### ~~throwDetailedErrors?~~
 
 > `optional` **throwDetailedErrors?**: `boolean`
 

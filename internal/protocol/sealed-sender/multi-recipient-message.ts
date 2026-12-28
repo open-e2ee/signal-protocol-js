@@ -24,7 +24,6 @@ import { SEALED_SENDER_V2_UUID_VERSION, SEALED_SENDER_V2_SERVICE_ID_VERSION } fr
 // ============================================================================
 
 /** ACI service ID type marker byte */
-export {};
 const ACI_MARKER = 0x00;
 
 /** Size of a ServiceId on the wire: 1 marker + 16 UUID bytes */

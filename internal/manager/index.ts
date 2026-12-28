@@ -11,5 +11,4 @@
  * - Message encryption/decryption (via Double Ratchet)
  * - Triple Ratchet (SPQR) integration for post-quantum security
  */
-export {};
 export { DefaultSignalProtocolManager, type UnacknowledgedSessionReplacement } from './manager';

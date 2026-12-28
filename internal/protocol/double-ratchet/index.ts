@@ -14,7 +14,6 @@
  */
 
 // DH Ratchet operations
-export {};
 export { needsDHRatchet, performDHRatchetStep } from './ratchet';
 
 // Chain key operations

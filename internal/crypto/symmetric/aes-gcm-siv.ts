@@ -22,7 +22,6 @@ import { gcmsiv } from '@noble/ciphers/aes.js';
 /**
  * AES-256-GCM-SIV key size in bytes
  */
-export {};
 export const AES_GCM_SIV_KEY_BYTES = 32;
 
 /**

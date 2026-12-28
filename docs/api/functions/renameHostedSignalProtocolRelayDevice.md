@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / renameHostedSignalProtocolRelayDevice
 
-# Function: renameHostedSignalProtocolRelayDevice()
+# ~~Function: renameHostedSignalProtocolRelayDevice()~~
 
 > **renameHostedSignalProtocolRelayDevice**(`client`, `deviceId`, `name`): `Promise`\<`void`\>
 

@@ -7,7 +7,7 @@ export {
   verifyAndBind,
   verifyMemberStatement,
 } from '../internal/identity/server';
-export { HostedSignalProtocolRelayHttpError } from '../client/hosted-http-error';
+export { HostedSignalProtocolRelayHttpError } from '../types/errors-signal-relay-http';
 export type {
   IdentityAssertionAssurance,
   IdentityAssertionPurpose,

@@ -7,7 +7,6 @@
  * delivers. Its fetch state bounds the server work that claims can cause.
  */
 
-export {};
 
 /**
  * How the device learned the group's master key.

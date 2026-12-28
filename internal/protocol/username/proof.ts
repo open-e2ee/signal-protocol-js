@@ -19,7 +19,6 @@ import { generateRandomBytesSync } from '../../crypto/random';
 import { hashUsername, usernameScalars, G1, G2, G3 } from './hash';
 
 /** Proof length: 1 challenge scalar (32) + 3 response scalars (3 x 32) = 128 bytes */
-export {};
 export const USERNAME_PROOF_LENGTH = 128;
 
 /**

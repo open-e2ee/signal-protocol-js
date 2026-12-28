@@ -8,10 +8,9 @@
  * (or its backing local store).
  */
 
-import { createKeyedLocks, withKeyedLock } from '../../utils/keyed-lock';
-import { originLockScope, withOriginLock } from '../../utils/origin-lock';
+import { createKeyedLocks, withKeyedLock } from '../concurrency/keyed-lock';
+import { originLockScope, withOriginLock } from '../concurrency/origin-lock';
 
-export {};
 
 /** Map group-store adapters to their backing local store so sibling adapters share locks. */
 const groupLockOwners = new WeakMap<object, object>();

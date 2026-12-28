@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, FlatList, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from '@open-e2ee/signal-protocol-sdk';
+  createRelayClient,
+  sandboxIdentity,
+  type RelayClient,
+} from '@open-e2ee/signal-protocol-sdk/relay';
 import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
-import { ExpoSecureStoreSignalProtocolSecretVault } from '@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store';
+import { SecureStoreVault } from '@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store';
 
 // The Sandbox connection URL that `oe new` writes to .env.local. Expo puts
 // the value in the bundle when it builds the app.
 const relayUrl = process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL ?? '';
 
-type Client = Awaited<ReturnType<typeof createHostedSignalProtocolClient>>;
 type Received = { id: string; senderId: string; content: string };
 
 async function openClient() {
@@ -20,12 +20,12 @@ async function openClient() {
   }
   // SQLCipher keeps the database encrypted. The database key is in the
   // iOS Keychain or the Android Keystore, through Expo SecureStore.
-  const storage = await expoStore({ vault: new ExpoSecureStoreSignalProtocolSecretVault() });
+  const storage = await expoStore({ vault: new SecureStoreVault() });
   try {
-    const client = await createHostedSignalProtocolClient({
-      adapters: { storage },
+    const client = await createRelayClient({
+      storage,
       // Sandbox only. A Production environment needs an explicit identity mode.
-      hosted: { relayUrl, getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage) },
+      relay: { url: relayUrl, getIdentityAssertion: sandboxIdentity(storage) },
     });
     return { storage, client };
   } catch (error) {
@@ -35,7 +35,7 @@ async function openClient() {
 }
 
 export default function App() {
-  const [client, setClient] = useState<Client>();
+  const [client, setClient] = useState<RelayClient>();
   const [status, setStatus] = useState('Starting');
   const [peerId, setPeerId] = useState('');
   const [text, setText] = useState('');

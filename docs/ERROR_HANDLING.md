@@ -187,7 +187,7 @@ The SDK does not retry an HTTP request that `UPGRADE_REQUIRED` refuses. Each
 Relay route that answers with a JSON body throws
 `HostedSignalProtocolRelayUpgradeRequiredError`. An attachment download does not read the
 response body, so it reports the 426 as a
-[`MediaAttachmentError`](./api/namespaces/media/classes/MediaAttachmentError.md)
+[`MediaAttachmentError`](./api/classes/MediaAttachmentError.md)
 with the code `download-failed` and the `status` 426.
 
 The mailbox subscription stops for the same refusal on its socket, with the

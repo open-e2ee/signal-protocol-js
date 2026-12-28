@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / removeHostedSignalProtocolRelayPush
 
-# Function: removeHostedSignalProtocolRelayPush()
+# ~~Function: removeHostedSignalProtocolRelayPush()~~
 
 > **removeHostedSignalProtocolRelayPush**(`options`): `Promise`\<`void`\>
 

@@ -34,7 +34,6 @@ import { EncryptionError, EncryptionErrorCode } from '../../types/errors';
  *
  * - `'v1'`: SPQR active with ML-KEM-768
  */
-export {};
 export type SPQRVersion = 'v1';
 type PeerSPQRVersion = SPQRVersion | 'v0';
 

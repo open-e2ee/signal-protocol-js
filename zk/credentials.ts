@@ -5,7 +5,6 @@
  * presentation creation, and public-key serialization.
  */
 
-export {};
 export * from '../internal/protocol/zk/credentials';
 
 export {

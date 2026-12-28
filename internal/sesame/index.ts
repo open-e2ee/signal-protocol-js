@@ -18,7 +18,6 @@
  */
 
 // Core SESAME manager
-export {};
 export { DefaultSesameManager, MAX_SEND_RETRIES } from './manager';
 export type { ProtocolManager } from './manager';
 
@@ -87,17 +86,8 @@ export type { SesameConfigValidation } from './validation';
 
 // Multi-device session utilities (app-level SESAME operations)
 export {
-  // Device discovery
-  getActiveDevices,
   // Session establishment
   establishMultiDeviceSessions,
-  establishDeviceSession,
-  // Multi-device encryption
-  encryptForAllDevices,
-  encryptForDevice,
-  // Session management
-  checkDeviceSessions,
-  deleteAllDeviceSessions,
 } from './device-registry';
 
 // Multi-device types

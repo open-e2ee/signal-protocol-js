@@ -63,7 +63,6 @@ import type { ReceiverChain } from '../../../types/session';
 /**
  * Double Ratchet key pair (X25519)
  */
-export {};
 export interface RatchetKeyPair {
   publicKey: Base64;
   privateKey: Base64;

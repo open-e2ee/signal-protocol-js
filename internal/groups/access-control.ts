@@ -25,7 +25,6 @@ import { SERVICE_ID_ACI, SERVICE_ID_PNI } from '../protocol/zk/groups/uid-struct
  * Actions that a member can take on a group.
  * Each action has specific authorization requirements.
  */
-export {};
 export enum GroupAction {
   // Attribute modifications
   MODIFY_TITLE = 'MODIFY_TITLE',

@@ -4,7 +4,6 @@
  * Exposes credential, presentation, encryption, and parameter operations used
  * by the SDK's private-group layer.
  */
-export {};
 export {
   type ServiceId,
   type ServiceIdKind,

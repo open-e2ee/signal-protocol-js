@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / formatVersion
 
-# Function: formatVersion()
+# ~~Function: formatVersion()~~
 
 > **formatVersion**(`num`): `string`
 

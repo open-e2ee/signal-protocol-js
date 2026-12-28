@@ -9,12 +9,12 @@ import { base64ToBytes } from '../../internal/crypto';
 import type { IdentityLogTrust } from '../../internal/protocol/key-transparency/search-verification';
 import { TREE_HEAD_PUBLIC_KEY_BYTES } from '../../internal/protocol/key-transparency/tree-head';
 import { VRF_PUBLIC_KEY_BYTES } from '../../internal/protocol/key-transparency/vrf';
-import type { HostedSignalProtocolRelayConnection } from '../hosted-connection';
+import type { HostedSignalProtocolRelayConnection } from '../signal-relay/hosted-connection';
 import {
   MANAGED_IDENTITY_LOG_TRUST,
   MANAGED_SIGNAL_RELAY_PROFILES,
   type ManagedIdentityLogTrust,
-} from '../hosted-trust';
+} from '../signal-relay/hosted-trust';
 
 type ManagedProfile = keyof typeof MANAGED_SIGNAL_RELAY_PROFILES;
 

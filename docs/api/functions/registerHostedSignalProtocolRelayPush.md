@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / registerHostedSignalProtocolRelayPush
 
-# Function: registerHostedSignalProtocolRelayPush()
+# ~~Function: registerHostedSignalProtocolRelayPush()~~
 
 > **registerHostedSignalProtocolRelayPush**(`options`): `Promise`\<`void`\>
 

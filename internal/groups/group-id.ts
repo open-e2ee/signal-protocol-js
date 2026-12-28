@@ -6,7 +6,6 @@
  * Adds and validates the package's group-ID prefix.
  *
  */
-export {};
 declare const __brand_groupId: unique symbol;
 
 /**

@@ -18,7 +18,6 @@ import { ristretto255 } from '@noble/curves/ed25519.js';
 import { pow2 } from '@noble/curves/abstract/modular.js';
 import { constantTimeEqual } from '../../../crypto/utils';
 import type { RistrettoPoint, RistrettoPointConstructor } from '../proofs/sho';
-export {};
 const Point = ristretto255.Point as unknown as RistrettoPointConstructor;
 
 // ---------------------------------------------------------------------------

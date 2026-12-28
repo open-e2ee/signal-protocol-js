@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / resumeHostedSignalProtocolClient
 
-# Function: resumeHostedSignalProtocolClient()
+# ~~Function: resumeHostedSignalProtocolClient()~~
 
 > **resumeHostedSignalProtocolClient**(`options`): `Promise`\<[`DefaultSignalProtocolClient`](../classes/DefaultSignalProtocolClient.md)\>
 

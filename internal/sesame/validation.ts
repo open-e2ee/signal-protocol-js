@@ -12,7 +12,6 @@ import { DEFAULT_SESAME_CONFIG, type SesameConfig } from './types';
 /**
  * Result of SESAME configuration validation
  */
-export {};
 export interface SesameConfigValidation {
   /** Whether the configuration is valid for use */
   valid: boolean;

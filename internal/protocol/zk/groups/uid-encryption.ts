@@ -21,7 +21,6 @@ import {
   SERVICE_ID_PNI,
 } from './uid-struct';
 import { lizardDecode } from './lizard';
-export {};
 const enc = new TextEncoder();
 const Point = RistrettoPoint;
 

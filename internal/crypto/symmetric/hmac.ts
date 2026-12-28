@@ -31,7 +31,6 @@ import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js';
  * @param data Data to authenticate
  * @returns 32-byte HMAC
  */
-export {};
 export function hmac(key: Uint8Array, data: Uint8Array): Uint8Array {
   return nobleHmac(nobleSha256, key, data);
 }

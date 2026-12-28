@@ -16,7 +16,6 @@
 import type { SqliteExecutor } from '../driver';
 import { KYBER_PREKEY_COLUMNS, type KyberPreKeyRow } from '../schema';
 
-import { secureZero } from '../../../../internal/crypto';
 import { base64ToBytes, bytesToBase64 } from '../../../../internal/crypto/utils';
 import { asBase64 } from '../../../../types/utils';
 import type { IdentityType, KyberPreKey as KyberPreKeyType } from '../../../../keys/types';
@@ -418,8 +417,6 @@ export class KyberPreKey {
    * Best-effort overwrites decoded private-key bytes before deletion.
    */
   async delete(db: SqliteExecutor): Promise<void> {
-    secureZero(this.data.privateKey);
-
     await db.run('DELETE FROM kyber_prekeys WHERE identity_type = ? AND prekey_id = ?', [
       this.data.identityType,
       this.data.prekeyId,

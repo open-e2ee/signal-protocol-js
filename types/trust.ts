@@ -51,7 +51,6 @@
  * }
  * ```
  */
-export {};
 export enum TrustDirection {
   /**
    * The client sends the message to the remote party.
@@ -174,6 +173,8 @@ export interface TrustVerificationOptions {
 
 /**
  * Default trust-verification options for trust on first use.
+ *
+ * @deprecated Removed in v16.0.0. Configure trust verification explicitly on client/store APIs.
  */
 export const DEFAULT_TRUST_OPTIONS: Required<TrustVerificationOptions> = {
   trustNewIdentitiesAutomatically: true, // Explicitly unverified TOFU

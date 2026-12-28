@@ -4,474 +4,553 @@
 
 # @open-e2ee/signal-protocol-sdk
 
-## Other
-
-### ByteRangeMediaAttachmentPartialStore
-
-Re-exports [ByteRangeMediaAttachmentPartialStore](namespaces/media/interfaces/ByteRangeMediaAttachmentPartialStore.md)
-
-***
-
-### ByteRangeMediaAttachmentTransferOptions
-
-Re-exports [ByteRangeMediaAttachmentTransferOptions](namespaces/media/interfaces/ByteRangeMediaAttachmentTransferOptions.md)
-
-***
-
-### createByteRangeMediaAttachmentTransfer
-
-Re-exports [createByteRangeMediaAttachmentTransfer](namespaces/media/functions/createByteRangeMediaAttachmentTransfer.md)
-
-***
-
-### createMediaAttachmentDeliveryId
-
-Re-exports [createMediaAttachmentDeliveryId](namespaces/media/functions/createMediaAttachmentDeliveryId.md)
-
-***
-
-### createMediaAttachmentId
-
-Re-exports [createMediaAttachmentId](namespaces/media/functions/createMediaAttachmentId.md)
-
-***
-
-### createMediaAttachmentMessage
-
-Re-exports [createMediaAttachmentMessage](namespaces/media/functions/createMediaAttachmentMessage.md)
-
-***
-
-### createMediaAttachmentPointer
-
-Re-exports [createMediaAttachmentPointer](namespaces/media/functions/createMediaAttachmentPointer.md)
-
-***
-
-### CreateMediaAttachmentPointerInput
-
-Re-exports [CreateMediaAttachmentPointerInput](namespaces/media/type-aliases/CreateMediaAttachmentPointerInput.md)
-
-***
-
-### createTusMediaAttachmentTransfer
-
-Re-exports [createTusMediaAttachmentTransfer](namespaces/media/functions/createTusMediaAttachmentTransfer.md)
-
-***
-
-### deleteMediaAttachment
-
-Re-exports [deleteMediaAttachment](namespaces/media/functions/deleteMediaAttachment.md)
-
-***
-
-### DeleteMediaAttachmentOptions
-
-Re-exports [DeleteMediaAttachmentOptions](namespaces/media/interfaces/DeleteMediaAttachmentOptions.md)
-
-***
-
-### DeleteMediaAttachmentResult
-
-Re-exports [DeleteMediaAttachmentResult](namespaces/media/interfaces/DeleteMediaAttachmentResult.md)
-
-***
-
-### downloadMediaAttachment
-
-Re-exports [downloadMediaAttachment](namespaces/media/variables/downloadMediaAttachment.md)
-
-***
-
-### executeMediaAttachmentJob
-
-Re-exports [executeMediaAttachmentJob](namespaces/media/functions/executeMediaAttachmentJob.md)
-
-***
-
-### ExecuteMediaAttachmentJobOptions
-
-Re-exports [ExecuteMediaAttachmentJobOptions](namespaces/media/interfaces/ExecuteMediaAttachmentJobOptions.md)
-
-***
-
-### MEDIA\_ATTACHMENT\_POLICY\_DEFAULTS
-
-Re-exports [MEDIA_ATTACHMENT_POLICY_DEFAULTS](namespaces/media/variables/MEDIA_ATTACHMENT_POLICY_DEFAULTS.md)
-
-***
-
-### MEDIA\_ATTACHMENT\_POLICY\_PRESETS
-
-Re-exports [MEDIA_ATTACHMENT_POLICY_PRESETS](namespaces/media/variables/MEDIA_ATTACHMENT_POLICY_PRESETS.md)
-
-***
-
-### MediaAttachmentBackgroundJob
-
-Re-exports [MediaAttachmentBackgroundJob](namespaces/media/interfaces/MediaAttachmentBackgroundJob.md)
-
-***
-
-### MediaAttachmentCheckpointCallback
-
-Re-exports [MediaAttachmentCheckpointCallback](namespaces/media/type-aliases/MediaAttachmentCheckpointCallback.md)
-
-***
-
-### MediaAttachmentCleanupPlan
-
-Re-exports [MediaAttachmentCleanupPlan](namespaces/media/interfaces/MediaAttachmentCleanupPlan.md)
-
-***
-
-### MediaAttachmentCleanupReason
-
-Re-exports [MediaAttachmentCleanupReason](namespaces/media/variables/MediaAttachmentCleanupReason.md)
-
-***
-
-### MediaAttachmentCleanupReasonValue
-
-Renames and re-exports [MediaAttachmentCleanupReason](namespaces/media/variables/MediaAttachmentCleanupReason.md)
-
-***
-
-### MediaAttachmentError
-
-Re-exports [MediaAttachmentError](namespaces/media/classes/MediaAttachmentError.md)
-
-***
-
-### MediaAttachmentErrorCode
-
-Re-exports [MediaAttachmentErrorCode](namespaces/media/variables/MediaAttachmentErrorCode.md)
-
-***
-
-### MediaAttachmentErrorCodeValue
-
-Renames and re-exports [MediaAttachmentErrorCode](namespaces/media/variables/MediaAttachmentErrorCode.md)
-
-***
-
-### MediaAttachmentFlag
-
-Re-exports [MediaAttachmentFlag](namespaces/media/variables/MediaAttachmentFlag.md)
-
-***
-
-### MediaAttachmentFlagValue
-
-Renames and re-exports [MediaAttachmentFlag](namespaces/media/variables/MediaAttachmentFlag.md)
-
-***
-
-### MediaAttachmentJobExecutionResult
-
-Re-exports [MediaAttachmentJobExecutionResult](namespaces/media/interfaces/MediaAttachmentJobExecutionResult.md)
-
-***
-
-### MediaAttachmentJobExecutionStatus
-
-Re-exports [MediaAttachmentJobExecutionStatus](namespaces/media/variables/MediaAttachmentJobExecutionStatus.md)
-
-***
-
-### MediaAttachmentJobExecutionStatusValue
-
-Renames and re-exports [MediaAttachmentJobExecutionStatus](namespaces/media/variables/MediaAttachmentJobExecutionStatus.md)
-
-***
-
-### MediaAttachmentJobOperation
-
-Re-exports [MediaAttachmentJobOperation](namespaces/media/variables/MediaAttachmentJobOperation.md)
-
-***
-
-### MediaAttachmentJobOperationValue
-
-Renames and re-exports [MediaAttachmentJobOperation](namespaces/media/variables/MediaAttachmentJobOperation.md)
-
-***
-
-### MediaAttachmentJobPriority
-
-Re-exports [MediaAttachmentJobPriority](namespaces/media/variables/MediaAttachmentJobPriority.md)
-
-***
-
-### MediaAttachmentJobPriorityValue
-
-Renames and re-exports [MediaAttachmentJobPriority](namespaces/media/variables/MediaAttachmentJobPriority.md)
-
-***
-
-### MediaAttachmentJobSkipReason
-
-Re-exports [MediaAttachmentJobSkipReason](namespaces/media/type-aliases/MediaAttachmentJobSkipReason.md)
-
-***
-
-### MediaAttachmentJobSource
-
-Re-exports [MediaAttachmentJobSource](namespaces/media/variables/MediaAttachmentJobSource.md)
-
-***
-
-### MediaAttachmentJobSourceValue
-
-Renames and re-exports [MediaAttachmentJobSource](namespaces/media/variables/MediaAttachmentJobSource.md)
-
-***
-
-### MediaAttachmentKnownIds
-
-Re-exports [MediaAttachmentKnownIds](namespaces/media/type-aliases/MediaAttachmentKnownIds.md)
-
-***
-
-### MediaAttachmentMessage
-
-Re-exports [MediaAttachmentMessage](namespaces/media/interfaces/MediaAttachmentMessage.md)
-
-***
-
-### MediaAttachmentMessageType
-
-Re-exports [MediaAttachmentMessageType](namespaces/media/variables/MediaAttachmentMessageType.md)
-
-***
-
-### MediaAttachmentMessageTypeValue
-
-Renames and re-exports [MediaAttachmentMessageType](namespaces/media/variables/MediaAttachmentMessageType.md)
-
-***
-
-### MediaAttachmentOpenDecision
-
-Re-exports [MediaAttachmentOpenDecision](namespaces/media/interfaces/MediaAttachmentOpenDecision.md)
-
-***
-
-### MediaAttachmentPointer
-
-Re-exports [MediaAttachmentPointer](namespaces/media/interfaces/MediaAttachmentPointer.md)
-
-***
-
-### MediaAttachmentPolicy
-
-Re-exports [MediaAttachmentPolicy](namespaces/media/interfaces/MediaAttachmentPolicy.md)
-
-***
-
-### MediaAttachmentProcessingPlan
-
-Re-exports [MediaAttachmentProcessingPlan](namespaces/media/interfaces/MediaAttachmentProcessingPlan.md)
-
-***
-
-### MediaAttachmentProgress
-
-Re-exports [MediaAttachmentProgress](namespaces/media/interfaces/MediaAttachmentProgress.md)
-
-***
-
-### MediaAttachmentProgressCallback
-
-Re-exports [MediaAttachmentProgressCallback](namespaces/media/type-aliases/MediaAttachmentProgressCallback.md)
-
-***
-
-### MediaAttachmentResumeState
-
-Re-exports [MediaAttachmentResumeState](namespaces/media/interfaces/MediaAttachmentResumeState.md)
-
-***
-
-### MediaAttachmentRetryOptions
-
-Re-exports [MediaAttachmentRetryOptions](namespaces/media/interfaces/MediaAttachmentRetryOptions.md)
-
-***
-
-### MediaAttachmentTransfer
-
-Re-exports [MediaAttachmentTransfer](namespaces/media/interfaces/MediaAttachmentTransfer.md)
-
-***
-
-### MediaAttachmentTransferCheckpoint
-
-Re-exports [MediaAttachmentTransferCheckpoint](namespaces/media/interfaces/MediaAttachmentTransferCheckpoint.md)
-
-***
-
-### MediaAttachmentTransferOptions
-
-Re-exports [MediaAttachmentTransferOptions](namespaces/media/interfaces/MediaAttachmentTransferOptions.md)
-
-***
-
-### MediaAttachmentUploadJobData
-
-Re-exports [MediaAttachmentUploadJobData](namespaces/media/type-aliases/MediaAttachmentUploadJobData.md)
-
-***
-
-### MediaAttachmentUploadResponse
-
-Re-exports [MediaAttachmentUploadResponse](namespaces/media/interfaces/MediaAttachmentUploadResponse.md)
-
-***
-
-### parseMediaAttachmentMessage
-
-Re-exports [parseMediaAttachmentMessage](namespaces/media/functions/parseMediaAttachmentMessage.md)
-
-***
-
-### planMediaAttachmentCleanup
-
-Re-exports [planMediaAttachmentCleanup](namespaces/media/functions/planMediaAttachmentCleanup.md)
-
-***
-
-### planMediaAttachmentCleanupJobs
-
-Re-exports [planMediaAttachmentCleanupJobs](namespaces/media/functions/planMediaAttachmentCleanupJobs.md)
-
-***
-
-### PlanMediaAttachmentCleanupJobsInput
-
-Re-exports [PlanMediaAttachmentCleanupJobsInput](namespaces/media/interfaces/PlanMediaAttachmentCleanupJobsInput.md)
-
-***
-
-### planMediaAttachmentDeleteSync
-
-Re-exports [planMediaAttachmentDeleteSync](namespaces/media/functions/planMediaAttachmentDeleteSync.md)
-
-***
-
-### PlanMediaAttachmentDeleteSyncInput
-
-Re-exports [PlanMediaAttachmentDeleteSyncInput](namespaces/media/interfaces/PlanMediaAttachmentDeleteSyncInput.md)
-
-***
-
-### planMediaAttachmentDownloadJob
-
-Re-exports [planMediaAttachmentDownloadJob](namespaces/media/functions/planMediaAttachmentDownloadJob.md)
-
-***
-
-### PlanMediaAttachmentDownloadJobInput
-
-Re-exports [PlanMediaAttachmentDownloadJobInput](namespaces/media/interfaces/PlanMediaAttachmentDownloadJobInput.md)
-
-***
-
-### planMediaAttachmentOpen
-
-Re-exports [planMediaAttachmentOpen](namespaces/media/functions/planMediaAttachmentOpen.md)
-
-***
-
-### PlanMediaAttachmentOpenInput
-
-Re-exports [PlanMediaAttachmentOpenInput](namespaces/media/interfaces/PlanMediaAttachmentOpenInput.md)
-
-***
-
-### planMediaAttachmentProcessing
-
-Re-exports [planMediaAttachmentProcessing](namespaces/media/functions/planMediaAttachmentProcessing.md)
-
-***
-
-### PlanMediaAttachmentProcessingInput
-
-Re-exports [PlanMediaAttachmentProcessingInput](namespaces/media/interfaces/PlanMediaAttachmentProcessingInput.md)
-
-***
-
-### planMediaAttachmentUploadJob
-
-Re-exports [planMediaAttachmentUploadJob](namespaces/media/functions/planMediaAttachmentUploadJob.md)
-
-***
-
-### PlanMediaAttachmentUploadJobInput
-
-Re-exports [PlanMediaAttachmentUploadJobInput](namespaces/media/interfaces/PlanMediaAttachmentUploadJobInput.md)
-
-***
-
-### prepareMediaAttachmentUpload
-
-Re-exports [prepareMediaAttachmentUpload](namespaces/media/functions/prepareMediaAttachmentUpload.md)
-
-***
-
-### prepareMediaAttachmentUploadData
-
-Re-exports [prepareMediaAttachmentUploadData](namespaces/media/functions/prepareMediaAttachmentUploadData.md)
-
-***
-
-### PrepareMediaAttachmentUploadOptions
-
-Re-exports [PrepareMediaAttachmentUploadOptions](namespaces/media/interfaces/PrepareMediaAttachmentUploadOptions.md)
-
-***
-
-### ResolvedMediaAttachment
-
-Re-exports [ResolvedMediaAttachment](namespaces/media/interfaces/ResolvedMediaAttachment.md)
-
-***
-
-### resolveMediaAttachment
-
-Re-exports [resolveMediaAttachment](namespaces/media/functions/resolveMediaAttachment.md)
-
-***
-
-### ResolveMediaAttachmentOptions
-
-Re-exports [ResolveMediaAttachmentOptions](namespaces/media/interfaces/ResolveMediaAttachmentOptions.md)
-
-***
-
-### serializeMediaAttachmentMessage
-
-Re-exports [serializeMediaAttachmentMessage](namespaces/media/functions/serializeMediaAttachmentMessage.md)
-
-***
-
-### TusMediaAttachmentTransferOptions
-
-Re-exports [TusMediaAttachmentTransferOptions](namespaces/media/interfaces/TusMediaAttachmentTransferOptions.md)
-
-***
-
-### uploadPreparedMediaAttachment
-
-Re-exports [uploadPreparedMediaAttachment](namespaces/media/functions/uploadPreparedMediaAttachment.md)
-
-***
-
-### validateMediaAttachmentPolicy
-
-Re-exports [validateMediaAttachmentPolicy](namespaces/media/functions/validateMediaAttachmentPolicy.md)
-
-## Primary API
-
-- [DefaultSignalProtocolClient](classes/DefaultSignalProtocolClient.md)
+## Namespaces
+
+- [~~blocking~~](namespaces/blocking/README.md)
+- [encoding](namespaces/encoding/README.md)
+- [keys](namespaces/keys/README.md)
+- [~~media~~](namespaces/media/README.md)
+- [ProtocolAddress](namespaces/ProtocolAddress/README.md)
+- [safety](namespaces/safety/README.md)
+- [SessionRecord](namespaces/SessionRecord/README.md)
+- [SessionState](namespaces/SessionState/README.md)
+
+## Enumerations
+
+- [ContentHint](enumerations/ContentHint.md)
+- [EncryptionErrorCode](enumerations/EncryptionErrorCode.md)
+- [IdentityKeyChange](enumerations/IdentityKeyChange.md)
+- [MessageType](enumerations/MessageType.md)
+- [TrustDirection](enumerations/TrustDirection.md)
+- [TypingAction](enumerations/TypingAction.md)
+
+## Classes
+
+- [~~DefaultSignalProtocolClient~~](classes/DefaultSignalProtocolClient.md)
+- [DeviceSetReconciliationError](classes/DeviceSetReconciliationError.md)
+- [EncryptionError](classes/EncryptionError.md)
+- [EndorsementManager](classes/EndorsementManager.md)
+- [GroupReceiveRefusedError](classes/GroupReceiveRefusedError.md)
+- [GroupReceiveUnavailableError](classes/GroupReceiveUnavailableError.md)
+- [GroupResendDeferredError](classes/GroupResendDeferredError.md)
+- [HostedSignalProtocolRelayAccountDeletionError](classes/HostedSignalProtocolRelayAccountDeletionError.md)
+- [HostedSignalProtocolRelayDeviceLinkError](classes/HostedSignalProtocolRelayDeviceLinkError.md)
+- [HostedSignalProtocolRelayDeviceLinkRequiredError](classes/HostedSignalProtocolRelayDeviceLinkRequiredError.md)
+- [HostedSignalProtocolRelayDeviceProvisioningError](classes/HostedSignalProtocolRelayDeviceProvisioningError.md)
+- [HostedSignalProtocolRelayDeviceRevokedError](classes/HostedSignalProtocolRelayDeviceRevokedError.md)
+- [HostedSignalProtocolRelayDeviceUnknownError](classes/HostedSignalProtocolRelayDeviceUnknownError.md)
+- [HostedSignalProtocolRelayHttpError](classes/HostedSignalProtocolRelayHttpError.md)
+- [HostedSignalProtocolRelayPresenceError](classes/HostedSignalProtocolRelayPresenceError.md)
+- [HostedSignalProtocolRelayResumeError](classes/HostedSignalProtocolRelayResumeError.md)
+- [HostedSignalProtocolRelayUpgradeRequiredError](classes/HostedSignalProtocolRelayUpgradeRequiredError.md)
+- [KeyTransparencyVerificationError](classes/KeyTransparencyVerificationError.md)
+- [~~MediaAttachmentError~~](classes/MediaAttachmentError.md)
+- [RemoteObjectUploadError](classes/RemoteObjectUploadError.md)
+- [SealedSenderAuthError](classes/SealedSenderAuthError.md)
+- [ServerDerivedPublicKey](classes/ServerDerivedPublicKey.md)
+- [ServerRootPublicKey](classes/ServerRootPublicKey.md)
+- [SignalProtocolBlockingManager](classes/SignalProtocolBlockingManager.md)
+- [SignalProtocolRelayProtocolError](classes/SignalProtocolRelayProtocolError.md)
+- [UntrustedIdentityError](classes/UntrustedIdentityError.md)
+- [~~VerificationFailure~~](classes/VerificationFailure.md)
+
+## Interfaces
+
+- [AccountIdentityProvisioning](interfaces/AccountIdentityProvisioning.md)
+- [AccountIdentityRotation](interfaces/AccountIdentityRotation.md)
+- [AttachmentTransferOptions](interfaces/AttachmentTransferOptions.md)
+- [BlockedRecipientEntry](interfaces/BlockedRecipientEntry.md)
+- [BlockedRecipientsSyncInput](interfaces/BlockedRecipientsSyncInput.md)
+- [~~ByteRangeMediaAttachmentPartialStore~~](interfaces/ByteRangeMediaAttachmentPartialStore.md)
+- [~~ByteRangeMediaAttachmentTransferOptions~~](interfaces/ByteRangeMediaAttachmentTransferOptions.md)
+- [ConfigurationSyncInput](interfaces/ConfigurationSyncInput.md)
+- [ContentRecoveryPolicy](interfaces/ContentRecoveryPolicy.md)
+- [ContentRecoveryStatus](interfaces/ContentRecoveryStatus.md)
+- [~~CredentialPublicKey~~](interfaces/CredentialPublicKey.md)
+- [DataMessageInput](interfaces/DataMessageInput.md)
+- [DecryptedEnvelope](interfaces/DecryptedEnvelope.md)
+- [DecryptedGroup](interfaces/DecryptedGroup.md)
+- [~~DeleteMediaAttachmentOptions~~](interfaces/DeleteMediaAttachmentOptions.md)
+- [~~DeleteMediaAttachmentResult~~](interfaces/DeleteMediaAttachmentResult.md)
+- [DeliveredEvent](interfaces/DeliveredEvent.md)
+- [DeliveryErrorEvent](interfaces/DeliveryErrorEvent.md)
+- [DeliveryRecoveredEvent](interfaces/DeliveryRecoveredEvent.md)
+- [DeviceInfo](interfaces/DeviceInfo.md)
+- [DeviceRecord](interfaces/DeviceRecord.md)
+- [DeviceRegistration](interfaces/DeviceRegistration.md)
+- [DeviceSetDevice](interfaces/DeviceSetDevice.md)
+- [DeviceSetLastRefusal](interfaces/DeviceSetLastRefusal.md)
+- [DeviceSetRefusalAccount](interfaces/DeviceSetRefusalAccount.md)
+- [DeviceSetUnresolved](interfaces/DeviceSetUnresolved.md)
+- [DoubleRatchetConfig](interfaces/DoubleRatchetConfig.md)
+- [EcOneTimePreKey](interfaces/EcOneTimePreKey.md)
+- [EcOneTimePreKeyStore](interfaces/EcOneTimePreKeyStore.md)
+- [EcSignedPreKey](interfaces/EcSignedPreKey.md)
+- [EcSignedPreKeyStore](interfaces/EcSignedPreKeyStore.md)
+- [EncryptionErrorContext](interfaces/EncryptionErrorContext.md)
+- [Envelope](interfaces/Envelope.md)
+- [~~ExecuteMediaAttachmentJobOptions~~](interfaces/ExecuteMediaAttachmentJobOptions.md)
+- [FirstSyncInput](interfaces/FirstSyncInput.md)
+- [ForceKeyResetResult](interfaces/ForceKeyResetResult.md)
+- [GroupAuthorization](interfaces/GroupAuthorization.md)
+- [GroupChangeEntry](interfaces/GroupChangeEntry.md)
+- [GroupContentContext](interfaces/GroupContentContext.md)
+- [GroupFetchState](interfaces/GroupFetchState.md)
+- [GroupKeySyncInput](interfaces/GroupKeySyncInput.md)
+- [GroupMemberDevice](interfaces/GroupMemberDevice.md)
+- [GroupReceiveRecord](interfaces/GroupReceiveRecord.md)
+- [GroupServer](interfaces/GroupServer.md)
+- [GroupSnapshot](interfaces/GroupSnapshot.md)
+- [GroupStateStore](interfaces/GroupStateStore.md)
+- [GroupTrustRoot](interfaces/GroupTrustRoot.md)
+- [GroupUnverifiedOrigin](interfaces/GroupUnverifiedOrigin.md)
+- [HostedSealedSenderConfig](interfaces/HostedSealedSenderConfig.md)
+- [HostedSignalProtocolClientOptions](interfaces/HostedSignalProtocolClientOptions.md)
+- [HostedSignalProtocolRelayAccountDeletionOptions](interfaces/HostedSignalProtocolRelayAccountDeletionOptions.md)
+- [HostedSignalProtocolRelayAccountDeletionReceipt](interfaces/HostedSignalProtocolRelayAccountDeletionReceipt.md)
+- [HostedSignalProtocolRelayBootstrapAdapter](interfaces/HostedSignalProtocolRelayBootstrapAdapter.md)
+- [HostedSignalProtocolRelayBootstrapRequest](interfaces/HostedSignalProtocolRelayBootstrapRequest.md)
+- [HostedSignalProtocolRelayBootstrapResult](interfaces/HostedSignalProtocolRelayBootstrapResult.md)
+- [HostedSignalProtocolRelayDeviceAuthentication](interfaces/HostedSignalProtocolRelayDeviceAuthentication.md)
+- [~~HostedSignalProtocolRelayDeviceLinkApprovalOptions~~](interfaces/HostedSignalProtocolRelayDeviceLinkApprovalOptions.md)
+- [HostedSignalProtocolRelayDeviceResetOptions](interfaces/HostedSignalProtocolRelayDeviceResetOptions.md)
+- [HostedSignalProtocolRelayFirstSyncBundle](interfaces/HostedSignalProtocolRelayFirstSyncBundle.md)
+- [HostedSignalProtocolRelayFirstSyncContact](interfaces/HostedSignalProtocolRelayFirstSyncContact.md)
+- [~~HostedSignalProtocolRelayFirstSyncOptions~~](interfaces/HostedSignalProtocolRelayFirstSyncOptions.md)
+- [HostedSignalProtocolRelayIdentityMigrationAdapter](interfaces/HostedSignalProtocolRelayIdentityMigrationAdapter.md)
+- [~~HostedSignalProtocolRelayIdentityMigrationOptions~~](interfaces/HostedSignalProtocolRelayIdentityMigrationOptions.md)
+- [~~HostedSignalProtocolRelayIdentityMigrationRequest~~](interfaces/HostedSignalProtocolRelayIdentityMigrationRequest.md)
+- [~~HostedSignalProtocolRelayIdentityMigrationSnapshot~~](interfaces/HostedSignalProtocolRelayIdentityMigrationSnapshot.md)
+- [HostedSignalProtocolRelayJoinOptions](interfaces/HostedSignalProtocolRelayJoinOptions.md)
+- [HostedSignalProtocolRelayJoinResult](interfaces/HostedSignalProtocolRelayJoinResult.md)
+- [HostedSignalProtocolRelayManagedDeviceLinkAdapter](interfaces/HostedSignalProtocolRelayManagedDeviceLinkAdapter.md)
+- [~~HostedSignalProtocolRelayManagedDeviceLinkOptions~~](interfaces/HostedSignalProtocolRelayManagedDeviceLinkOptions.md)
+- [~~HostedSignalProtocolRelayManagedDeviceLinkRequest~~](interfaces/HostedSignalProtocolRelayManagedDeviceLinkRequest.md)
+- [~~HostedSignalProtocolRelayManagedDeviceLinkResult~~](interfaces/HostedSignalProtocolRelayManagedDeviceLinkResult.md)
+- [HostedSignalProtocolRelayMemberIdentity](interfaces/HostedSignalProtocolRelayMemberIdentity.md)
+- [HostedSignalProtocolRelayMemberStatement](interfaces/HostedSignalProtocolRelayMemberStatement.md)
+- [HostedSignalProtocolRelayOwnDevice](interfaces/HostedSignalProtocolRelayOwnDevice.md)
+- [HostedSignalProtocolRelayPresence](interfaces/HostedSignalProtocolRelayPresence.md)
+- [HostedSignalProtocolRelayPresenceAccount](interfaces/HostedSignalProtocolRelayPresenceAccount.md)
+- [HostedSignalProtocolRelayPresencePolicy](interfaces/HostedSignalProtocolRelayPresencePolicy.md)
+- [HostedSignalProtocolRelayPresenceStatus](interfaces/HostedSignalProtocolRelayPresenceStatus.md)
+- [HostedSignalProtocolRelayProfileKeys](interfaces/HostedSignalProtocolRelayProfileKeys.md)
+- [HostedSignalProtocolRelayRegistrationPreKey](interfaces/HostedSignalProtocolRelayRegistrationPreKey.md)
+- [HostedSignalProtocolRelayRegistrationPreKeys](interfaces/HostedSignalProtocolRelayRegistrationPreKeys.md)
+- [~~HostedSignalProtocolRelayResumeProgress~~](interfaces/HostedSignalProtocolRelayResumeProgress.md)
+- [~~HostedSignalProtocolRelayWakeClient~~](interfaces/HostedSignalProtocolRelayWakeClient.md)
+- [~~HostedSignalProtocolRelayWakeOptions~~](interfaces/HostedSignalProtocolRelayWakeOptions.md)
+- [~~HostedSignalProtocolRelayWakeResult~~](interfaces/HostedSignalProtocolRelayWakeResult.md)
+- [HostedSignalProtocolRelayWebPushRegistration](interfaces/HostedSignalProtocolRelayWebPushRegistration.md)
+- [IdentityAssertionRequest](interfaces/IdentityAssertionRequest.md)
+- [IdentityChangedEvent](interfaces/IdentityChangedEvent.md)
+- [IdentityKeyPair](interfaces/IdentityKeyPair.md)
+- [IdentityKeyStore](interfaces/IdentityKeyStore.md)
+- [IncomingEnvelope](interfaces/IncomingEnvelope.md)
+- [InspectedSignalProtocolContent](interfaces/InspectedSignalProtocolContent.md)
+- [InvitedGroupMemberInput](interfaces/InvitedGroupMemberInput.md)
+- [KDFChain](interfaces/KDFChain.md)
+- [KemPreKeyStore](interfaces/KemPreKeyStore.md)
+- [KeyPair](interfaces/KeyPair.md)
+- [KyberLastResortPreKeyStore](interfaces/KyberLastResortPreKeyStore.md)
+- [KyberPreKey](interfaces/KyberPreKey.md)
+- [Logger](interfaces/Logger.md)
+- [~~MediaAttachmentBackgroundJob~~](interfaces/MediaAttachmentBackgroundJob.md)
+- [~~MediaAttachmentCleanupPlan~~](interfaces/MediaAttachmentCleanupPlan.md)
+- [~~MediaAttachmentDeleteSyncInput~~](interfaces/MediaAttachmentDeleteSyncInput.md)
+- [~~MediaAttachmentJobExecutionResult~~](interfaces/MediaAttachmentJobExecutionResult.md)
+- [~~MediaAttachmentMessage~~](interfaces/MediaAttachmentMessage.md)
+- [~~MediaAttachmentOpenDecision~~](interfaces/MediaAttachmentOpenDecision.md)
+- [~~MediaAttachmentPointer~~](interfaces/MediaAttachmentPointer.md)
+- [~~MediaAttachmentPolicy~~](interfaces/MediaAttachmentPolicy.md)
+- [MediaAttachmentPreparedUploadStore](interfaces/MediaAttachmentPreparedUploadStore.md)
+- [~~MediaAttachmentProcessingPlan~~](interfaces/MediaAttachmentProcessingPlan.md)
+- [~~MediaAttachmentProgress~~](interfaces/MediaAttachmentProgress.md)
+- [~~MediaAttachmentResumeState~~](interfaces/MediaAttachmentResumeState.md)
+- [~~MediaAttachmentRetryOptions~~](interfaces/MediaAttachmentRetryOptions.md)
+- [~~MediaAttachmentTransfer~~](interfaces/MediaAttachmentTransfer.md)
+- [~~MediaAttachmentTransferCheckpoint~~](interfaces/MediaAttachmentTransferCheckpoint.md)
+- [~~MediaAttachmentTransferOptions~~](interfaces/MediaAttachmentTransferOptions.md)
+- [~~MediaAttachmentUploadResponse~~](interfaces/MediaAttachmentUploadResponse.md)
+- [MemberIdentityEcho](interfaces/MemberIdentityEcho.md)
+- [MessageHeader](interfaces/MessageHeader.md)
+- [MessageRecord](interfaces/MessageRecord.md)
+- [MLKEMBraidAgentState](interfaces/MLKEMBraidAgentState.md)
+- [MLKEMBraidMessage](interfaces/MLKEMBraidMessage.md)
+- [OutgoingMessageError](interfaces/OutgoingMessageError.md)
+- [ParsedReceiptContent](interfaces/ParsedReceiptContent.md)
+- [ParsedSyncContent](interfaces/ParsedSyncContent.md)
+- [ParsedTypingContent](interfaces/ParsedTypingContent.md)
+- [PendingReceive](interfaces/PendingReceive.md)
+- [~~PlanMediaAttachmentCleanupJobsInput~~](interfaces/PlanMediaAttachmentCleanupJobsInput.md)
+- [~~PlanMediaAttachmentDeleteSyncInput~~](interfaces/PlanMediaAttachmentDeleteSyncInput.md)
+- [~~PlanMediaAttachmentDownloadJobInput~~](interfaces/PlanMediaAttachmentDownloadJobInput.md)
+- [~~PlanMediaAttachmentOpenInput~~](interfaces/PlanMediaAttachmentOpenInput.md)
+- [~~PlanMediaAttachmentProcessingInput~~](interfaces/PlanMediaAttachmentProcessingInput.md)
+- [~~PlanMediaAttachmentUploadJobInput~~](interfaces/PlanMediaAttachmentUploadJobInput.md)
+- [PreKeyBundle](interfaces/PreKeyBundle.md)
+- [PreKeyInventory](interfaces/PreKeyInventory.md)
+- [PreKeyMaintenanceStore](interfaces/PreKeyMaintenanceStore.md)
+- [PreKeyMessage](interfaces/PreKeyMessage.md)
+- [PreKeyMetadata](interfaces/PreKeyMetadata.md)
+- [PreKeyRotationResult](interfaces/PreKeyRotationResult.md)
+- [PreKeyStatusResult](interfaces/PreKeyStatusResult.md)
+- [PreKeyUpload](interfaces/PreKeyUpload.md)
+- [PreparedMediaAttachmentUpload](interfaces/PreparedMediaAttachmentUpload.md)
+- [~~PrepareMediaAttachmentUploadOptions~~](interfaces/PrepareMediaAttachmentUploadOptions.md)
+- [PresentedGroupMemberInput](interfaces/PresentedGroupMemberInput.md)
+- [ProcessedReceive](interfaces/ProcessedReceive.md)
+- [ProcessEnvelopeOptions](interfaces/ProcessEnvelopeOptions.md)
+- [ProtocolAddress](interfaces/ProtocolAddress.md)
+- [ProtocolStore](interfaces/ProtocolStore.md)
+- [ProtocolStrategyConfig](interfaces/ProtocolStrategyConfig.md)
+- [RatchetMessage](interfaces/RatchetMessage.md)
+- [ReadSyncEntryInput](interfaces/ReadSyncEntryInput.md)
+- [ReceiveExpiredEvent](interfaces/ReceiveExpiredEvent.md)
+- [ReceiveQueuePolicy](interfaces/ReceiveQueuePolicy.md)
+- [ReceiverChain](interfaces/ReceiverChain.md)
+- [RecipientUsernameSyncInput](interfaces/RecipientUsernameSyncInput.md)
+- [RemoteObjectDownload](interfaces/RemoteObjectDownload.md)
+- [RemoteObjectUpload](interfaces/RemoteObjectUpload.md)
+- [RemoteObjectUploadFailure](interfaces/RemoteObjectUploadFailure.md)
+- [RemoteObjectUploadReceipt](interfaces/RemoteObjectUploadReceipt.md)
+- [~~ResolvedMediaAttachment~~](interfaces/ResolvedMediaAttachment.md)
+- [ResolvedSPQRInfoStrings](interfaces/ResolvedSPQRInfoStrings.md)
+- [ResolvedSPQRLimits](interfaces/ResolvedSPQRLimits.md)
+- [~~ResolveMediaAttachmentOptions~~](interfaces/ResolveMediaAttachmentOptions.md)
+- [RetryRequest](interfaces/RetryRequest.md)
+- [RetryTerminalEvent](interfaces/RetryTerminalEvent.md)
+- [RetryTerminalRecoveryEvent](interfaces/RetryTerminalRecoveryEvent.md)
+- [SafetyNumber](interfaces/SafetyNumber.md)
+- [SafetyNumberConfirmation](interfaces/SafetyNumberConfirmation.md)
+- [SCKAState](interfaces/SCKAState.md)
+- [SelfHostedSealedSenderConfig](interfaces/SelfHostedSealedSenderConfig.md)
+- [~~SenderKeyDistributionMessage~~](interfaces/SenderKeyDistributionMessage.md)
+- [SenderKeyHandoffDevice](interfaces/SenderKeyHandoffDevice.md)
+- [SenderKeyHandoffRecord](interfaces/SenderKeyHandoffRecord.md)
+- [SenderKeyHandoffStore](interfaces/SenderKeyHandoffStore.md)
+- [SenderKeyRecordWriteOptions](interfaces/SenderKeyRecordWriteOptions.md)
+- [SenderKeysConfig](interfaces/SenderKeysConfig.md)
+- [~~SenderKeyState~~](interfaces/SenderKeyState.md)
+- [SenderKeyStore](interfaces/SenderKeyStore.md)
+- [SendOptions](interfaces/SendOptions.md)
+- [SendOutcomeEvent](interfaces/SendOutcomeEvent.md)
+- [SendResult](interfaces/SendResult.md)
+- [SentSyncTranscriptInput](interfaces/SentSyncTranscriptInput.md)
+- [~~ServiceId~~](interfaces/ServiceId.md)
+- [SesameMessage](interfaces/SesameMessage.md)
+- [SesameStats](interfaces/SesameStats.md)
+- [SesameStore](interfaces/SesameStore.md)
+- [SessionHealthResult](interfaces/SessionHealthResult.md)
+- [SessionRecord](interfaces/SessionRecord.md)
+- [SessionRecordMetadata](interfaces/SessionRecordMetadata.md)
+- [SessionState](interfaces/SessionState.md)
+- [SessionStore](interfaces/SessionStore.md)
+- [SessionTrustCommit](interfaces/SessionTrustCommit.md)
+- [SetDeviceRecordOptions](interfaces/SetDeviceRecordOptions.md)
+- [SignalProtocolBlockingHooks](interfaces/SignalProtocolBlockingHooks.md)
+- [~~SignalProtocolBlockingManagerOptions~~](interfaces/SignalProtocolBlockingManagerOptions.md)
+- [SignalProtocolBlockingMirror](interfaces/SignalProtocolBlockingMirror.md)
+- [SignalProtocolBlockingStore](interfaces/SignalProtocolBlockingStore.md)
+- [SignalProtocolClient](interfaces/SignalProtocolClient.md)
+- [SignalProtocolClientAdapterConfig](interfaces/SignalProtocolClientAdapterConfig.md)
+- [SignalProtocolClientCompositionOptions](interfaces/SignalProtocolClientCompositionOptions.md)
+- [SignalProtocolClientConfig](interfaces/SignalProtocolClientConfig.md)
+- [~~SignalProtocolClientDeleteLocalAttachmentInput~~](interfaces/SignalProtocolClientDeleteLocalAttachmentInput.md)
+- [SignalProtocolClientHooks](interfaces/SignalProtocolClientHooks.md)
+- [SignalProtocolClientIdentityConfig](interfaces/SignalProtocolClientIdentityConfig.md)
+- [~~SignalProtocolClientLoadedLocalAttachment~~](interfaces/SignalProtocolClientLoadedLocalAttachment.md)
+- [~~SignalProtocolClientLoadLocalAttachmentInput~~](interfaces/SignalProtocolClientLoadLocalAttachmentInput.md)
+- [~~SignalProtocolClientMedia~~](interfaces/SignalProtocolClientMedia.md)
+- [~~SignalProtocolClientMediaCompletedResult~~](interfaces/SignalProtocolClientMediaCompletedResult.md)
+- [~~SignalProtocolClientMediaConfig~~](interfaces/SignalProtocolClientMediaConfig.md)
+- [~~SignalProtocolClientMediaDownloadCompletedResult~~](interfaces/SignalProtocolClientMediaDownloadCompletedResult.md)
+- [~~SignalProtocolClientMediaDownloadNotNeededResult~~](interfaces/SignalProtocolClientMediaDownloadNotNeededResult.md)
+- [~~SignalProtocolClientMediaFailedResult~~](interfaces/SignalProtocolClientMediaFailedResult.md)
+- [~~SignalProtocolClientMediaOperationOptions~~](interfaces/SignalProtocolClientMediaOperationOptions.md)
+- [~~SignalProtocolClientMediaPendingResult~~](interfaces/SignalProtocolClientMediaPendingResult.md)
+- [~~SignalProtocolClientMediaProcessResult~~](interfaces/SignalProtocolClientMediaProcessResult.md)
+- [~~SignalProtocolClientMediaSkippedResult~~](interfaces/SignalProtocolClientMediaSkippedResult.md)
+- [~~SignalProtocolClientMediaUploadCompletedResult~~](interfaces/SignalProtocolClientMediaUploadCompletedResult.md)
+- [~~SignalProtocolClientProcessPendingMediaOptions~~](interfaces/SignalProtocolClientProcessPendingMediaOptions.md)
+- [~~SignalProtocolClientSaveDownloadedAttachmentInput~~](interfaces/SignalProtocolClientSaveDownloadedAttachmentInput.md)
+- [~~SignalProtocolClientSaveUploadedAttachmentInput~~](interfaces/SignalProtocolClientSaveUploadedAttachmentInput.md)
+- [~~SignalProtocolClientSyncDeleteInput~~](interfaces/SignalProtocolClientSyncDeleteInput.md)
+- [SignalProtocolConfig](interfaces/SignalProtocolConfig.md)
+- [SignalProtocolContentAdapter](interfaces/SignalProtocolContentAdapter.md)
+- [SignalProtocolLocalSecretVault](interfaces/SignalProtocolLocalSecretVault.md)
+- [SignalProtocolLocalStore](interfaces/SignalProtocolLocalStore.md)
+- [SignalProtocolRelayConnectionState](interfaces/SignalProtocolRelayConnectionState.md)
+- [SignalProtocolRelayGroupServer](interfaces/SignalProtocolRelayGroupServer.md)
+- [SignalProtocolRelayLifecycleAppState](interfaces/SignalProtocolRelayLifecycleAppState.md)
+- [SignalProtocolRelayLifecycleOptions](interfaces/SignalProtocolRelayLifecycleOptions.md)
+- [SignalProtocolRelayServer](interfaces/SignalProtocolRelayServer.md)
+- [SignalProtocolRemoteObjectStore](interfaces/SignalProtocolRemoteObjectStore.md)
+- [SkippedSenderMessageKey](interfaces/SkippedSenderMessageKey.md)
+- [SPQRLimits](interfaces/SPQRLimits.md)
+- [SPQRState](interfaces/SPQRState.md)
+- [TaskNotificationAckSyncInput](interfaces/TaskNotificationAckSyncInput.md)
+- [TripleRatchetState](interfaces/TripleRatchetState.md)
+- [~~TusMediaAttachmentTransferOptions~~](interfaces/TusMediaAttachmentTransferOptions.md)
+- [UsernameStateSyncInput](interfaces/UsernameStateSyncInput.md)
+- [UserRecord](interfaces/UserRecord.md)
+- [VerificationStateSyncInput](interfaces/VerificationStateSyncInput.md)
+- [VersionNegotiationState](interfaces/VersionNegotiationState.md)
+- [ViewOnceOpenSyncInput](interfaces/ViewOnceOpenSyncInput.md)
+
+## Type Aliases
+
+- [Base64](type-aliases/Base64.md)
+- [BraidPolicy](type-aliases/BraidPolicy.md)
+- [Bytes](type-aliases/Bytes.md)
+- [Ciphertext](type-aliases/Ciphertext.md)
+- [ContentKind](type-aliases/ContentKind.md)
+- [ContentRecoveryDisabledReason](type-aliases/ContentRecoveryDisabledReason.md)
+- [ContentRecoveryMode](type-aliases/ContentRecoveryMode.md)
+- [~~CreateMediaAttachmentPointerInput~~](type-aliases/CreateMediaAttachmentPointerInput.md)
+- [DeliveryClass](type-aliases/DeliveryClass.md)
+- [DeliveryErrorCause](type-aliases/DeliveryErrorCause.md)
+- [DeliverySource](type-aliases/DeliverySource.md)
+- [DeviceSetPhase](type-aliases/DeviceSetPhase.md)
+- [DeviceSetUnresolvedReason](type-aliases/DeviceSetUnresolvedReason.md)
+- [DeviceType](type-aliases/DeviceType.md)
+- [DownloadedAttachment](type-aliases/DownloadedAttachment.md)
+- [ExternalMemberIdentityMode](type-aliases/ExternalMemberIdentityMode.md)
+- [GetIdentityAssertion](type-aliases/GetIdentityAssertion.md)
+- [GroupFetchDenial](type-aliases/GroupFetchDenial.md)
+- [GroupId](type-aliases/GroupId.md)
+- [GroupInitStatus](type-aliases/GroupInitStatus.md)
+- [GroupMemberInput](type-aliases/GroupMemberInput.md)
+- [GroupMembershipSource](type-aliases/GroupMembershipSource.md)
+- [GroupReceiveDenial](type-aliases/GroupReceiveDenial.md)
+- [GroupReceiveUnavailability](type-aliases/GroupReceiveUnavailability.md)
+- [GroupRecordSource](type-aliases/GroupRecordSource.md)
+- [Hex](type-aliases/Hex.md)
+- [HookName](type-aliases/HookName.md)
+- [~~HostedSignalProtocolRelayAccountDeletionErrorCode~~](type-aliases/HostedSignalProtocolRelayAccountDeletionErrorCode.md)
+- [HostedSignalProtocolRelayDeviceProvisioningErrorCode](type-aliases/HostedSignalProtocolRelayDeviceProvisioningErrorCode.md)
+- [HostedSignalProtocolRelayFirstSyncCallback](type-aliases/HostedSignalProtocolRelayFirstSyncCallback.md)
+- [~~HostedSignalProtocolRelayIdentityMigrationAction~~](type-aliases/HostedSignalProtocolRelayIdentityMigrationAction.md)
+- [~~HostedSignalProtocolRelayIdentityMigrationState~~](type-aliases/HostedSignalProtocolRelayIdentityMigrationState.md)
+- [HostedSignalProtocolRelayIdentityProgress](type-aliases/HostedSignalProtocolRelayIdentityProgress.md)
+- [HostedSignalProtocolRelayIdentityProgressCallback](type-aliases/HostedSignalProtocolRelayIdentityProgressCallback.md)
+- [HostedSignalProtocolRelayMemberStatementOptions](type-aliases/HostedSignalProtocolRelayMemberStatementOptions.md)
+- [HostedSignalProtocolRelayOwnDevicesChangedCallback](type-aliases/HostedSignalProtocolRelayOwnDevicesChangedCallback.md)
+- [HostedSignalProtocolRelayPresenceApproximateLastSeen](type-aliases/HostedSignalProtocolRelayPresenceApproximateLastSeen.md)
+- [HostedSignalProtocolRelayPresenceAudience](type-aliases/HostedSignalProtocolRelayPresenceAudience.md)
+- [HostedSignalProtocolRelayPresenceErrorCode](type-aliases/HostedSignalProtocolRelayPresenceErrorCode.md)
+- [HostedSignalProtocolRelayPresenceLastSeenPolicy](type-aliases/HostedSignalProtocolRelayPresenceLastSeenPolicy.md)
+- [HostedSignalProtocolRelayPresenceMode](type-aliases/HostedSignalProtocolRelayPresenceMode.md)
+- [HostedSignalProtocolRelayPresenceSetting](type-aliases/HostedSignalProtocolRelayPresenceSetting.md)
+- [HostedSignalProtocolRelayPresenceVisibility](type-aliases/HostedSignalProtocolRelayPresenceVisibility.md)
+- [HostedSignalProtocolRelayPushRegistration](type-aliases/HostedSignalProtocolRelayPushRegistration.md)
+- [~~HostedSignalProtocolRelayResumeErrorCode~~](type-aliases/HostedSignalProtocolRelayResumeErrorCode.md)
+- [HostedSignalProtocolRelayResumePhase](type-aliases/HostedSignalProtocolRelayResumePhase.md)
+- [~~HostedSignalProtocolRelayResumeProgressCallback~~](type-aliases/HostedSignalProtocolRelayResumeProgressCallback.md)
+- [HostedSignalProtocolRelayTokenPushRegistration](type-aliases/HostedSignalProtocolRelayTokenPushRegistration.md)
+- [HostedSignalProtocolRelayWakePresence](type-aliases/HostedSignalProtocolRelayWakePresence.md)
+- [HostedSignalProtocolResumeOptions](type-aliases/HostedSignalProtocolResumeOptions.md)
+- [IdentityAssertionAssurance](type-aliases/IdentityAssertionAssurance.md)
+- [IdentityAssertionProviderRole](type-aliases/IdentityAssertionProviderRole.md)
+- [IdentityAssertionPurpose](type-aliases/IdentityAssertionPurpose.md)
+- [KeyTransparencyCheckOutcome](type-aliases/KeyTransparencyCheckOutcome.md)
+- [KeyTransparencyFailureCode](type-aliases/KeyTransparencyFailureCode.md)
+- [KeyTransparencyFailureEvent](type-aliases/KeyTransparencyFailureEvent.md)
+- [KeyTransparencyUnavailableReason](type-aliases/KeyTransparencyUnavailableReason.md)
+- [~~MediaAttachmentCheckpointCallback~~](type-aliases/MediaAttachmentCheckpointCallback.md)
+- [~~MediaAttachmentCleanupReason~~](type-aliases/MediaAttachmentCleanupReason.md)
+- [MediaAttachmentErrorCode](type-aliases/MediaAttachmentErrorCode.md)
+- [~~MediaAttachmentFlag~~](type-aliases/MediaAttachmentFlag.md)
+- [~~MediaAttachmentJobExecutionStatus~~](type-aliases/MediaAttachmentJobExecutionStatus.md)
+- [~~MediaAttachmentJobOperation~~](type-aliases/MediaAttachmentJobOperation.md)
+- [~~MediaAttachmentJobPriority~~](type-aliases/MediaAttachmentJobPriority.md)
+- [~~MediaAttachmentJobSkipReason~~](type-aliases/MediaAttachmentJobSkipReason.md)
+- [~~MediaAttachmentJobSource~~](type-aliases/MediaAttachmentJobSource.md)
+- [~~MediaAttachmentKnownIds~~](type-aliases/MediaAttachmentKnownIds.md)
+- [~~MediaAttachmentMessageType~~](type-aliases/MediaAttachmentMessageType.md)
+- [~~MediaAttachmentProgressCallback~~](type-aliases/MediaAttachmentProgressCallback.md)
+- [~~MediaAttachmentUploadJobData~~](type-aliases/MediaAttachmentUploadJobData.md)
+- [MemberResolveResult](type-aliases/MemberResolveResult.md)
+- [PostQuantumPolicy](type-aliases/PostQuantumPolicy.md)
+- [PreKeyPublicationPlan](type-aliases/PreKeyPublicationPlan.md)
+- [PreparedAttachmentUpload](type-aliases/PreparedAttachmentUpload.md)
+- [PrivateKey](type-aliases/PrivateKey.md)
+- [ProgressCallback](type-aliases/ProgressCallback.md)
+- [PublicKey](type-aliases/PublicKey.md)
+- [ReceiveOutcome](type-aliases/ReceiveOutcome.md)
+- [RemoteObjectCompleteUploadRequest](type-aliases/RemoteObjectCompleteUploadRequest.md)
+- [RemoteObjectDeleteRequest](type-aliases/RemoteObjectDeleteRequest.md)
+- [RemoteObjectDownloadRequest](type-aliases/RemoteObjectDownloadRequest.md)
+- [RemoteObjectUploadFailureCode](type-aliases/RemoteObjectUploadFailureCode.md)
+- [RemoteObjectUploadRequest](type-aliases/RemoteObjectUploadRequest.md)
+- [RetryTerminalClass](type-aliases/RetryTerminalClass.md)
+- [SCKAMode](type-aliases/SCKAMode.md)
+- [SealedSenderAuth](type-aliases/SealedSenderAuth.md)
+- [SealedSenderConfig](type-aliases/SealedSenderConfig.md)
+- [~~SignalProtocolClientMediaAbandonmentResult~~](type-aliases/SignalProtocolClientMediaAbandonmentResult.md)
+- [~~SignalProtocolClientMediaCleanupInput~~](type-aliases/SignalProtocolClientMediaCleanupInput.md)
+- [~~SignalProtocolClientMediaCleanupResult~~](type-aliases/SignalProtocolClientMediaCleanupResult.md)
+- [~~SignalProtocolClientMediaDownloadInput~~](type-aliases/SignalProtocolClientMediaDownloadInput.md)
+- [~~SignalProtocolClientMediaDownloadResult~~](type-aliases/SignalProtocolClientMediaDownloadResult.md)
+- [~~SignalProtocolClientMediaOperationResult~~](type-aliases/SignalProtocolClientMediaOperationResult.md)
+- [~~SignalProtocolClientMediaUploadInput~~](type-aliases/SignalProtocolClientMediaUploadInput.md)
+- [~~SignalProtocolClientMediaUploadResult~~](type-aliases/SignalProtocolClientMediaUploadResult.md)
+- [SignalProtocolRelayConnectionReason](type-aliases/SignalProtocolRelayConnectionReason.md)
+- [SignalProtocolRelayProtocolErrorCode](type-aliases/SignalProtocolRelayProtocolErrorCode.md)
+- [SignalProtocolRelayProtocolRoute](type-aliases/SignalProtocolRelayProtocolRoute.md)
+- [Signature](type-aliases/Signature.md)
+- [StorageProtectionLevel](type-aliases/StorageProtectionLevel.md)
+- [Unsubscribe](type-aliases/Unsubscribe.md)
+
+## Variables
+
+- [BraidPolicy](variables/BraidPolicy.md)
+- [DEFAULT\_DEVICE\_ID](variables/DEFAULT_DEVICE_ID.md)
+- [defaultSignalProtocolLogger](variables/defaultSignalProtocolLogger.md)
+- [DOUBLE\_RATCHET\_SPEC](variables/DOUBLE_RATCHET_SPEC.md)
+- [~~downloadMediaAttachment~~](variables/downloadMediaAttachment.md)
+- [GROUP\_ID\_PREFIX](variables/GROUP_ID_PREFIX.md)
+- [GROUP\_TRUST\_ROOT\_VERSION](variables/GROUP_TRUST_ROOT_VERSION.md)
+- [KEY\_REFRESH\_INTERVAL\_MS\_DEFAULT](variables/KEY_REFRESH_INTERVAL_MS_DEFAULT.md)
+- [MAX\_MESSAGE\_KEYS](variables/MAX_MESSAGE_KEYS.md)
+- [MAX\_PREKEY\_AGE\_MS\_DEFAULT](variables/MAX_PREKEY_AGE_MS_DEFAULT.md)
+- [MAX\_RECEIVER\_CHAINS](variables/MAX_RECEIVER_CHAINS.md)
+- [MAX\_REGISTRATION\_ID](variables/MAX_REGISTRATION_ID.md)
+- [MAX\_SKIP](variables/MAX_SKIP.md)
+- [~~MEDIA\_ATTACHMENT\_POLICY\_DEFAULTS~~](variables/MEDIA_ATTACHMENT_POLICY_DEFAULTS.md)
+- [~~MEDIA\_ATTACHMENT\_POLICY\_PRESETS~~](variables/MEDIA_ATTACHMENT_POLICY_PRESETS.md)
+- [~~MediaAttachmentCleanupReason~~](variables/MediaAttachmentCleanupReason.md)
+- [MediaAttachmentErrorCode](variables/MediaAttachmentErrorCode.md)
+- [~~MediaAttachmentFlag~~](variables/MediaAttachmentFlag.md)
+- [~~MediaAttachmentJobExecutionStatus~~](variables/MediaAttachmentJobExecutionStatus.md)
+- [~~MediaAttachmentJobOperation~~](variables/MediaAttachmentJobOperation.md)
+- [~~MediaAttachmentJobPriority~~](variables/MediaAttachmentJobPriority.md)
+- [~~MediaAttachmentJobSource~~](variables/MediaAttachmentJobSource.md)
+- [~~MediaAttachmentMessageType~~](variables/MediaAttachmentMessageType.md)
+- [MESSAGE\_FORMAT](variables/MESSAGE_FORMAT.md)
+- [MIN\_REGISTRATION\_ID](variables/MIN_REGISTRATION_ID.md)
+- [ML\_KEM\_BRAID\_SPEC](variables/ML_KEM_BRAID_SPEC.md)
+- [ONE\_TIME\_PREKEY\_BATCH\_SIZE](variables/ONE_TIME_PREKEY_BATCH_SIZE.md)
+- [PostQuantumPolicy](variables/PostQuantumPolicy.md)
+- [PQXDH\_SPEC](variables/PQXDH_SPEC.md)
+- [RemoteObjectUploadFailureCode](variables/RemoteObjectUploadFailureCode.md)
+- [SENDER\_KEY\_AGE\_CEILING](variables/SENDER_KEY_AGE_CEILING.md)
+- [SENDER\_KEY\_AGE\_FLOOR](variables/SENDER_KEY_AGE_FLOOR.md)
+- [SENDER\_KEY\_FORMAT](variables/SENDER_KEY_FORMAT.md)
+- [SENDER\_KEY\_SPEC](variables/SENDER_KEY_SPEC.md)
+- [SESAME\_SPEC](variables/SESAME_SPEC.md)
+- [SESSION\_FORMAT](variables/SESSION_FORMAT.md)
+- [SPQR\_LIMITS\_DEFAULTS](variables/SPQR_LIMITS_DEFAULTS.md)
+- [X3DH\_SPEC](variables/X3DH_SPEC.md)
+
+## Functions
+
+- [~~advanceHostedSignalProtocolRelayIdentityMigration~~](functions/advanceHostedSignalProtocolRelayIdentityMigration.md)
+- [~~approveHostedSignalProtocolRelayDeviceLink~~](functions/approveHostedSignalProtocolRelayDeviceLink.md)
+- [~~bindSignalProtocolRelayLifecycle~~](functions/bindSignalProtocolRelayLifecycle.md)
+- [~~createByteRangeMediaAttachmentTransfer~~](functions/createByteRangeMediaAttachmentTransfer.md)
+- [createDefaultSignalProtocolContentAdapter](functions/createDefaultSignalProtocolContentAdapter.md)
+- [createDefaultSignalProtocolLogger](functions/createDefaultSignalProtocolLogger.md)
+- [~~createGroupId~~](functions/createGroupId.md)
+- [~~createHostedSignalProtocolClient~~](functions/createHostedSignalProtocolClient.md)
+- [~~createMediaAttachmentDeliveryId~~](functions/createMediaAttachmentDeliveryId.md)
+- [~~createMediaAttachmentId~~](functions/createMediaAttachmentId.md)
+- [~~createMediaAttachmentMessage~~](functions/createMediaAttachmentMessage.md)
+- [~~createMediaAttachmentPointer~~](functions/createMediaAttachmentPointer.md)
+- [createSignalProtocolClient](functions/createSignalProtocolClient.md)
+- [createSignalProtocolClientConfig](functions/createSignalProtocolClientConfig.md)
+- [~~createTusMediaAttachmentTransfer~~](functions/createTusMediaAttachmentTransfer.md)
+- [~~decodeGroupTrustRoot~~](functions/decodeGroupTrustRoot.md)
+- [~~deleteHostedSignalProtocolRelayAccount~~](functions/deleteHostedSignalProtocolRelayAccount.md)
+- [~~deleteMediaAttachment~~](functions/deleteMediaAttachment.md)
+- [~~encodeGroupTrustRoot~~](functions/encodeGroupTrustRoot.md)
+- [~~executeMediaAttachmentJob~~](functions/executeMediaAttachmentJob.md)
+- [~~extractGroupId~~](functions/extractGroupId.md)
+- [~~formatVersion~~](functions/formatVersion.md)
+- [~~hostedSignalProtocolRelayDeviceOwnedIdentity~~](functions/hostedSignalProtocolRelayDeviceOwnedIdentity.md)
+- [~~hostedSignalProtocolRelayMemberIdentity~~](functions/hostedSignalProtocolRelayMemberIdentity.md)
+- [~~hostedSignalProtocolRelayPresence~~](functions/hostedSignalProtocolRelayPresence.md)
+- [~~hostedSignalProtocolRelaySandboxIdentity~~](functions/hostedSignalProtocolRelaySandboxIdentity.md)
+- [~~hostedSignalProtocolRelayWakePresence~~](functions/hostedSignalProtocolRelayWakePresence.md)
+- [~~isCompatible~~](functions/isCompatible.md)
+- [~~isGroupId~~](functions/isGroupId.md)
+- [isOutgoingMessageError](functions/isOutgoingMessageError.md)
+- [isSealedSenderAuthError](functions/isSealedSenderAuthError.md)
+- [isUntrustedIdentityError](functions/isUntrustedIdentityError.md)
+- [~~joinHostedSignalProtocolRelayAccount~~](functions/joinHostedSignalProtocolRelayAccount.md)
+- [~~linkHostedSignalProtocolRelayDevice~~](functions/linkHostedSignalProtocolRelayDevice.md)
+- [~~listHostedSignalProtocolRelayDevices~~](functions/listHostedSignalProtocolRelayDevices.md)
+- [~~parseMediaAttachmentMessage~~](functions/parseMediaAttachmentMessage.md)
+- [~~parseVersion~~](functions/parseVersion.md)
+- [~~planMediaAttachmentCleanup~~](functions/planMediaAttachmentCleanup.md)
+- [~~planMediaAttachmentCleanupJobs~~](functions/planMediaAttachmentCleanupJobs.md)
+- [~~planMediaAttachmentDeleteSync~~](functions/planMediaAttachmentDeleteSync.md)
+- [~~planMediaAttachmentDownloadJob~~](functions/planMediaAttachmentDownloadJob.md)
+- [~~planMediaAttachmentOpen~~](functions/planMediaAttachmentOpen.md)
+- [~~planMediaAttachmentProcessing~~](functions/planMediaAttachmentProcessing.md)
+- [~~planMediaAttachmentUploadJob~~](functions/planMediaAttachmentUploadJob.md)
+- [~~prepareMediaAttachmentUpload~~](functions/prepareMediaAttachmentUpload.md)
+- [~~prepareMediaAttachmentUploadData~~](functions/prepareMediaAttachmentUploadData.md)
+- [~~pullHostedSignalProtocolRelayAfterWake~~](functions/pullHostedSignalProtocolRelayAfterWake.md)
+- [~~readHostedSignalProtocolRelayAccountDeletion~~](functions/readHostedSignalProtocolRelayAccountDeletion.md)
+- [~~registerHostedSignalProtocolRelayPush~~](functions/registerHostedSignalProtocolRelayPush.md)
+- [~~removeHostedSignalProtocolRelayDevice~~](functions/removeHostedSignalProtocolRelayDevice.md)
+- [~~removeHostedSignalProtocolRelayPush~~](functions/removeHostedSignalProtocolRelayPush.md)
+- [~~renameHostedSignalProtocolRelayDevice~~](functions/renameHostedSignalProtocolRelayDevice.md)
+- [~~resetRemovedHostedSignalProtocolRelayDevice~~](functions/resetRemovedHostedSignalProtocolRelayDevice.md)
+- [~~resolveMediaAttachment~~](functions/resolveMediaAttachment.md)
+- [resolveSignalProtocolLogger](functions/resolveSignalProtocolLogger.md)
+- [resolveSPQRLimits](functions/resolveSPQRLimits.md)
+- [~~resumeHostedSignalProtocolClient~~](functions/resumeHostedSignalProtocolClient.md)
+- [~~sendHostedSignalProtocolRelayFirstSync~~](functions/sendHostedSignalProtocolRelayFirstSync.md)
+- [~~serializeMediaAttachmentMessage~~](functions/serializeMediaAttachmentMessage.md)
+- [~~uploadPreparedMediaAttachment~~](functions/uploadPreparedMediaAttachment.md)
+- [~~validateMediaAttachmentPolicy~~](functions/validateMediaAttachmentPolicy.md)
+
+## References
+
+### ~~MediaAttachmentCleanupReasonValue~~
+
+Renames and re-exports [MediaAttachmentCleanupReason](variables/MediaAttachmentCleanupReason.md)
+
+***
+
+### ~~MediaAttachmentErrorCodeValue~~
+
+Renames and re-exports [MediaAttachmentErrorCode](variables/MediaAttachmentErrorCode.md)
+
+***
+
+### ~~MediaAttachmentFlagValue~~
+
+Renames and re-exports [MediaAttachmentFlag](variables/MediaAttachmentFlag.md)
+
+***
+
+### ~~MediaAttachmentJobExecutionStatusValue~~
+
+Renames and re-exports [MediaAttachmentJobExecutionStatus](variables/MediaAttachmentJobExecutionStatus.md)
+
+***
+
+### ~~MediaAttachmentJobOperationValue~~
+
+Renames and re-exports [MediaAttachmentJobOperation](variables/MediaAttachmentJobOperation.md)
+
+***
+
+### ~~MediaAttachmentJobPriorityValue~~
+
+Renames and re-exports [MediaAttachmentJobPriority](variables/MediaAttachmentJobPriority.md)
+
+***
+
+### ~~MediaAttachmentJobSourceValue~~
+
+Renames and re-exports [MediaAttachmentJobSource](variables/MediaAttachmentJobSource.md)
+
+***
+
+### ~~MediaAttachmentMessageTypeValue~~
+
+Renames and re-exports [MediaAttachmentMessageType](variables/MediaAttachmentMessageType.md)

@@ -4,52 +4,57 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayManagedDeviceLinkRequest
 
-# Interface: HostedSignalProtocolRelayManagedDeviceLinkRequest
+# ~~Interface: HostedSignalProtocolRelayManagedDeviceLinkRequest~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### activeDeviceAuthentication
+### ~~activeDeviceAuthentication~~
 
 > `readonly` **activeDeviceAuthentication**: [`HostedSignalProtocolRelayDeviceAuthentication`](HostedSignalProtocolRelayDeviceAuthentication.md)
 
 ***
 
-### newDeviceAuthentication
+### ~~newDeviceAuthentication~~
 
 > `readonly` **newDeviceAuthentication**: [`HostedSignalProtocolRelayDeviceAuthentication`](HostedSignalProtocolRelayDeviceAuthentication.md)
 
 ***
 
-### operationId
+### ~~operationId~~
 
 > `readonly` **operationId**: `string`
 
 ***
 
-### protocolEndpoint
+### ~~protocolEndpoint~~
 
 > `readonly` **protocolEndpoint**: `string`
 
 ***
 
-### publishableKey
+### ~~publishableKey~~
 
 > `readonly` **publishableKey**: `string`
 
 ***
 
-### registrationId
+### ~~registrationId~~
 
 > `readonly` **registrationId**: `number`
 
 ***
 
-### registrationPreKeys
+### ~~registrationPreKeys~~
 
 > `readonly` **registrationPreKeys**: [`HostedSignalProtocolRelayRegistrationPreKeys`](HostedSignalProtocolRelayRegistrationPreKeys.md)
 
 ***
 
-### signalIdentity
+### ~~signalIdentity~~
 
 > `readonly` **signalIdentity**: [`CompositeIdentityV1`](../namespaces/keys/interfaces/CompositeIdentityV1.md)

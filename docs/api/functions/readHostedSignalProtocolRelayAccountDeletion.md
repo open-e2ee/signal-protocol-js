@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / readHostedSignalProtocolRelayAccountDeletion
 
-# Function: readHostedSignalProtocolRelayAccountDeletion()
+# ~~Function: readHostedSignalProtocolRelayAccountDeletion()~~
 
 > **readHostedSignalProtocolRelayAccountDeletion**(`options`): `Promise`\<[`HostedSignalProtocolRelayAccountDeletionReceipt`](../interfaces/HostedSignalProtocolRelayAccountDeletionReceipt.md)\>
 

@@ -29,7 +29,6 @@ import {
 import { x25519 } from '@noble/curves/ed25519.js';
 
 /** Generic error message for all V2 failures */
-export {};
 const GENERIC_ERROR = 'Sealed sender V2 operation failed';
 
 /**

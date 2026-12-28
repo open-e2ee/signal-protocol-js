@@ -16,13 +16,14 @@
  * Simulator uninstall behavior does not reliably match a physical device.
  * Integration environments should explicitly reset simulator state when
  * validating reinstall behavior.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/device`. This subpath is removed in v16.0.0.
  */
 
 /**
  * SecureStore key for persisting the device ID.
  * Its lifecycle is platform-dependent. See the module boundary above.
  */
-export {};
 export const DEVICE_ID_KEY = 'signal_device_id';
 
 /**

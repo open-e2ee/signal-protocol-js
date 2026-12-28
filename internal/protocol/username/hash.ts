@@ -13,7 +13,6 @@
 import { sha512 } from '@noble/hashes/sha2.js';
 import { bytesToScalarWide, RistrettoPoint } from '../zk/proofs/sho';
 import { generateRandomBytesSync } from '../../crypto/random';
-export {};
 const Fn = RistrettoPoint.Fn;
 
 // ---------------------------------------------------------------------------

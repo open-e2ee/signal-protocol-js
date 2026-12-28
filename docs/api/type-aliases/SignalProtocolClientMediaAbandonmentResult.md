@@ -4,6 +4,12 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientMediaAbandonmentResult
 
-# Type Alias: SignalProtocolClientMediaAbandonmentResult
+# ~~Type Alias: SignalProtocolClientMediaAbandonmentResult~~
 
-> **SignalProtocolClientMediaAbandonmentResult** = \{ `jobId`: `string`; `status`: `"abandoned"` \| `"pending"` \| `"not-found"`; \} \| \{ `attachment`: [`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md); `jobId`: `string`; `status`: `"completed"`; \}
+> **SignalProtocolClientMediaAbandonmentResult** = \{ `jobId`: `string`; `status`: `"abandoned"` \| `"pending"` \| `"not-found"`; \} \| \{ `attachment`: [`MediaAttachmentPointer`](../interfaces/MediaAttachmentPointer.md); `jobId`: `string`; `status`: `"completed"`; \}
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.

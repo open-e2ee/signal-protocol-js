@@ -1,7 +1,4 @@
-import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { inMemoryStore } from '@open-e2ee/signal-protocol-sdk/local/store/memory';
 import { indexedDbStore } from '@open-e2ee/signal-protocol-sdk/local/store/web';
 
@@ -24,18 +21,18 @@ async function start(): Promise<void> {
   // Alice keeps her state in IndexedDB, so she keeps her Sandbox account
   // across page loads. One origin holds one IndexedDB identity.
   const aliceStorage = await indexedDbStore();
-  const alice = await createHostedSignalProtocolClient({
-    adapters: { storage: aliceStorage },
+  const alice = await createRelayClient({
+    storage: aliceStorage,
     // Sandbox only. A Production environment needs an explicit identity mode.
-    hosted: { relayUrl, getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(aliceStorage) },
+    relay: { url: relayUrl, getIdentityAssertion: sandboxIdentity(aliceStorage) },
   });
 
   // Bob keeps his state in memory, so each page load creates a new Sandbox
   // account for Bob.
   const bobStorage = inMemoryStore();
-  const bob = await createHostedSignalProtocolClient({
-    adapters: { storage: bobStorage },
-    hosted: { relayUrl, getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(bobStorage) },
+  const bob = await createRelayClient({
+    storage: bobStorage,
+    relay: { url: relayUrl, getIdentityAssertion: sandboxIdentity(bobStorage) },
   });
 
   log(`Alice: ${alice.userId}`);

@@ -12,7 +12,6 @@
  */
 
 import { defaultSignalProtocolLogger, type Logger } from '../../logger';
-import { getErrorMessage } from '../../utils/errors';
 import {
   performPQXDH as pqxdhKeyAgreement,
   performPQXDHResponder as pqxdhResponderKeyAgreement,
@@ -47,7 +46,6 @@ import { encodeCompositeIdentityV1 } from '../../keys/identity';
 /**
  * Options for key agreement operations
  */
-export {};
 export interface KeyAgreementOptions {
   /** Protocol strategy configuration */
   protocolStrategy?: ProtocolStrategyConfig;
@@ -233,7 +231,7 @@ function invokeProtocolCallback(
     } catch (error) {
       logger.warn('Protocol selection callback failed', {
         category: 'E2EE',
-        data: { error: getErrorMessage(error) },
+        data: { error: (error instanceof Error ? error.message : String(error)) },
       });
     }
   }

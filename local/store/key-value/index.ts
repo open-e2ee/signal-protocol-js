@@ -9,12 +9,17 @@
  * injected backend, so verify the backend with the exported
  * backend-conformance kit (`assertBackendConformance`).
  */
-export {};
 import { KeyValueSignalProtocolStore } from './adapter';
 import type { KeyValueSignalProtocolStoreOptions } from './adapter';
 
-export { KeyValueSignalProtocolStore } from './adapter';
-export type { KeyValueSignalProtocolStoreOptions } from './adapter';
+export {
+  KeyValueSignalProtocolStore,
+  KeyValueSignalProtocolStore as KeyValueStore,
+} from './adapter';
+export type {
+  KeyValueSignalProtocolStoreOptions,
+  KeyValueSignalProtocolStoreOptions as KeyValueStoreOptions,
+} from './adapter';
 export type { KeyValueOperation, KeyValueStorage } from './storage';
 export { createTransactionalKeyValueBackend } from './transactional-backend';
 export type { KeyValueReader, TransactionalKeyValueEngine } from './transactional-backend';

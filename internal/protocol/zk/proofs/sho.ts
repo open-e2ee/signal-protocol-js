@@ -15,7 +15,6 @@
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ristretto255, ristretto255_hasher } from '@noble/curves/ed25519.js';
-export {};
 const HASH_LEN = 32;
 
 export interface RistrettoPoint {

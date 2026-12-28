@@ -28,7 +28,6 @@ import { asBase64 } from '../types/utils';
 // ============================================================================
 
 /** Profile key size in bytes (AES-256) */
-export {};
 export const PROFILE_KEY_SIZE = AES_256_KEY_BYTES; // 32 bytes
 
 /** Nonce size for AES-GCM */

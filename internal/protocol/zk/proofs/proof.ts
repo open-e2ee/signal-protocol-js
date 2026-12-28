@@ -13,7 +13,6 @@ import { bytesToScalarCanonical, scalarToBytes } from './sho';
  * challenge: the Fiat-Shamir challenge scalar
  * response: the response scalars (one per witness variable)
  */
-export {};
 export interface Proof {
   challenge: bigint;
   response: bigint[];

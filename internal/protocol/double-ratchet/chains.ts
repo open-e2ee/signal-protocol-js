@@ -13,7 +13,6 @@ import {
   kdfChainKey,
   bytesToBase64,
   base64ToBytes,
-  secureZero,
   secureZeroBytes,
 } from '../../crypto';
 import type { Base64 } from '../../../types';
@@ -26,7 +25,6 @@ import type { ReceiverChain } from '../../../types/session';
  * Maximum safe message counter value.
  * Beyond this, JavaScript number precision is not guaranteed.
  */
-export {};
 const MAX_MESSAGE_COUNTER = Number.MAX_SAFE_INTEGER - 1;
 
 /**
@@ -307,10 +305,6 @@ export function cleanupExpiredKeys(
       // Remove expired keys (in reverse order to preserve indices)
       for (let i = keysToRemove.length - 1; i >= 0; i--) {
         const keyIdx = keysToRemove[i]!;
-        const key = chain.messageKeys[keyIdx];
-        if (key) {
-          secureZero(key.seed);
-        }
         chain.messageKeys.splice(keyIdx, 1);
         removedKeyCount++;
       }
@@ -379,10 +373,6 @@ export function getOrCreateReceiverChain(
     if (state.receiverChains.length >= MAX_RECEIVER_CHAINS) {
       const removed = state.receiverChains.shift();
       if (removed) {
-        // Securely zero removed chain's message keys
-        for (const key of removed.messageKeys) {
-          secureZero(key.seed);
-        }
         logger.debug('Evicted oldest receiver chain (MAX_RECEIVER_CHAINS reached)', {
           category: 'E2EE',
           data: {
@@ -452,7 +442,6 @@ function evictLowestIndex(chain: ReceiverChain): number | undefined {
     if (chain.messageKeys[i]!.index < chain.messageKeys[lowest]!.index) lowest = i;
   }
   const [evicted] = chain.messageKeys.splice(lowest, 1);
-  if (evicted) secureZero(evicted.seed);
   return evicted?.index;
 }
 

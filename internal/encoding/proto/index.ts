@@ -18,7 +18,6 @@
  */
 
 // Primitives
-export {};
 export {
   WIRE_TYPE_VARINT,
   WIRE_TYPE_LENGTH_DELIMITED,

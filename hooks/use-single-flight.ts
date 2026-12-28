@@ -27,7 +27,6 @@ import { useCallback, useRef } from 'react';
  * @param fn - Async function to wrap
  * @returns Wrapped function with single-flight behavior
  */
-export {};
 export function useSingleFlight<Args extends unknown[], Result>(
   fn: (...args: Args) => Promise<Result>
 ): (...args: Args) => Promise<Result> {

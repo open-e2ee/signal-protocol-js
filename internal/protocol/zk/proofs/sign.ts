@@ -12,17 +12,6 @@ import { PointArgs } from './args';
 import { Statement } from './statement';
 
 /**
- * Sign a message with a Schnorr signature (ZK proof of knowledge of discrete log).
- *
- * @param privateKey The signing private key (scalar)
- * @param publicKey The corresponding public key (point = privateKey * G)
- * @param message The message to sign
- * @param randomness 32 bytes of randomness
- * @returns Signature bytes (64 bytes: 32 challenge + 32 response)
- */
-export {};
-
-/**
  * Verify a Schnorr signature.
  *
  * @param signature Schnorr signature bytes

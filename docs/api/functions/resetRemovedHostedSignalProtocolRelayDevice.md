@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / resetRemovedHostedSignalProtocolRelayDevice
 
-# Function: resetRemovedHostedSignalProtocolRelayDevice()
+# ~~Function: resetRemovedHostedSignalProtocolRelayDevice()~~
 
 > **resetRemovedHostedSignalProtocolRelayDevice**(`options`): `Promise`\<`void`\>
 

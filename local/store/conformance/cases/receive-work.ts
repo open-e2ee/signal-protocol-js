@@ -51,13 +51,17 @@ function listedRecords(): ReceiveWorkRecord[] {
   const records: ReceiveWorkRecord[] = [];
   for (let index = 0; index < LISTED_RECORDS; index += 1) {
     const stage = stages[index % stages.length];
+    const common = {
+      arrivalSeq: Math.floor(((index * 53) % LISTED_RECORDS) / 3) + 1,
+      dueAt: 1_000 + (index % 5) * 100,
+    };
     records.push(
-      receiveWork('conformance-list-' + ((index * 37) % LISTED_RECORDS), {
-        arrivalSeq: Math.floor(((index * 53) % LISTED_RECORDS) / 3) + 1,
-        stage: stage,
-        dueAt: 1_000 + (index % 5) * 100,
-        plaintext: stage === 'receipt-due' ? undefined : 'listed content ' + index,
-      })
+      receiveWork(
+        'conformance-list-' + ((index * 37) % LISTED_RECORDS),
+        stage === 'receipt-due'
+          ? { ...common, stage }
+          : { ...common, stage, plaintext: 'listed content ' + index }
+      )
     );
   }
   return records;

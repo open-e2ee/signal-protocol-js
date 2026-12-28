@@ -80,6 +80,7 @@ const PLATFORM_BOUND = new Map([
   ['./remote/signal-relay/convex', 'convex — Convex-backed relay adapter'],
   ['./remote/object-store/convex-r2/server', '@convex-dev/r2 — Convex R2 server half'],
   ['./hooks', 'react — React hooks, unusable without a renderer'],
+  ['./hooks/react-native', 'react, react-native — React Native AppState/Platform lifecycle hooks'],
   ['./local/store/expo', 'expo-sqlite — Expo SQLite-backed store'],
   ['./local/store/react-native', '@op-engineering/op-sqlite, react-native-keychain — bare React Native SQLite store'],
   ['./local/store/web', 'idb — IndexedDB-backed store'],
@@ -100,6 +101,7 @@ const PLATFORM_BOUND = new Map([
 const TYPE_BOUND = new Map([
   ['./convex.config', 'convex — Convex component definition'],
   ['./profile', 'convex — the profile service operations take a Convex client and API'],
+  ['./profile/convex', 'convex — Convex-backed profile rotation and upload operations'],
   ['./remote/object-store/convex-r2', 'convex — Convex R2 client half'],
   ['./remote/object-store/convex-r2/server', 'convex — Convex R2 server half'],
   ['./remote/signal-relay/convex', 'convex — Convex-backed relay adapter'],
@@ -166,6 +168,7 @@ const ENTRY_GUIDES = new Map([
   ['./device/lifecycle', 'device/README.md'],
   ['./device/react-native', 'device/README.md'],
   ['./hooks', 'hooks/README.md'],
+  ['./hooks/react-native', 'hooks/README.md'],
   ['./local/store', 'local/store/README.md'],
   ['./local/store/expo', 'local/store/expo/README.md'],
   ['./local/store/key-value', 'local/store/key-value/README.md'],

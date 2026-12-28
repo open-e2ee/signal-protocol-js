@@ -1,9 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelayMemberIdentity,
-} from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient } from '@open-e2ee/signal-protocol-sdk/relay';
 import {
   issueIdentityAssertion,
   resolveMembers,
@@ -45,11 +42,11 @@ async function connectMember(subject: string) {
     vault: fileVault(join(dataDirectory, `${subject}-vault.json`)),
   });
   try {
-    const client = await createHostedSignalProtocolClient({
-      adapters: { storage },
+    const client = await createRelayClient({
+      storage,
       protocol: { contentRecovery: { mode: 'off' } },
-      hosted: {
-        relayUrl: signalRelayUrl,
+      relay: {
+        url: signalRelayUrl,
         getIdentityAssertion: (request) =>
           issueIdentityAssertion({
             privateKey,
@@ -73,7 +70,7 @@ const alice = await connectMember('user_alice');
 const bob = await connectMember('user_bob');
 
 try {
-  const aliceMembers = hostedSignalProtocolRelayMemberIdentity(alice.client);
+  const aliceMembers = alice.client.members;
   console.log('Relay scope ID:', aliceMembers.signalRelayScopeId);
   console.log('Alice currentMember():', await aliceMembers.currentMember());
 

@@ -11,10 +11,18 @@ It also defines the vocabulary the rest of the documentation assumes.
 
 ## Core model
 
-- `createHostedSignalProtocolClient()` connects to the OpenE2EE Signal Protocol Relay.
-- `resumeHostedSignalProtocolClient()` requires existing permanent Signal identity keys, device-authentication authority and an active OpenE2EE Signal Protocol Relay device session. It never requests a provider assertion or registers a replacement.
-- `createSignalProtocolClient()` composes an application-owned client transport.
-- `DefaultSignalProtocolClient` is the class the factory returns. `SignalProtocolClient` is its interface.
+- `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay` connects to
+  the OpenE2EE Signal Protocol Relay and returns a `RelayClient` with typed
+  facets (`devices`, `presence`, `members`, `push`).
+- `resumeRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay` requires
+  existing permanent Signal identity keys, device-authentication authority and
+  an active OpenE2EE Signal Protocol Relay device session. It never requests a
+  provider assertion or registers a replacement.
+- `createSignalProtocolClient()` from the package root composes an
+  application-owned client transport and returns a `SignalProtocolClient`.
+- Root aliases `createHostedSignalProtocolClient()`,
+  `resumeHostedSignalProtocolClient()`, and `DefaultSignalProtocolClient` remain
+  available as `@deprecated` exports in `15.x` and are removed in `v16.0.0`.
 - Every client requires `storage`, which owns local encryption state for one
   user/device.
 - `relay` is optional for local development. Real messaging apps use it for
@@ -37,10 +45,10 @@ For a production app, the normal startup shape is:
 
 1. Configure a Relay project and identity provider in the OpenE2EE Console.
 2. Open device-local storage for the signed-in user.
-3. Create the client with `createHostedSignalProtocolClient()`.
+3. Create the client with `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay`.
 4. Register receive hooks and start relay subscription delivery.
 
-`createHostedSignalProtocolClient()` registers the device and publishes its public prekeys.
+`createRelayClient()` registers the device and publishes its public prekeys.
 
 ## Root package
 
@@ -50,7 +58,6 @@ Use the root package for core portable APIs:
 ```ts
 import {
   SignalProtocolClient,
-  createHostedSignalProtocolClient,
   createSignalProtocolClient,
   ProtocolAddress,
   BraidPolicy,
@@ -59,6 +66,7 @@ import {
   safety,
   encoding,
 } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 ```
 
 The root package intentionally does not re-export platform-bound adapters like
@@ -72,40 +80,49 @@ issuers remain outside the published SDK.
 
 ## Integration subpaths
 
+The `15.5.0` public package exposes 61 integration subpaths (63 `exports` entries
+including `.` and `./package.json`). Subpaths marked `(deprecated in 15.x; removed
+in v16.0.0)` remain available during `15.x` with their symbols consolidated onto
+the canonical replacement subpaths.
+
+- `@open-e2ee/signal-protocol-sdk/relay`
+- `@open-e2ee/signal-protocol-sdk/attachments`
 - `@open-e2ee/signal-protocol-sdk/remote/signal-relay`
-- `@open-e2ee/signal-protocol-sdk/remote/signal-relay/types`
+- `@open-e2ee/signal-protocol-sdk/remote/signal-relay/types` (deprecated in 15.x; import from `/remote/signal-relay`)
 - `@open-e2ee/signal-protocol-sdk/remote/object-store`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/convex-r2`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/s3`
 - `@open-e2ee/signal-protocol-sdk/client`
-- `@open-e2ee/signal-protocol-sdk/client/config`
-- `@open-e2ee/signal-protocol-sdk/client/compose`
-- `@open-e2ee/signal-protocol-sdk/client/constants`
-- `@open-e2ee/signal-protocol-sdk/client/endorsement-manager`
-- `@open-e2ee/signal-protocol-sdk/client/headless`
-- `@open-e2ee/signal-protocol-sdk/client/types`
+- `@open-e2ee/signal-protocol-sdk/client/config` (deprecated in 15.x; import from `/client`)
+- `@open-e2ee/signal-protocol-sdk/client/compose` (deprecated in 15.x; import from `/client`)
+- `@open-e2ee/signal-protocol-sdk/client/constants` (deprecated in 15.x; import from `/client`)
+- `@open-e2ee/signal-protocol-sdk/client/endorsement-manager` (deprecated in 15.x; import from `/client`)
+- `@open-e2ee/signal-protocol-sdk/client/headless` (deprecated in 15.x; import from `/client`)
+- `@open-e2ee/signal-protocol-sdk/client/types` (deprecated in 15.x; import from `/client`)
 - `@open-e2ee/signal-protocol-sdk/device`
-- `@open-e2ee/signal-protocol-sdk/device/constants`
-- `@open-e2ee/signal-protocol-sdk/device/device-id`
+- `@open-e2ee/signal-protocol-sdk/device/constants` (deprecated in 15.x; import from `/device`)
+- `@open-e2ee/signal-protocol-sdk/device/device-id` (deprecated in 15.x; import from `/device`)
 - `@open-e2ee/signal-protocol-sdk/device/expo`
-- `@open-e2ee/signal-protocol-sdk/device/lifecycle`
+- `@open-e2ee/signal-protocol-sdk/device/lifecycle` (deprecated in 15.x; import from `/device`)
 - `@open-e2ee/signal-protocol-sdk/device/react-native`
 - `@open-e2ee/signal-protocol-sdk/encoding`
-- `@open-e2ee/signal-protocol-sdk/encoding/hex`
-- `@open-e2ee/signal-protocol-sdk/files`
+- `@open-e2ee/signal-protocol-sdk/encoding/hex` (deprecated in 15.x; import from `/encoding`)
+- `@open-e2ee/signal-protocol-sdk/files` (deprecated in 15.x; import from `/attachments`)
 - `@open-e2ee/signal-protocol-sdk/groups`
 - `@open-e2ee/signal-protocol-sdk/hooks`
+- `@open-e2ee/signal-protocol-sdk/hooks/react-native`
 - `@open-e2ee/signal-protocol-sdk/identity/server`
 - `@open-e2ee/signal-protocol-sdk/keys`
-- `@open-e2ee/signal-protocol-sdk/keys/generation`
-- `@open-e2ee/signal-protocol-sdk/keys/types`
+- `@open-e2ee/signal-protocol-sdk/keys/generation` (deprecated in 15.x; import from `/keys`)
+- `@open-e2ee/signal-protocol-sdk/keys/types` (deprecated in 15.x; import from `/keys`)
 - `@open-e2ee/signal-protocol-sdk/logger`
-- `@open-e2ee/signal-protocol-sdk/media`
+- `@open-e2ee/signal-protocol-sdk/media` (deprecated in 15.x; import from `/attachments`)
 - `@open-e2ee/signal-protocol-sdk/blocking`
 - `@open-e2ee/signal-protocol-sdk/profile`
+- `@open-e2ee/signal-protocol-sdk/profile/convex`
 - `@open-e2ee/signal-protocol-sdk/safety`
 - `@open-e2ee/signal-protocol-sdk/sealed-sender`
-- `@open-e2ee/signal-protocol-sdk/server-clock`
+- `@open-e2ee/signal-protocol-sdk/server-clock` (deprecated in 15.x; removed in v16.0.0)
 - `@open-e2ee/signal-protocol-sdk/local/store`
 - `@open-e2ee/signal-protocol-sdk/local/store/expo`
 - `@open-e2ee/signal-protocol-sdk/local/store/key-value`
@@ -121,12 +138,12 @@ issuers remain outside the published SDK.
 - `@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store`
 - `@open-e2ee/signal-protocol-sdk/local/vault/react-native-keychain`
 - `@open-e2ee/signal-protocol-sdk/types`
-- `@open-e2ee/signal-protocol-sdk/types/address`
-- `@open-e2ee/signal-protocol-sdk/types/messages`
-- `@open-e2ee/signal-protocol-sdk/types/utils`
+- `@open-e2ee/signal-protocol-sdk/types/address` (deprecated in 15.x; import from `/types`)
+- `@open-e2ee/signal-protocol-sdk/types/messages` (deprecated in 15.x; import from `/types`)
+- `@open-e2ee/signal-protocol-sdk/types/utils` (deprecated in 15.x; import from `/encoding` or `/types`)
 - `@open-e2ee/signal-protocol-sdk/username`
-- `@open-e2ee/signal-protocol-sdk/username/link`
-- `@open-e2ee/signal-protocol-sdk/utils/retry`
+- `@open-e2ee/signal-protocol-sdk/username/link` (deprecated in 15.x; import from `/username`)
+- `@open-e2ee/signal-protocol-sdk/utils/retry` (deprecated in 15.x; import from `/client`)
 - `@open-e2ee/signal-protocol-sdk/zk/groups`
 - `@open-e2ee/signal-protocol-sdk/zk/credentials`
 
@@ -156,9 +173,10 @@ deliberate removals for major releases with explicit migration instructions.
 
 ### Relay implementations
 
-- `createHostedSignalProtocolClient()` from the package root for the OpenE2EE
-  Signal Protocol Relay
-- custom implementations via `SignalProtocolRelayServer`
+- `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay` for the
+  OpenE2EE Signal Protocol Relay
+- custom implementations via `SignalProtocolRelayServer` (`RelayServer` on
+  `@open-e2ee/signal-protocol-sdk/remote/signal-relay`)
 
 ### Storage implementations
 
@@ -215,15 +233,18 @@ owns encryption, digest verification, retry decisions, and pointer metadata.
 
 Object stores can return signed upload headers, and stores that return
 `protocol: 'tus'` automatically use the built-in resumable TUS transfer helper.
-You can also pass `media.createTusMediaAttachmentTransfer()` explicitly when
-your app wants to tune the TUS fetch implementation or chunk size. Download
-credentials can also return signed headers.
+You can also pass `createTusAttachmentTransfer()` from
+`@open-e2ee/signal-protocol-sdk/attachments` explicitly when your app wants to
+tune the TUS fetch implementation or chunk size. Download credentials can also
+return signed headers.
 
-For JavaScript runtimes that need resumable downloads, use `media.createByteRangeMediaAttachmentTransfer()`. It
-makes strict HTTP range requests, validates `Content-Range`, and persists
-checkpoints. It resumes only when your app provides a partial-byte store for the
-previous ciphertext prefix. Native background download integrations should
-implement the same `MediaAttachmentTransfer` seam.
+For JavaScript runtimes that need resumable downloads, use
+`createByteRangeAttachmentTransfer()` from
+`@open-e2ee/signal-protocol-sdk/attachments`. It makes strict HTTP range
+requests, validates `Content-Range`, and persists checkpoints. It resumes only
+when your app provides a partial-byte store for the previous ciphertext prefix.
+Native background download integrations should implement the same
+`AttachmentTransfer` seam.
 
 ## Design notes
 
@@ -245,14 +266,16 @@ implement the same `MediaAttachmentTransfer` seam.
 
 ## Module guides
 
+- [OpenE2EE Signal Protocol Relay client](../relay/README.md)
+- [Encrypted attachments](../attachments/README.md)
 - [Client](../client/README.md)
 - [Device lifecycle, linking, and transfer](../device/README.md)
 - [Keys and identity](../keys/README.md)
 - [Local stores](../local/store/README.md)
 - [Local secret vault](../local/vault/README.md)
 - [Relay and remote object store](../remote/README.md)
-- [Encrypted media](../media/README.md)
-- [Encrypted files](../files/README.md)
+- [Encrypted media (deprecated)](../media/README.md)
+- [Encrypted files (deprecated)](../files/README.md)
 - [Groups](../groups/README.md)
 - [Safety numbers](../safety/README.md)
 - [Encrypted profiles](../profile/README.md)
@@ -266,11 +289,12 @@ implement the same `MediaAttachmentTransfer` seam.
 
 ## Resume an existing Relay device
 
-Use `resumeHostedSignalProtocolClient({ adapters: { storage }, hosted: { relayUrl: signalRelayUrl } })`
-when the application must preserve the device already held by its open store.
+Use `resumeRelayClient({ storage, relay: { url: signalRelayUrl } })` from
+`@open-e2ee/signal-protocol-sdk/relay` when the application must preserve the
+device already held by its open store.
 The SDK refuses missing, unreadable or changed required identity state. It never
 falls back to registration, recovery or device linking. The default
-`createHostedSignalProtocolClient()` behavior stays the same.
+`createRelayClient()` behavior stays the same.
 
 A successful resume renews and persists the authenticated device token. Normal
 prekey maintenance and client startup, including automatic subscription when
@@ -278,7 +302,7 @@ the application configures receive hooks, still run. This API does not promise a
 store or prove that the store contains every historical message/key.
 
 The application owns the store and must not use it concurrently. A
-`HostedSignalProtocolRelayResumeError` with `cleanupPending` retains a client that has not
+`RelayResumeError` (`HostedSignalProtocolRelayResumeError`) with `cleanupPending` retains a client that has not
 completed `stop()`. Keep that error and call `retryCleanup()` only when cleanup is
 selected. This retries the held stop, never resume or registration, and never
 closes the application store. Preserve unresolved application operation state.

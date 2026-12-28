@@ -38,7 +38,6 @@ import type { CompositeIdentityV1, PublicKey } from '../keys';
  * Provides additional details about where and why an error occurred,
  * making debugging and user messaging easier.
  */
-export {};
 export interface EncryptionErrorContext {
   /** The protocol address involved in the error (if applicable) */
   address?: ProtocolAddress;

@@ -1,6 +1,6 @@
 # Run the Signal Protocol SDK examples
 
-<!-- Reviewed 2026-12-23 -->
+<!-- Reviewed 2026-12-28 -->
 
 Start with the [local Node quickstart](../examples/node-signal-relay-quickstart/README.md).
 After the install, `npm run local` works offline without an account.
@@ -11,8 +11,8 @@ Alice and Bob keep their session when you restart the program.
 Use the [Node.js app](#nodejs) to send through the OpenE2EE Signal Protocol Relay from a terminal.
 Use [Vite](#browser-with-vite) to compare browser stores, [Expo](#expo) for chat on two devices, or [Electron](#electron) for desktop key storage.
 
-These hosted examples use
-`hostedSignalProtocolRelaySandboxIdentity()`, which works only in a Sandbox
+These hosted examples use `sandboxIdentity()` from
+`@open-e2ee/signal-protocol-sdk/relay`, which works only in a Sandbox
 environment. Use test data only.
 
 ## Set up one app
@@ -74,7 +74,7 @@ keeps the key on the same disk as the database. The example disables content rec
 
 <!-- doc-snippet:skip requires-node-example-and-sandbox -->
 ```ts
-import { createHostedSignalProtocolClient, hostedSignalProtocolRelaySandboxIdentity } from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { nodeStore } from '@open-e2ee/signal-protocol-sdk/local/store/node';
 import { fileVault } from './file-vault.ts';
 
@@ -85,12 +85,12 @@ const storage = await nodeStore({
   directory: '.data/alice',
   vault: fileVault('.data/alice-vault.json'),
 });
-const client = await createHostedSignalProtocolClient({
-  adapters: { storage },
+const client = await createRelayClient({
+  storage,
   protocol: { contentRecovery: { mode: 'off' } },
-  hosted: {
-    relayUrl,
-    getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+  relay: {
+    url: relayUrl,
+    getIdentityAssertion: sandboxIdentity(storage),
   },
 });
 ```
@@ -106,15 +106,15 @@ Bob uses `inMemoryStore()`. Each reload creates a new Sandbox test account for B
 
 <!-- doc-snippet:skip requires-vite-and-sandbox -->
 ```ts
-import { createHostedSignalProtocolClient, hostedSignalProtocolRelaySandboxIdentity } from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { indexedDbStore } from '@open-e2ee/signal-protocol-sdk/local/store/web';
 
 const storage = await indexedDbStore();
-const alice = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl: import.meta.env.VITE_OPEN_E2EE_SIGNAL_RELAY_URL,
-    getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+const alice = await createRelayClient({
+  storage,
+  relay: {
+    url: import.meta.env.VITE_OPEN_E2EE_SIGNAL_RELAY_URL,
+    getIdentityAssertion: sandboxIdentity(storage),
   },
 });
 ```
@@ -136,19 +136,19 @@ opens the store inside an async function. Expo SecureStore holds the database ke
 
 <!-- doc-snippet:skip requires-native-expo-and-sandbox -->
 ```ts
-import { createHostedSignalProtocolClient, hostedSignalProtocolRelaySandboxIdentity } from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
-import { ExpoSecureStoreSignalProtocolSecretVault } from '@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store';
+import { SecureStoreVault } from '@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store';
 
 async function openClient() {
   const relayUrl = process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL;
   if (!relayUrl) throw new Error('Set the Sandbox URL in .env.local');
-  const storage = await expoStore({ vault: new ExpoSecureStoreSignalProtocolSecretVault() });
-  const client = await createHostedSignalProtocolClient({
-    adapters: { storage },
-    hosted: {
-      relayUrl,
-      getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+  const storage = await expoStore({ vault: new SecureStoreVault() });
+  const client = await createRelayClient({
+    storage,
+    relay: {
+      url: relayUrl,
+      getIdentityAssertion: sandboxIdentity(storage),
     },
   });
   return { client, storage };
@@ -169,9 +169,9 @@ For each account, the vault uses `safeStorage` to encrypt the database key befor
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, safeStorage } from 'electron';
-import { createHostedSignalProtocolClient, hostedSignalProtocolRelaySandboxIdentity } from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { nodeStore } from '@open-e2ee/signal-protocol-sdk/local/store/node';
-import { ElectronSafeStorageSignalProtocolSecretVault } from '@open-e2ee/signal-protocol-sdk/local/vault/electron-safe-storage';
+import { SafeStorageVault } from '@open-e2ee/signal-protocol-sdk/local/vault/electron-safe-storage';
 
 process.loadEnvFile(join(app.getAppPath(), '.env.local'));
 const relayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL;
@@ -179,16 +179,16 @@ if (!relayUrl) throw new Error('Set the Sandbox URL in .env.local');
 await app.whenReady();
 const directory = join(app.getPath('userData'), 'signal-protocol', 'alice');
 await mkdir(directory, { recursive: true });
-const vault = new ElectronSafeStorageSignalProtocolSecretVault({
+const vault = new SafeStorageVault({
   safeStorage,
   file: join(directory, 'vault.json'),
 });
 const storage = await nodeStore({ directory: join(directory, 'store'), vault });
-const client = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl,
-    getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+const client = await createRelayClient({
+  storage,
+  relay: {
+    url: relayUrl,
+    getIdentityAssertion: sandboxIdentity(storage),
   },
 });
 ```
@@ -196,7 +196,7 @@ const client = await createHostedSignalProtocolClient({
 ## Move to Production
 
 Choose the [identity mode](https://docs.open-e2ee.dev/signal-relay/identity) for your Production environment.
-For device-owned identity, use `hostedSignalProtocolRelayDeviceOwnedIdentity(storage)`.
+For device-owned identity, use `deviceOwnedIdentity(storage)` from `@open-e2ee/signal-protocol-sdk/relay`.
 For application-bound identity, supply the signed-in user’s assertion through `getIdentityAssertion`.
 
 For a custom-token ES256 profile, follow the [Node setup instructions](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/node-signal-relay-quickstart#production-and-member-identity).

@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / isGroupId
 
-# Function: isGroupId()
+# ~~Function: isGroupId()~~
 
 > **isGroupId**(`id`): `id is GroupId`
 

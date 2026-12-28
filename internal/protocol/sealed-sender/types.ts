@@ -23,7 +23,6 @@ import { ContentHint } from '../../../types/messages';
  * Trust chain: trust_root signs certificateBytes.
  *
  */
-export {};
 export interface ServerCertificate {
   /**
    * Server key identifier.

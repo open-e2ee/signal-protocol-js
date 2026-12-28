@@ -13,7 +13,6 @@ import {
 import { ServerRootPublicKey } from '../protocol/zk/credentials/endorsements';
 import { RistrettoPoint } from '../protocol/zk/proofs/sho';
 
-export {};
 
 /** Current serialized group trust-root format. */
 export const GROUP_TRUST_ROOT_VERSION = 1;

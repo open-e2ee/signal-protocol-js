@@ -57,3 +57,5 @@ export class ExpoSecureStoreSignalProtocolSecretVault implements SignalProtocolL
     await SecureStore.deleteItemAsync(name, SIGNAL_PROTOCOL_SECURE_STORE_OPTIONS);
   }
 }
+
+export { ExpoSecureStoreSignalProtocolSecretVault as SecureStoreVault };

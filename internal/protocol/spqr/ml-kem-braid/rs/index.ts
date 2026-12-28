@@ -34,7 +34,6 @@
 // =============================================================================
 // Types (from codec.ts)
 // =============================================================================
-export {};
 export type {
   Decoder,
   Encoder,
@@ -74,7 +73,7 @@ export {
 } from './galois';
 
 // =============================================================================
-// Math Operations (Lagrange + Polynomial)
+// Math Operations (Lagrange)
 // =============================================================================
 
 export {
@@ -83,7 +82,4 @@ export {
   interpolateAt,
   LagrangeInterpolator,
   PRECOMPUTED_SIZES,
-  recoverMissingShards,
 } from './lagrange';
-
-export { Polynomial } from './polynomial';

@@ -39,7 +39,6 @@ import {
  *
  * This allows passing validated SessionState directly to double-ratchet functions.
  */
-export {};
 export type ValidatedSessionState = SessionState & {
   DHs: NonNullable<SessionState['DHs']>;
   DHr: NonNullable<SessionState['DHr']>;

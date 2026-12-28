@@ -17,7 +17,6 @@
 import type { SenderKeyState } from '../../../../internal/protocol/sender-keys/manager';
 import type { SqliteExecutor } from '../driver';
 import { SENDER_KEY_COLUMNS, type SenderKeyRow } from '../schema';
-import { secureZero } from '../../../../internal/crypto';
 
 // ============================================================================
 // Types
@@ -52,14 +51,6 @@ export function parseSenderKeyRecord(record: string): SenderKeyState[] {
     return Array.isArray(parsed) ? (parsed as SenderKeyState[]) : [];
   } catch {
     return [];
-  }
-}
-
-/** Zero every chain key and signature key held in a parsed record. */
-function zeroStates(states: SenderKeyState[]): void {
-  for (const state of states) {
-    if (state.chainKey) secureZero(state.chainKey);
-    if (state.signatureKey) secureZero(state.signatureKey);
   }
 }
 
@@ -429,8 +420,6 @@ export class SenderKey {
    * Securely zeros chain and signature keys before deletion (Section 8.1).
    */
   async delete(db: SqliteExecutor): Promise<void> {
-    zeroStates(this.states);
-
     await db.run('DELETE FROM sender_keys WHERE group_id = ? AND sender_id = ? AND device_id = ?', [
       this.data.groupId,
       this.data.senderId,

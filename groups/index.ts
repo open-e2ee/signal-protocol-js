@@ -5,7 +5,6 @@
  * supported import surface for app code instead of internal groups modules.
  */
 
-export {};
 export { GROUP_ID_PREFIX, isGroupId, createGroupId, extractGroupId } from '../internal/groups';
 export type { GroupId } from '../internal/groups';
 
@@ -50,3 +49,4 @@ export type {
   GroupRecordSource,
   GroupUnverifiedOrigin,
 } from '../internal/groups';
+export type { GroupAuthorization } from '../internal/groups/manager-types';

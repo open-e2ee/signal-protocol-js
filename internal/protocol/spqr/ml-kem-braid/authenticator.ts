@@ -102,7 +102,6 @@ import { constantTimeEqual, secureZeroBytes } from '../../../crypto';
  * The authenticator provides per-epoch MACs for headers and ciphertexts,
  * preventing forgery and epoch confusion attacks.
  */
-export {};
 export class RatchetedAuthenticator implements Authenticator {
   /**
    * Initialize authenticator for new session

@@ -4,58 +4,63 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayIdentityMigrationSnapshot
 
-# Interface: HostedSignalProtocolRelayIdentityMigrationSnapshot
+# ~~Interface: HostedSignalProtocolRelayIdentityMigrationSnapshot~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### accountPreserved
+### ~~accountPreserved~~
 
 > `readonly` **accountPreserved**: `true`
 
 ***
 
-### collision
+### ~~collision~~
 
 > `readonly` **collision**: `false`
 
 ***
 
-### expiresAt
+### ~~expiresAt~~
 
 > `readonly` **expiresAt**: `number`
 
 ***
 
-### manifestVersion
+### ~~manifestVersion~~
 
 > `readonly` **manifestVersion**: `number`
 
 ***
 
-### operationId
+### ~~operationId~~
 
 > `readonly` **operationId**: `string`
 
 ***
 
-### primaryProvider
+### ~~primaryProvider~~
 
 > `readonly` **primaryProvider**: [`IdentityAssertionProviderRole`](../type-aliases/IdentityAssertionProviderRole.md)
 
 ***
 
-### proof
+### ~~proof~~
 
 > `readonly` **proof**: `"active-device"` \| `"dual-assertion"`
 
 ***
 
-### rollbackDeadline?
+### ~~rollbackDeadline?~~
 
 > `readonly` `optional` **rollbackDeadline?**: `number`
 
 ***
 
-### state
+### ~~state~~
 
 > `readonly` **state**: [`HostedSignalProtocolRelayIdentityMigrationState`](../type-aliases/HostedSignalProtocolRelayIdentityMigrationState.md)

@@ -1,6 +1,6 @@
 # Examples
 
-<!-- Reviewed 2026-12-23 -->
+<!-- Reviewed 2026-12-28 -->
 
 Start with the [local Node quickstart](node-signal-relay-quickstart/README.md).
 Run `npm ci --ignore-scripts` and `npm run local` in that directory. Alice
@@ -9,10 +9,10 @@ Run it again to see the same two stores resume the session.
 
 ## Signal Protocol Relay quickstarts
 
-To deliver messages between devices, each app below offers a hosted example
-using `createHostedSignalProtocolClient()` with an OpenE2EE
-Signal Protocol Relay Sandbox environment (`oe new` writes the connection URL
-to `.env.local`).
+To deliver messages between devices, each app below offers a Relay example
+using `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay` with an
+OpenE2EE Signal Protocol Relay Sandbox environment (`oe new` writes the
+connection URL to `.env.local`).
 
 | Example | Platform | Store | Key custody |
 |---|---|---|---|
@@ -24,9 +24,10 @@ to `.env.local`).
 Each quickstart pins a published SDK version in its `package.json`.
 CI also checks the examples against the next SDK package before release.
 
-The default quickstarts use `hostedSignalProtocolRelaySandboxIdentity()`, which
-works only in Sandbox. For application-bound Production environments (custom
-tokens, Clerk, or Firebase), see
+The default quickstarts use `sandboxIdentity()` from
+`@open-e2ee/signal-protocol-sdk/relay`, which works only in Sandbox. For
+application-bound Production environments (custom tokens, Clerk, or Firebase),
+see
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity),
 [`identity/README.md`](../identity/README.md), and
 [`node-signal-relay-quickstart/src/member-identity.ts`](node-signal-relay-quickstart/src/member-identity.ts).

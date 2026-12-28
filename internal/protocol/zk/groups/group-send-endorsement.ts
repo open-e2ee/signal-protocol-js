@@ -29,7 +29,6 @@ import type { ServiceId } from './uid-struct';
 import { seedM1, calcM1 } from './uid-struct';
 
 import { type GroupSecretParams, SECONDS_PER_DAY } from './group-params';
-export {};
 const enc = new TextEncoder();
 
 // ---------------------------------------------------------------------------

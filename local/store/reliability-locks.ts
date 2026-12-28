@@ -3,10 +3,9 @@
  * reliability ledgers (`local/store/reliability.ts`).
  */
 
-import { createKeyedLocks, withKeyedLock } from '../../utils/keyed-lock';
-import { originLockScope, withOriginLock } from '../../utils/origin-lock';
+import { createKeyedLocks, withKeyedLock } from '../../internal/concurrency/keyed-lock';
+import { originLockScope, withOriginLock } from '../../internal/concurrency/origin-lock';
 
-export {};
 
 const DEFAULT_RELIABILITY_LOCK_TIMEOUT_MS = 30_000;
 const MAX_METADATA_CAS_ATTEMPTS = 32;

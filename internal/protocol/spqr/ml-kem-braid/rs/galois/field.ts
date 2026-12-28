@@ -21,7 +21,6 @@
  */
 
 // React Native development mode flag (tree-shaken in production)
-export {};
 declare const __DEV__: boolean | undefined;
 
 /**

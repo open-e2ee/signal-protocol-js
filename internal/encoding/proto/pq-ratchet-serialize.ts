@@ -44,7 +44,6 @@ import { MessageType } from '../../protocol/spqr/ml-kem-braid/types';
 // ============================================================================
 
 /** SPQR V1 version byte */
-export {};
 const VERSION_V1 = 0x01;
 
 /** Direct mode: ML-KEM-768 ciphertext only */

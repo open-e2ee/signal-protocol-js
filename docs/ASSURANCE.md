@@ -20,9 +20,9 @@ Most recent full run on 2026-12-28:
 
 | | |
 |---|---|
-| Test modules | 673 |
-| Test cases | 13,916 |
-| Passed | 13,912 |
+| Test modules | 677 |
+| Test cases | 13,776 |
+| Passed | 13,772 |
 | Skipped | 4 |
 | Failed | 0 |
 | Wall time | 158 s |

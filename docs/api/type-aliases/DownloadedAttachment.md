@@ -6,6 +6,6 @@
 
 # Type Alias: DownloadedAttachment
 
-> **DownloadedAttachment** = [`ResolvedMediaAttachment`](../namespaces/media/interfaces/ResolvedMediaAttachment.md)
+> **DownloadedAttachment** = [`ResolvedMediaAttachment`](../interfaces/ResolvedMediaAttachment.md)
 
 Result of downloading and decrypting an attachment pointer.

@@ -13,7 +13,6 @@ import { sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
 /**
  * SHA-512 hash output size in bytes
  */
-export {};
 export const SHA512_HASH_BYTES = 64;
 
 /**

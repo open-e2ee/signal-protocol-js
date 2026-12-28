@@ -4,7 +4,13 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientProcessPendingMediaOptions
 
-# Interface: SignalProtocolClientProcessPendingMediaOptions
+# ~~Interface: SignalProtocolClientProcessPendingMediaOptions~~
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.
 
 ## Extends
 
@@ -12,13 +18,13 @@
 
 ## Properties
 
-### limit?
+### ~~limit?~~
 
 > `optional` **limit?**: `number`
 
 ***
 
-### now?
+### ~~now?~~
 
 > `optional` **now?**: `number`
 
@@ -28,9 +34,9 @@
 
 ***
 
-### onCheckpoint?
+### ~~onCheckpoint?~~
 
-> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../namespaces/media/type-aliases/MediaAttachmentCheckpointCallback.md)
+> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../type-aliases/MediaAttachmentCheckpointCallback.md)
 
 #### Inherited from
 
@@ -38,9 +44,9 @@
 
 ***
 
-### onProgress?
+### ~~onProgress?~~
 
-> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../namespaces/media/type-aliases/MediaAttachmentProgressCallback.md)
+> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../type-aliases/MediaAttachmentProgressCallback.md)
 
 #### Inherited from
 
@@ -48,9 +54,9 @@
 
 ***
 
-### policy?
+### ~~policy?~~
 
-> `optional` **policy?**: [`MediaAttachmentPolicy`](../namespaces/media/interfaces/MediaAttachmentPolicy.md)
+> `optional` **policy?**: [`MediaAttachmentPolicy`](MediaAttachmentPolicy.md)
 
 #### Inherited from
 
@@ -58,9 +64,9 @@
 
 ***
 
-### retry?
+### ~~retry?~~
 
-> `optional` **retry?**: [`MediaAttachmentRetryOptions`](../namespaces/media/interfaces/MediaAttachmentRetryOptions.md)
+> `optional` **retry?**: [`MediaAttachmentRetryOptions`](MediaAttachmentRetryOptions.md)
 
 #### Inherited from
 
@@ -68,7 +74,7 @@
 
 ***
 
-### signal?
+### ~~signal?~~
 
 > `optional` **signal?**: `AbortSignal`
 
@@ -78,9 +84,9 @@
 
 ***
 
-### transfer?
+### ~~transfer?~~
 
-> `optional` **transfer?**: [`MediaAttachmentTransfer`](../namespaces/media/interfaces/MediaAttachmentTransfer.md)
+> `optional` **transfer?**: [`MediaAttachmentTransfer`](MediaAttachmentTransfer.md)
 
 #### Inherited from
 

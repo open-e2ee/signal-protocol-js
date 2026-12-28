@@ -4,6 +4,8 @@
  * Provides non-hook access to device ID for use in classes and utilities.
  * Reads the local secret vault that the application passes to
  * DeviceLifecycleManager.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/device`. This subpath is removed in v16.0.0.
  */
 
 import { resolveSignalProtocolLogger, type Logger } from '../logger';
@@ -11,7 +13,6 @@ import { DEVICE_ID_KEY, DEFAULT_DEVICE_ID, MAX_DEVICES } from './constants';
 import type { SignalProtocolLocalSecretVault } from '../types/api';
 import { requireSecretVault } from '../local/vault/require';
 import { readVaultText } from './vault-text';
-export {};
 let cachedDeviceIds = new WeakMap<SignalProtocolLocalSecretVault, number>();
 let lastLoadedDeviceId: number | null = null;
 let lastLoadedVault: SignalProtocolLocalSecretVault | null = null;

@@ -52,7 +52,6 @@ import { EncryptionError, EncryptionErrorCode } from '../../../types';
 // ============================================================================
 // KEY TYPES RE-EXPORT (for convenience - can also import from keys/)
 // ============================================================================
-export {};
 export type {
   IdentityKeyPair,
   EcSignedPreKey,

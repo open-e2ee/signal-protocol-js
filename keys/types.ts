@@ -6,12 +6,13 @@
  *
  * @see https://signal.org/docs/specifications/x3dh/#keys
  * @see https://signal.org/docs/specifications/pqxdh/
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/keys`. This subpath is removed in v16.0.0.
  */
 
 import type { PublicKey, PrivateKey, Signature, KeyPair } from './branded';
 
 /** Signal Protocol identity type: ACI (account) or PNI (discoverable identifier). */
-export {};
 export type IdentityType = 'aci' | 'pni';
 
 /** Canonical identity profile selected by this SDK. */

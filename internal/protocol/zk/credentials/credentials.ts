@@ -15,7 +15,6 @@ import { RistrettoPoint } from '../proofs/sho';
 
 import { withGeneratorTable } from '../proofs/point-multiplication';
 
-export {};
 const Point = RistrettoPoint;
 
 // ---------------------------------------------------------------------------

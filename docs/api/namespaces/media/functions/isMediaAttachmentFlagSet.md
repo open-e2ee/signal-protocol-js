@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../../../README.md) / [media](../README.md) / isMediaAttachmentFlagSet
 
-# Function: isMediaAttachmentFlagSet()
+# ~~Function: isMediaAttachmentFlagSet()~~
 
 > **isMediaAttachmentFlagSet**(`value`): `value is number`
 

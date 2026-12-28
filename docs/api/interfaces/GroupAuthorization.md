@@ -6,6 +6,11 @@
 
 # Interface: GroupAuthorization
 
+Serialized auth credential for server verification.
+
+The value combines group public parameters with an authentication credential
+presentation. Relay adapters pass both byte strings explicitly.
+
 ## Properties
 
 ### authorityKeyId?

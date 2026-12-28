@@ -29,7 +29,6 @@ import { resolveSignalProtocolLogger, type Logger } from '../logger';
 // ============================================================================
 // Types
 // ============================================================================
-export {};
 export interface UpdateEncryptedProfileApi {
   setVersionedProfile: FunctionReference<'mutation'>;
 }

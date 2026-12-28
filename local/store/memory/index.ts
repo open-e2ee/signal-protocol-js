@@ -3,10 +3,14 @@
  *
  * In-memory storage for local development - DO NOT use in production!
  */
-export {};
 import { InMemorySignalProtocolStore, type InMemorySignalProtocolStoreOptions } from './adapter';
 
-export { InMemorySignalProtocolStore, type InMemorySignalProtocolStoreOptions } from './adapter';
+export {
+  InMemorySignalProtocolStore,
+  InMemorySignalProtocolStore as MemoryStore,
+  type InMemorySignalProtocolStoreOptions,
+  type InMemorySignalProtocolStoreOptions as MemoryStoreOptions,
+} from './adapter';
 export {
   InjectedStorageWriteError,
   StoreFailureController,

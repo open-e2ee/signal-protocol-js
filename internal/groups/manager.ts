@@ -9,470 +9,136 @@
  * - Invite link management
  * - Sender key rotation on membership removal
  *
- * The manager coordinates between:
- * - zero-knowledge group cryptography for encryption/decryption
- * - Encrypted state layer for serialization
- * - Change actions for state transitions
- * - Access control for authorization
- * - SenderKeyManager for group messaging key rotation
- * - Server relay for state storage
- *
  * @module groups/manager
  */
 
 import {
   type GroupSecretParams,
   type ServiceId,
-  SERVICE_ID_ACI,
-  SERVICE_ID_PNI,
   serviceIdBinary,
   groupMasterKey,
   deriveGroupSecretParams,
   getGroupPublicParams,
   GROUP_MASTER_KEY_LEN,
-  encryptUuid,
-  decryptUuid,
-  decryptProfileKeyCiphertext,
   serverVerifySignature,
-} from '../protocol/zk/groups';
-import { isNilUuid } from '../protocol/zk/groups/uid-struct';
-import type { GroupReceiveRecord } from './receive-record';
+} from "../protocol/zk/groups";
+import { type DecryptedGroup, type DecryptedMember, type DecryptedGroupChange, type DecryptedPendingMember, type AccessControl, MemberRole, EnabledState, defaultAccessControl } from "./types";
 
-import { type DecryptedGroup, type DecryptedMember, type DecryptedAddMember, type DecryptedProfileKeyUpdate, type DecryptedPendingMemberPromotion, type DecryptedPniAciMemberPromotion, type DecryptedGroupChange, type DecryptedPendingMember, type DecryptedAddPendingMember, type DecryptedPendingMemberRemoval, type DecryptedAddRequestingMember, type DecryptedAddBannedMember, type DecryptedDeleteBannedMember, type DecryptedApproveMember, type DecryptedModifyMemberRole, type DecryptedModifyMemberLabel, type EncryptedGroupChange, type EncryptedChangeAddMember, type EncryptedChangeProfileKeyUpdate, type EncryptedChangePendingMemberPromotion, type EncryptedChangePniAciMemberPromotion, type EncryptedChangePendingMember, type EncryptedChangePendingMemberRemoval, type EncryptedChangeRequestingMember, type EncryptedChangeBannedMember, type EncryptedChangeBannedMemberRemoval, type EncryptedChangeApproveMember, type EncryptedChangeModifyMemberRole, type EncryptedChangeModifyMemberLabel, type AccessControl, MemberRole, AccessRequired, EnabledState, defaultAccessControl, emptyGroupChange } from './types';
-
-
-import { encryptGroupState, decryptGroupState, decryptGroupJoinInfo, encryptMember, encryptLabelAsBlob, decryptLabelFromBlob, encryptGroupTitle, decryptGroupTitle, encryptGroupDescription, decryptGroupDescription, encryptDisappearingMessagesTimer, decryptDisappearingMessagesTimer } from './encrypted-state';
-
+import {
+  encryptGroupState,
+  decryptGroupState,
+  type PresentationContext,
+} from "./encrypted-state";
 import {
   applyGroupChange,
-  validateChangeAccessControl,
-  validateChangeIdentifiers,
-  validateChangeMemberRoles,
   validateChangeStructure,
-} from './change-actions';
-import {
-  canPerformAction,
-  GroupAction,
-  isMember,
-  isPending,
-  isBanned,
-  isStoredMemberRole,
-  satisfiesLiveGroupAdministratorInvariant,
-} from './access-control';
-import { validateChangeAuthorization } from './change-authorization';
-import {
-  createGroupInviteLink,
-  parseGroupInviteLink,
-  generateInviteLinkPassword,
-} from './invite-link';
-import type { GroupId } from '../groups/group-id';
-import { createGroupId, extractGroupId } from '../groups/group-id';
-import { constantTimeEqual as bytesEqual } from '../crypto/utils';
-import { generateRandomBytes, generateRandomBytesSync } from '../crypto/random';
-import { bytesToHex } from '../../encoding/hex';
-import type { CredentialPublicKey } from '../protocol/zk/credentials/credentials';
-import type { AuthCredentialWithPni } from '../protocol/zk/groups/auth-credential';
+} from "./change-actions";
+import { canPerformAction, GroupAction, isMember, isPending, isBanned, satisfiesLiveGroupAdministratorInvariant } from "./access-control";
+
+import { validateChangeAuthorization } from "./change-authorization";
+import type { GroupId } from "./group-id";
+import { createGroupId, extractGroupId } from "./group-id";
+import { constantTimeEqual as bytesEqual } from "../crypto/utils";
+import { generateRandomBytes } from "../crypto/random";
+
+import { bytesToHex } from "../../encoding/hex";
+import type { CredentialPublicKey } from "../protocol/zk/credentials/credentials";
+import type { AuthCredentialWithPni } from "../protocol/zk/groups/auth-credential";
 import {
   receiveAuthCredential,
   presentAuthCredential,
   deserializeAuthCredentialResponse,
   serializeAuthCredentialPresentation,
   serializeGroupPublicParams,
-} from '../protocol/zk/groups/auth-credential';
-import type { ExpiringProfileKeyCredential } from '../protocol/zk/groups/profile-key-credential';
+} from "../protocol/zk/groups/auth-credential";
+import type { ExpiringProfileKeyCredential } from "../protocol/zk/groups/profile-key-credential";
 import {
   createProfileKeyCredentialRequest,
   receiveProfileKeyCredential,
   deserializeProfileKeyCredentialResponse,
   serializeProfileKeyCredentialRequest,
-} from '../protocol/zk/groups/profile-key-credential';
-import type { PresentationContext } from './encrypted-state';
-import { isUnauthorizedServerError, withGroupMutationLock } from './group-locks';
-import { SECONDS_PER_DAY } from '../protocol/zk/groups/group-params';
-import { KeyedLock } from '../../utils/keyed-lock';
+} from "../protocol/zk/groups/profile-key-credential";
+import { isUnauthorizedServerError, withGroupMutationLock } from "./group-locks";
+import { SECONDS_PER_DAY } from "../protocol/zk/groups/group-params";
+import { KeyedLock } from "../concurrency/keyed-lock";
 import {
-  assertEncryptedGroupChangeForm,
   assertValidEncryptedGroupChangeWire,
   assertValidEncryptedGroupWire,
   deserializeEncryptedGroup,
   deserializeEncryptedGroupChange,
-  deserializeEncryptedGroupJoinInfo,
   deserializeSignedGroupChange,
-  serializeEncryptedGroupCreationSubmission,
-  serializeEncryptedGroupChange,
-  serializeGroupBaseline,
-  serializeGroupChangeCommitment,
   countGroupChangeActions,
   requiredGroupChangeEpoch,
+  serializeEncryptedGroupCreationSubmission,
+  serializeGroupBaseline,
+  serializeGroupChangeCommitment,
   toEncryptedGroupCreationSubmission,
-} from './wire';
+} from "./wire";
+import {
+  MAX_GROUP_SIZE,
+  MAX_SUPPORTED_CHANGE_EPOCH,
+  classifyGroupMemberInput,
+  type GroupAuthorization,
+  type GroupChangeLogEntry,
+  type GroupChangeLogPage,
+  type GroupConfigurationWarning,
+  type GroupManagerOptions,
+  type GroupMemberInput,
+  type GroupServer,
+  type GroupSnapshot,
+  type GroupStateStore,
+  type InvitedGroupMemberInput,
+  type OnEndorsementsInvalidated,
+  type OnSenderKeyRotation,
+  type PresentedGroupMemberInput,
+} from "./manager-types";
+import {
+  assertServiceIdBytes,
+  decryptChangeFields,
+  deserializeAndDecryptChange,
+  encryptAndSerializeChange,
+} from "./change-crypto";
+import {
+  acceptGroupMemberInvitation,
+  addGroupMember,
+  banGroupMember,
+  createGroupInviteLinkAction,
+  declineGroupMemberInvitation,
+  leaveGroupMember,
+  modifyGroupMemberRole,
+  removeGroupMember,
+  setGroupAnnouncementMode,
+  terminateGroupState,
+  updateGroupAccessControl,
+  updateGroupDescription,
+  updateGroupDisappearingMessagesTimer,
+  updateGroupTitle,
+  type GroupMemberOpsContext,
+} from "./member-ops";
+import {
+  executeJoinViaInviteLink,
+  type InviteJoinContext,
+} from "./invite-join";
 
-/**
- * Serialized auth credential for server verification.
- *
- * The value combines group public parameters with an authentication credential
- * presentation. Relay adapters pass both byte strings explicitly.
- */
-export {};
-export interface GroupAuthorization {
-  /** Public issuer selection, not account or group authority. */
-  authorityKeyId?: string;
-  /** Serialized AuthCredentialPresentation (ZK proof of group membership). */
-  presentation: Uint8Array;
-  /** Serialized GroupPublicParams (identifies the group for credential verification). */
-  groupPublicParams: Uint8Array;
-}
-
-/**
- * Interface for local group state storage.
- *
- * Stores master keys (the root secret for each group) and decrypted state
- * cache for offline access.
- */
-export interface GroupStateStore {
-  /** Store a group master key. */
-  storeMasterKey(groupId: string, masterKey: Uint8Array): Promise<void>;
-  /** Get a group master key. */
-  getMasterKey(groupId: string): Promise<Uint8Array | null>;
-  /** Delete a group master key. */
-  deleteMasterKey(groupId: string): Promise<void>;
-
-  /**
-   * Store decrypted group state cache. Verified state also clears the
-   * `unverified` origin of the group's receive record in the same write.
-   */
-  storeGroupState(groupId: string, state: DecryptedGroup): Promise<void>;
-  /**
-   * Atomically store accepted group state and establish C7's sender-key
-   * rotation barrier at that state's revision. It clears the `unverified`
-   * origin as `storeGroupState` does.
-   */
-  storeGroupStateWithSenderKeyRotationBarrier(
-    groupId: string,
-    state: DecryptedGroup
-  ): Promise<void>;
-  /** Get cached decrypted group state. */
-  getGroupState(groupId: string): Promise<DecryptedGroup | null>;
-  /** Get the accepted revision whose C7 rotation is still pending. */
-  getSenderKeyRotationBarrier(groupId: string): Promise<number | null>;
-  /**
-   * Clear C7's barrier only when it still names `expectedRevision`.
-   * A stale completion must never clear a newer accepted transition.
-   */
-  clearSenderKeyRotationBarrier(
-    groupId: string,
-    expectedRevision: number
-  ): Promise<void>;
-  /** Delete cached group state. */
-  deleteGroupState(groupId: string): Promise<void>;
-
-  /** Get the group's receive record, or null when the group has no record. */
-  getGroupReceiveRecord(groupId: string): Promise<GroupReceiveRecord | null>;
-  /**
-   * Atomically replace the group's receive record with `apply(current)`.
-   *
-   * `apply` is synchronous and may run more than once. A null result deletes
-   * the group's whole record, including its master key and cached state. The
-   * store returns the record that it wrote.
-   */
-  updateGroupReceiveRecord(
-    groupId: string,
-    apply: (current: GroupReceiveRecord | null) => GroupReceiveRecord | null
-  ): Promise<GroupReceiveRecord | null>;
-  /** List the IDs of the groups that have a receive record. */
-  listGroupReceiveRecords(): Promise<string[]>;
-}
-
-/**
- * Interface for server-side group operations.
- *
- * The server stores encrypted group state, verifies presentations, evaluates
- * policy through deterministic ciphertext comparison, and enforces version
- * sequencing. It never decrypts group content.
- */
-export interface GroupServer {
-  /** Create a new group on the server. */
-  createGroup(
-    groupId: Uint8Array,
-    encryptedState: Uint8Array,
-    authorization: GroupAuthorization
-  ): Promise<void>;
-
-  /**
-   * Get encrypted group state.
-   *
-   * When the caller supplies `version`, the server must return that exact historical
-   * snapshot or null. Versioned reads make the post-join baseline race-safe:
-   * clients must not jump over unverified changes to a newer snapshot.
-   */
-  getGroup(
-    groupId: Uint8Array,
-    authorization: GroupAuthorization,
-    version?: number
-  ): Promise<GroupSnapshot | null>;
-
-  /** Get the reduced invite-link projection after server-side password verification. */
-  getGroupJoinInfo(
-    groupId: Uint8Array,
-    inviteLinkPassword: Uint8Array,
-    authorization: GroupAuthorization
-  ): Promise<{ encryptedJoinInfo: Uint8Array; version: number } | null>;
-
-  /**
-   * Get one page of the authorized change log after a historical version.
-   *
-   * Authorization runs at the `fromVersion` snapshot, and the
-   * requester must be a member there (S10, and S10a governs how a refused
-   * pending requester advances instead). The page includes the first
-   * transition whose post-state drops the requester from `members`, then
-   * stops. The server refuses a requester who is not a member at that snapshot.
-   * `hasMore` signals a page cut for size, resumable from the last served
-   * version.
-   */
-  getGroupChanges(
-    groupId: Uint8Array,
-    fromVersion: number,
-    authorization: GroupAuthorization
-  ): Promise<GroupChangeLogPage>;
-
-  /** Submit a group change (optimistic concurrency). */
-  submitGroupChange(
-    groupId: Uint8Array,
-    expectedVersion: number,
-    actions: Uint8Array,
-    inviteLinkPassword: Uint8Array,
-    authorization: GroupAuthorization
-  ): Promise<GroupChangeLogEntry>;
-}
-
-/** A canonical encrypted state and the server's S14 commitment to it. */
-export interface GroupSnapshot {
-  encryptedState: Uint8Array;
-  version: number;
-  baselineSignature: Uint8Array;
-}
-
-/** A single change log entry from the server. */
-export interface GroupChangeLogEntry {
-  version: number;
-  actions: Uint8Array;
-  serverSignature: Uint8Array;
-  changeEpoch: number;
-  timestamp: number;
-}
-
-/**
- * One page of the change log.
- *
- * The log is served in bounded pages so one request cannot be made to carry
- * a group's whole history. The `hasMore` flag is true only when the server
- * stopped for size with the requester still readable. The client resumes from the
- * version of the last entry served. A walk that ends at the log's tip, or
- * at the transition that revokes the requester, is complete and says so.
- */
-export interface GroupChangeLogPage {
-  entries: GroupChangeLogEntry[];
-  hasMore: boolean;
-}
-
-// ---------------------------------------------------------------------------
-// Sender key rotation callback
-// ---------------------------------------------------------------------------
-
-/**
- * Callback to rotate sender keys when membership changes.
- *
- * Called by the manager when a member is removed or banned,
- * delegating to SenderKeyManager.
- */
-export type OnSenderKeyRotation = (groupId: GroupId) => Promise<void>;
-
-/**
- * Callback to invalidate endorsement cache when membership changes.
- *
- * Called by the manager when members are added, removed, or banned.
- * The implementation should delegate to the app-owned endorsement cache adapter.
- * Non-fatal. Endorsements are lazily refreshed on next send.
- */
-export type OnEndorsementsInvalidated = (groupId: string) => Promise<void>;
-
-// ---------------------------------------------------------------------------
-// Manager options
-// ---------------------------------------------------------------------------
-
-export interface GroupManagerOptions {
-  /** Keeps issuance and verification on the same rotating issuer. */
-  authorityKeyId?: string;
-  /** Local group state storage. */
-  store: GroupStateStore;
-  /** Server-side group operations. */
-  server: GroupServer;
-  /** Callback for sender key rotation on membership removal. */
-  onSenderKeyRotation?: OnSenderKeyRotation;
-  /** Callback to invalidate endorsement cache on membership changes. */
-  onEndorsementsInvalidated?: OnEndorsementsInvalidated;
-  /** Issue a fresh auth credential from the server (calls relay.issueAuthCredential). */
-  issueCredential: () => Promise<Uint8Array>;
-  /** Server's credential public key for verifying issuance proofs. */
-  credentialPublicKey: CredentialPublicKey;
-  /**
-   * Pinned server change-signing key.
-   *
-   * When omitted, `allowUnauthenticatedGroupHistory` must be explicitly set
-   * to enter the documented non-conforming deployment mode.
-   */
-  serverSigningPublicKey?: Uint8Array;
-  /**
-   * Explicitly accept group history without server signatures.
-   *
-   * This is a security downgrade for deployments whose group server does not
-   * implement the enforcing-server obligations. It is consulted only when
-   * `serverSigningPublicKey` is absent.
-   */
-  allowUnauthenticatedGroupHistory?: boolean;
-  /** Receive non-conforming group-server configuration warnings. */
-  onConfigurationWarning?: (warning: GroupConfigurationWarning) => void;
-  /** User's ACI for credential presentation. */
-  aci: ServiceId;
-  /** User's PNI for credential presentation, when the account has one. */
-  pni?: ServiceId;
-  /** Send a blinded profile-key request and return the serialized issuer response. */
-  issueProfileKeyCredential: (request: Uint8Array) => Promise<Uint8Array>;
-  /** Server's profile key credential public key. */
-  profileKeyCredentialPublicKey: CredentialPublicKey;
-  /** User's 32-byte profile key for profile key credential. */
-  profileKey: Uint8Array;
-}
-
-/** A target whose profile-key credential is available for an immediate add. */
-export interface PresentedGroupMemberInput {
-  aciBytes: Uint8Array;
-  profileKey: Uint8Array;
-  profileKeyCredential: ReturnType<typeof receiveProfileKeyCredential>;
-  role?: MemberRole;
-}
-
-/** A target invited without a profile key. They present when accepting. */
-export interface InvitedGroupMemberInput {
-  serviceIdBytes: Uint8Array;
-  role?: MemberRole;
-}
-
-/** A member introduction accepted by createGroup() and addMember(). */
-export type GroupMemberInput =
-  | PresentedGroupMemberInput
-  | InvitedGroupMemberInput;
-
-function classifyGroupMemberInput(
-  member: GroupMemberInput
-): 'presented' | 'invited' {
-  const invalid = (detail: string): never => {
-    throw new Error(`INVALID_GROUP_MEMBER_INPUT: ${detail}`);
-  };
-  if (
-    typeof member !== 'object' ||
-    member === null ||
-    Array.isArray(member)
-  ) {
-    return invalid('Member must be exactly one supported input variant');
-  }
-  const hasOwn = (field: string): boolean =>
-    Object.prototype.hasOwnProperty.call(member, field);
-  const hasPresentation = hasOwn('profileKeyCredential');
-  const hasServiceId = hasOwn('serviceIdBytes');
-  if (hasPresentation === hasServiceId) {
-    return invalid(
-      'Member must be exactly one of a presented member or an invitation'
-    );
-  }
-
-  const allowedFields = new Set(
-    hasPresentation
-      ? ['aciBytes', 'profileKey', 'profileKeyCredential', 'role']
-      : ['serviceIdBytes', 'role']
-  );
-  const unexpected = Object.keys(member).find(
-    (field) => !allowedFields.has(field)
-  );
-  if (unexpected !== undefined) {
-    return invalid(`Member contains unsupported field ${unexpected}`);
-  }
-  if (
-    member.role !== undefined &&
-    !isStoredMemberRole(member.role)
-  ) {
-    return invalid('Member role is outside its stored-role domain');
-  }
-
-  if (hasPresentation) {
-    const presented = member as PresentedGroupMemberInput;
-    if (
-      !(presented.aciBytes instanceof Uint8Array) ||
-      presented.aciBytes.length !== 16
-    ) {
-      return invalid('Presented member ACI must be 16-byte data');
-    }
-    if (
-      !(presented.profileKey instanceof Uint8Array) ||
-      presented.profileKey.length !== 32
-    ) {
-      return invalid('Presented member profile key must be 32-byte data');
-    }
-    const credential = presented.profileKeyCredential as unknown;
-    const credentialRecord =
-      typeof credential === 'object' && credential !== null
-        ? (credential as Record<string, unknown>)
-        : undefined;
-    const hasObjectField = (field: string): boolean => {
-      const value = credentialRecord?.[field];
-      return typeof value === 'object' && value !== null;
-    };
-    if (
-      credentialRecord === undefined ||
-      !hasObjectField('credential') ||
-      !hasObjectField('aci') ||
-      !hasObjectField('profileKey') ||
-      !Number.isSafeInteger(credentialRecord.redemptionTime)
-    ) {
-      return invalid(
-        'Presented member must carry a complete verified profile-key credential'
-      );
-    }
-    return 'presented';
-  }
-
-  const invited = member as InvitedGroupMemberInput;
-  if (!(invited.serviceIdBytes instanceof Uint8Array)) {
-    return invalid('Invitation ServiceId must be byte data');
-  }
-  try {
-    assertServiceIdBytes(invited.serviceIdBytes);
-  } catch (error) {
-    return invalid(
-      error instanceof Error ? error.message : 'Invitation ServiceId is invalid'
-    );
-  }
-  return 'invited';
-}
-
-export interface GroupConfigurationWarning {
-  code: 'GROUP_SERVER_SIGNATURE_VERIFICATION_DISABLED';
-  message: string;
-}
-
-// ---------------------------------------------------------------------------
-// GroupManager
-// ---------------------------------------------------------------------------
-
-/**
- * Manages group lifecycle and state.
- *
- * This is the primary entry point for group operations. It coordinates
- * between crypto primitives, storage, and server communication.
- */
-/** Default maximum group size enforced by the manager. */
-export const MAX_GROUP_SIZE = 1000;
-export const MAX_SUPPORTED_CHANGE_EPOCH = 6;
+export {
+  MAX_GROUP_SIZE,
+  MAX_SUPPORTED_CHANGE_EPOCH,
+  deserializeAndDecryptChange,
+  encryptAndSerializeChange,
+  type GroupAuthorization,
+  type GroupChangeLogEntry,
+  type GroupChangeLogPage,
+  type GroupConfigurationWarning,
+  type GroupManagerOptions,
+  type GroupMemberInput,
+  type GroupServer,
+  type GroupSnapshot,
+  type GroupStateStore,
+  type InvitedGroupMemberInput,
+  type OnEndorsementsInvalidated,
+  type OnSenderKeyRotation,
+  type PresentedGroupMemberInput,
+};
 
 export class GroupManager {
   private readonly store: GroupStateStore;
@@ -1315,823 +981,121 @@ export class GroupManager {
     }
   }
 
+
   // =========================================================================
-  // Membership Operations
+  // Membership, Attribute & Invite-Link Operations (delegated)
   // =========================================================================
 
-  /**
-   * Add a member to the group.
-   *
-   * @param groupId - Group identifier
-   * @param editorAci - ACI of the user performing the action
-   * A target with presentation material is added immediately. Otherwise the
-   * target is invited without a profile key and presents when accepting.
-   */
-  async addMember(
-    groupId: GroupId,
-    editorAci: Uint8Array,
-    member: GroupMemberInput
-  ): Promise<void> {
-    const inputKind = classifyGroupMemberInput(member);
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-
-    // Authorization check
-    const editorServiceIdBytes = aciToServiceIdBytes(editorAci);
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-    if (inputKind === 'presented') {
-      const presentedMember = member as PresentedGroupMemberInput;
-      const assignedRole = member.role ?? MemberRole.DEFAULT;
-      if (
-        !canPerformAction(state, editorServiceIdBytes, GroupAction.ADD_MEMBER, {
-          targetAciBytes: presentedMember.aciBytes,
-          assignedRole,
-        })
-      ) {
-        throw new Error('UNAUTHORIZED: Insufficient permissions to add member');
-      }
-      if (isMember(state, presentedMember.aciBytes)) {
-        throw new Error('ALREADY_MEMBER: User is already a group member');
-      }
-      const targetServiceId = aciToServiceIdBytes(presentedMember.aciBytes);
-      if (isBanned(state, targetServiceId)) {
-        throw new Error('BANNED_MEMBER: User is banned from this group');
-      }
-      change.newMembers = [
-        {
-          aciBytes: presentedMember.aciBytes,
-          role: assignedRole,
-          profileKey: presentedMember.profileKey,
-        },
-      ];
-      const { profileKeyCredential: proof } = presentedMember;
-      const contexts = new Map<string, PresentationContext>([
-        [
-          bytesToHex(presentedMember.aciBytes),
-          {
-            credential: proof,
-            credentialPublicKey: this.profileKeyCredentialPublicKey,
-          },
-        ],
-      ]);
-      await this.submitChange(rawId, state, change, contexts);
-      return;
-    }
-
-    const invitedMember = member as InvitedGroupMemberInput;
-    assertServiceIdBytes(invitedMember.serviceIdBytes);
-    if (
-      !canPerformAction(
-        state,
-        editorServiceIdBytes,
-        GroupAction.ADD_MEMBER_PENDING_PROFILE_KEY,
-        {
-          targetServiceIdBytes: invitedMember.serviceIdBytes,
-          assignedRole: invitedMember.role ?? MemberRole.DEFAULT,
-        }
-      )
-    ) {
-      throw new Error('UNAUTHORIZED: Insufficient permissions to invite member');
-    }
-    if (isPending(state, invitedMember.serviceIdBytes)) {
-      throw new Error('ALREADY_PENDING: User already has an invitation');
-    }
-    if (isBanned(state, invitedMember.serviceIdBytes)) {
-      throw new Error('BANNED_MEMBER: User is banned from this group');
-    }
-    change.newPendingMembers = [
-      {
-        serviceIdBytes: invitedMember.serviceIdBytes,
-        role: invitedMember.role ?? MemberRole.DEFAULT,
-      },
-    ];
-    await this.submitChange(rawId, state, change);
-  }
-
-  /**
-   * Accept this client's pending profile-key invitation.
-   *
-   * The pending entry carries no profile key. Acceptance introduces the
-   * client's own profile-key ciphertext together with the mandatory S12
-   * presentation. It uses the PNI-to-ACI promotion when the invitation is
-   * keyed by this account's PNI.
-   */
-  async acceptMemberInvitation(groupId: GroupId): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-    const aciServiceIdBytes = serviceIdBinary(this.aci);
-    const pniServiceIdBytes =
-      this.pni === undefined ? undefined : serviceIdBinary(this.pni);
-    const pendingByPni =
-      pniServiceIdBytes === undefined
-        ? undefined
-        : state.pendingMembers.find((member) =>
-            bytesEqual(member.serviceIdBytes, pniServiceIdBytes)
-          );
-    const pendingByAci = state.pendingMembers.find((member) =>
-      bytesEqual(member.serviceIdBytes, aciServiceIdBytes)
-    );
-    const pending = pendingByPni ?? pendingByAci;
-    if (!pending) {
-      throw new Error('INVITATION_NOT_FOUND: No pending invitation for this account');
-    }
-    if (
-      pendingByPni &&
-      pendingByAci &&
-      pendingByPni.role !== pendingByAci.role
-    ) {
-      throw new Error(
-        'INVITATION_ROLE_CONFLICT: ACI and PNI invitations assign different roles; decline one invitation before accepting'
-      );
-    }
-
-    const change = emptyGroupChange(
-      pendingByPni ? pniServiceIdBytes! : aciServiceIdBytes,
-      state.revision + 1
-    );
-    const promoted: DecryptedPendingMemberPromotion = {
-      aciBytes: this.aci.uuid,
+  private memberOpsContext(): GroupMemberOpsContext {
+    return {
+      store: this.store,
+      aci: this.aci,
+      pni: this.pni,
       profileKey: this.profileKey,
+      profileKeyCredentialPublicKey: this.profileKeyCredentialPublicKey,
+      getGroupState: (groupId) => this.getGroupState(groupId),
+      getPresentationContext: () => this.getPresentationContext(),
+      submitChange: (rawGroupId, currentState, change, memberPresentationContexts) =>
+        this.submitChange(rawGroupId, currentState, change, memberPresentationContexts),
     };
-    if (pendingByPni) {
-      change.promotePendingPniAciMembers = [
-        { ...promoted, pniBytes: this.pni!.uuid },
-      ];
-    } else {
-      change.promotePendingMembers = [promoted];
-    }
-
-    const presentationContext = await this.getPresentationContext();
-    await this.submitChange(
-      rawId,
-      state,
-      change,
-      new Map([[bytesToHex(this.aci.uuid), presentationContext]])
-    );
   }
 
-  /**
-   * Decline one of this account's pending profile-key invitations.
-   *
-   * Selecting the ACI invitation is the self-service resolution for a
-   * conflicting dual ACI+PNI invitation before accepting the PNI invitation.
-   */
-  async declineMemberInvitation(
-    groupId: GroupId,
-    identity: 'aci' | 'pni' = 'aci'
-  ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-    const serviceId =
-      identity === 'aci'
-        ? this.aci
-        : this.pni;
-    if (!serviceId) {
-      throw new Error(
-        'INVITATION_NOT_FOUND: This account has no PNI invitation identity'
-      );
-    }
-    const serviceIdBytes = serviceIdBinary(serviceId);
-    const pending = state.pendingMembers.find((member) =>
-      bytesEqual(member.serviceIdBytes, serviceIdBytes)
-    );
-    if (!pending) {
-      throw new Error(
-        `INVITATION_NOT_FOUND: No pending ${identity.toUpperCase()} invitation for this account`
-      );
-    }
-
-    const change = emptyGroupChange(serviceIdBytes, state.revision + 1);
-    change.deletePendingMembers = [
-      {
-        serviceIdBytes,
-        serviceIdCipherText: pending.serviceIdCipherText,
-      },
-    ];
-    await this.submitChange(rawId, state, change);
+  private inviteJoinContext(): InviteJoinContext {
+    return {
+      store: this.store,
+      server: this.server,
+      aci: this.aci,
+      withAuthRetry: (rawGroupId, fn) => this.withAuthRetry(rawGroupId, fn),
+      getPresentationContext: () => this.getPresentationContext(),
+      applyVerifiedChange: (rawGroupId, currentState, entry, options) =>
+        this.applyVerifiedChange(rawGroupId, currentState, entry, options),
+      decryptVerifiedSnapshot: (secretParams, snapshot) =>
+        this.decryptVerifiedSnapshot(secretParams, snapshot),
+      isReadableBySelf: (state) => this.isReadableBySelf(state),
+      syncGroupLocked: (rawGroupId) => this.syncGroupLocked(rawGroupId),
+      invalidateEndorsements: (rawGroupId) => this.invalidateEndorsements(rawGroupId),
+    };
   }
 
-  /**
-   * Remove a member from the group.
-   *
-   * Triggers sender key rotation for forward secrecy.
-   *
-   * @param groupId - Group identifier
-   * @param editorAci - ACI of the user performing the action
-   * @param targetAci - ACI of the member to remove
-   */
-  async removeMember(
-    groupId: GroupId,
-    editorAci: Uint8Array,
-    targetAci: Uint8Array
-  ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-
-    if (
-      !canPerformAction(state, aciToServiceIdBytes(editorAci), GroupAction.REMOVE_MEMBER, {
-        targetAciBytes: targetAci,
-      })
-    ) {
-      throw new Error('UNAUTHORIZED: Insufficient permissions to remove member');
-    }
-
-    if (!isMember(state, targetAci)) {
-      throw new Error('NOT_MEMBER: User is not a group member');
-    }
-
-    const change = emptyGroupChange(aciToServiceIdBytes(editorAci), state.revision + 1);
-    change.deleteMembers = [targetAci];
-
-    await this.submitChange(rawId, state, change);
+  async addMember(groupId: GroupId, editorAci: Uint8Array, member: GroupMemberInput): Promise<void> {
+    return addGroupMember(this.memberOpsContext(), groupId, editorAci, member);
   }
 
-  /**
-   * Leave the group (self-remove).
-   *
-   * @param groupId - Group identifier
-   * @param userAci - ACI of the user leaving
-   */
+  async acceptMemberInvitation(groupId: GroupId): Promise<void> {
+    return acceptGroupMemberInvitation(this.memberOpsContext(), groupId);
+  }
+
+  async declineMemberInvitation(groupId: GroupId, identity: "aci" | "pni" = "aci"): Promise<void> {
+    return declineGroupMemberInvitation(this.memberOpsContext(), groupId, identity);
+  }
+
+  async removeMember(groupId: GroupId, editorAci: Uint8Array, targetAci: Uint8Array): Promise<void> {
+    return removeGroupMember(this.memberOpsContext(), groupId, editorAci, targetAci);
+  }
+
   async leaveGroup(groupId: GroupId, userAci: Uint8Array): Promise<void> {
-    await this.removeMember(groupId, userAci, userAci);
+    return leaveGroupMember(this.memberOpsContext(), groupId, userAci);
   }
 
-  /**
-   * Modify a member's role.
-   *
-   * @param groupId - Group identifier
-   * @param editorAci - ACI of the admin performing the action
-   * @param targetAci - ACI of the member to modify
-   * @param newRole - New role
-   */
   async modifyMemberRole(
     groupId: GroupId,
     editorAci: Uint8Array,
     targetAci: Uint8Array,
     newRole: MemberRole
   ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-
-    const editorServiceIdBytes = aciToServiceIdBytes(editorAci);
-    if (!canPerformAction(state, editorServiceIdBytes, GroupAction.MODIFY_MEMBER_ROLE)) {
-      throw new Error('UNAUTHORIZED: Only admins can modify member roles');
-    }
-
-    if (!isMember(state, targetAci)) {
-      throw new Error('NOT_MEMBER: User is not a group member');
-    }
-
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-    change.modifyMemberRoles = [{ aciBytes: targetAci, role: newRole }];
-
-    await this.submitChange(rawId, state, change);
+    return modifyGroupMemberRole(this.memberOpsContext(), groupId, editorAci, targetAci, newRole);
   }
 
-  /**
-   * Ban a member from the group.
-   *
-   * Removes the member if present and adds to ban list.
-   * Triggers sender key rotation.
-   *
-   * @param groupId - Group identifier
-   * @param editorAci - ACI of the admin
-   * @param targetServiceId - ServiceId bytes of the user to ban
-   */
-  async banMember(
-    groupId: GroupId,
-    editorAci: Uint8Array,
-    targetServiceId: Uint8Array
-  ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-    assertServiceIdBytes(targetServiceId);
-
-    const editorServiceIdBytes = aciToServiceIdBytes(editorAci);
-    if (!canPerformAction(state, editorServiceIdBytes, GroupAction.BAN_MEMBER)) {
-      throw new Error('UNAUTHORIZED: Only admins can ban members');
-    }
-
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-
-    // Only an ACI principal can occupy the full-member list.
-    if (targetServiceId[0] === SERVICE_ID_ACI) {
-      const targetAci = targetServiceId.slice(1);
-      if (isMember(state, targetAci)) {
-        change.deleteMembers = [targetAci];
-      }
-    }
-
-    change.newBannedMembers = [{ serviceIdBytes: targetServiceId }];
-
-    await this.submitChange(rawId, state, change);
+  async banMember(groupId: GroupId, editorAci: Uint8Array, targetAci: Uint8Array): Promise<void> {
+    return banGroupMember(this.memberOpsContext(), groupId, editorAci, targetAci);
   }
 
-  // =========================================================================
-  // Attribute Updates
-  // =========================================================================
-
-  /**
-   * Apply a single attribute change to a group.
-   *
-   * Handles the common pattern: load state, check permissions, create change,
-   * apply mutation, submit to server.
-   */
-  private async applyAttributeChange(
-    groupId: GroupId,
-    editorAci: Uint8Array,
-    action: GroupAction,
-    mutate: (change: DecryptedGroupChange) => void
-  ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-    const editorServiceIdBytes = aciToServiceIdBytes(editorAci);
-    if (!canPerformAction(state, editorServiceIdBytes, action)) {
-      throw new Error(`UNAUTHORIZED: Cannot perform ${action} — insufficient permissions`);
-    }
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-    mutate(change);
-    await this.submitChange(rawId, state, change);
-  }
-
-  /**
-   * Update the group title.
-   */
   async updateTitle(groupId: GroupId, editorAci: Uint8Array, title: string): Promise<void> {
-    await this.applyAttributeChange(groupId, editorAci, GroupAction.MODIFY_TITLE, (change) => {
-      change.newTitle = { value: title };
-    });
+    return updateGroupTitle(this.memberOpsContext(), groupId, editorAci, title);
   }
 
-  /**
-   * Update the group description.
-   */
-  async updateDescription(
-    groupId: GroupId,
-    editorAci: Uint8Array,
-    description: string
-  ): Promise<void> {
-    await this.applyAttributeChange(
-      groupId,
-      editorAci,
-      GroupAction.MODIFY_DESCRIPTION,
-      (change) => {
-        change.newDescription = { value: description };
-      }
-    );
+  async updateDescription(groupId: GroupId, editorAci: Uint8Array, description: string): Promise<void> {
+    return updateGroupDescription(this.memberOpsContext(), groupId, editorAci, description);
   }
 
-  /**
-   * Update the disappearing messages timer.
-   */
   async updateDisappearingMessagesTimer(
     groupId: GroupId,
     editorAci: Uint8Array,
-    duration: number
+    timerSeconds: number
   ): Promise<void> {
-    await this.applyAttributeChange(
-      groupId,
-      editorAci,
-      GroupAction.MODIFY_DISAPPEARING_MESSAGES,
-      (change) => {
-        change.newTimer = { duration };
-      }
-    );
+    return updateGroupDisappearingMessagesTimer(this.memberOpsContext(), groupId, editorAci, timerSeconds);
   }
 
-  /**
-   * Update access control settings.
-   */
   async updateAccessControl(
     groupId: GroupId,
     editorAci: Uint8Array,
     updates: Partial<AccessControl>
   ): Promise<void> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-
-    // All access control changes require admin
-    const actions = [
-      updates.attributes !== undefined && GroupAction.MODIFY_ATTRIBUTES_ACCESS,
-      updates.members !== undefined && GroupAction.MODIFY_MEMBERS_ACCESS,
-      updates.addFromInviteLink !== undefined && GroupAction.MODIFY_INVITE_LINK_ACCESS,
-      updates.memberLabel !== undefined && GroupAction.MODIFY_MEMBER_LABEL_ACCESS,
-    ].filter(Boolean) as GroupAction[];
-
-    for (const action of actions) {
-      if (!canPerformAction(state, aciToServiceIdBytes(editorAci), action)) {
-        throw new Error('UNAUTHORIZED: Only admins can modify access control');
-      }
-    }
-
-    const change = emptyGroupChange(aciToServiceIdBytes(editorAci), state.revision + 1);
-    if (updates.attributes !== undefined) {
-      change.newAttributeAccess = updates.attributes;
-    }
-    if (updates.members !== undefined) {
-      change.newMemberAccess = updates.members;
-    }
-    if (updates.addFromInviteLink !== undefined) {
-      change.newInviteLinkAccess = updates.addFromInviteLink;
-    }
-    if (updates.memberLabel !== undefined) {
-      change.newMemberLabelAccess = updates.memberLabel;
-    }
-
-    await this.submitChange(rawId, state, change);
+    return updateGroupAccessControl(this.memberOpsContext(), groupId, editorAci, updates);
   }
 
-  /**
-   * Toggle announcement-only mode.
-   */
   async setAnnouncementMode(
     groupId: GroupId,
     editorAci: Uint8Array,
-    enabled: boolean
+    announcementsOnly: boolean
   ): Promise<void> {
-    await this.applyAttributeChange(
-      groupId,
-      editorAci,
-      GroupAction.MODIFY_ANNOUNCEMENTS,
-      (change) => {
-        change.newIsAnnouncementGroup = enabled ? EnabledState.ENABLED : EnabledState.DISABLED;
-      }
-    );
+    return setGroupAnnouncementMode(this.memberOpsContext(), groupId, editorAci, announcementsOnly);
   }
 
-  /**
-   * Permanently terminate a group.
-   *
-   * Termination is an administrator-only, irreversible state transition and
-   * triggers sender-key rotation through the verified-change reaction path.
-   */
   async terminateGroup(groupId: GroupId, editorAci: Uint8Array): Promise<void> {
-    await this.applyAttributeChange(
-      groupId,
-      editorAci,
-      GroupAction.TERMINATE_GROUP,
-      (change) => {
-        change.terminate = true;
-      }
-    );
+    return terminateGroupState(this.memberOpsContext(), groupId, editorAci);
   }
 
-  // =========================================================================
-  // Invite Links
-  // =========================================================================
-
-  /**
-   * Create an invite link for the group.
-   *
-   * @param groupId - Group identifier
-   * @param editorAci - ACI of the admin
-   * @returns The invite link URL
-   */
   async createInviteLink(groupId: GroupId, editorAci: Uint8Array): Promise<string> {
-    const rawId = extractGroupId(groupId);
-    const state = await this.getGroupState(groupId);
-
-    if (
-      !canPerformAction(
-        state,
-        aciToServiceIdBytes(editorAci),
-        GroupAction.MODIFY_INVITE_LINK_PASSWORD
-      )
-    ) {
-      throw new Error('UNAUTHORIZED: Only admins can create invite links');
-    }
-
-    const masterKeyBytes = await this.store.getMasterKey(rawId);
-    if (!masterKeyBytes) {
-      throw new Error('MASTER_KEY_NOT_FOUND: No master key for group');
-    }
-
-    const password = generateInviteLinkPassword();
-
-    // Update group state with new invite link password
-    // editorServiceIdBytes must be 17 bytes (1 byte kind + 16 byte UUID)
-    const editorServiceIdBytes = aciToServiceIdBytes(editorAci);
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-    change.newInviteLinkPassword = password;
-    // Enable invite link access if not already
-    if (state.accessControl.addFromInviteLink === AccessRequired.UNSATISFIABLE) {
-      change.newInviteLinkAccess = AccessRequired.ANY;
-    }
-
-    await this.submitChange(rawId, state, change);
-
-    return createGroupInviteLink(masterKeyBytes, password);
+    return createGroupInviteLinkAction(this.memberOpsContext(), groupId, editorAci);
   }
 
-  /**
-   * Join a group via invite link.
-   *
-   * When `addFromInviteLink` is `AccessRequired.ADMINISTRATOR`, the user is
-   * added to `requestingMembers` instead of `members`, requiring admin approval.
-   *
-   * @param url - Invite link URL
-   * @param userAci - ACI of the joining user
-   * @param userProfileKey - Profile key of the joining user
-   * @returns GroupId and join status ('joined' or 'pending_approval')
-   */
   async joinViaInviteLink(
     url: string,
     userAci: Uint8Array,
     userProfileKey: Uint8Array
-  ): Promise<{ groupId: GroupId; status: 'joined' | 'pending_approval' }> {
-    if (!bytesEqual(userAci, this.aci.uuid)) {
-      throw new Error('INVALID_JOIN_PRINCIPAL: Join target must match the authenticated ACI');
-    }
-    const parsed = parseGroupInviteLink(url);
-    if (!parsed) {
-      throw new Error('INVALID_INVITE_LINK: Could not parse invite link');
-    }
-
-    const mk = groupMasterKey(parsed.masterKey);
-    const secretParams = deriveGroupSecretParams(mk);
-    const groupIdHex = bytesToHex(secretParams.groupId);
-    const groupIdPrefixed = createGroupId(groupIdHex);
-
-    return withGroupMutationLock(this.store, groupIdHex, async () => {
-      const hadMasterKey = (await this.store.getMasterKey(groupIdHex)) !== null;
-      if (!hadMasterKey) {
-        await this.store.storeMasterKey(groupIdHex, parsed.masterKey);
-      }
-      try {
-        const cachedBaseline = await this.store.getGroupState(groupIdHex);
-
-    // A non-member receives only the reduced projection. The password is
-    // independently checked here and again with the eventual submission
-    // (S10/S11).
-    const result = await this.withAuthRetry(groupIdHex, (auth) =>
-      this.server.getGroupJoinInfo(secretParams.groupId, parsed.inviteLinkPassword, auth)
-    );
-    if (!result) {
-      throw new Error('GROUP_NOT_FOUND: Group no longer exists');
-    }
-
-    const encryptedJoinInfo = deserializeEncryptedGroupJoinInfo(result.encryptedJoinInfo);
-    const joinInfo = decryptGroupJoinInfo(secretParams, encryptedJoinInfo);
-    const expectedPublicParams = serializeGroupPublicParams(
-      getGroupPublicParams(secretParams)
-    );
-    if (!bytesEqual(joinInfo.publicKey, expectedPublicParams)) {
-      throw new Error(
-        'GROUP_BINDING_MISMATCH: Join-info public parameters do not match invite'
-      );
-    }
-    if (joinInfo.revision !== result.version) {
-      throw new Error(
-        `INVALID_CHANGE_SEQUENCE: Join info is ${joinInfo.revision}, response is ${result.version}`
-      );
-    }
-
-    // An existing request is enough to read its own pending status even after
-    // link rotation or disablement. It does not grant access to full state.
-    if (joinInfo.pendingAdminApproval) {
-      return { groupId: groupIdPrefixed, status: 'pending_approval' };
-    }
-
-    // Validate invite link access is enabled for a new request.
-    if (
-      joinInfo.addFromInviteLink === AccessRequired.UNSATISFIABLE ||
-      joinInfo.addFromInviteLink === AccessRequired.UNKNOWN
-    ) {
-      throw new Error('INVITE_LINK_DISABLED: Invite links are disabled');
-    }
-
-    const decryptBoundSnapshot = (
-      snapshot: GroupSnapshot,
-      expectedVersion?: number
-    ): DecryptedGroup => {
-      if (expectedVersion !== undefined && snapshot.version !== expectedVersion) {
-        throw new Error(
-          `INVALID_CHANGE_SEQUENCE: Expected snapshot ${expectedVersion}, got ${snapshot.version}`
-        );
-      }
-      return this.decryptVerifiedSnapshot(secretParams, snapshot);
-    };
-
-    // Preserve idempotency without exposing member lists to non-members. The
-    // server either returns a full state, because the authenticated requester
-    // is already readable under S10, or it rejects with FORBIDDEN. The link
-    // flow then continues using only GroupJoinInfo.
-    let readableResult: GroupSnapshot | null = null;
-    try {
-      readableResult = await this.withAuthRetry(groupIdHex, (auth) =>
-        this.server.getGroup(secretParams.groupId, auth)
-      );
-    } catch (error: unknown) {
-      if (!GroupManager.isNotReadableRejection(error)) throw error;
-    }
-    if (readableResult) {
-      const readableState = decryptBoundSnapshot(readableResult);
-      if (isMember(readableState, userAci)) {
-        if (!cachedBaseline) {
-          await this.store.storeGroupState(groupIdHex, readableState);
-          return { groupId: groupIdPrefixed, status: 'joined' };
-        }
-
-        if (!this.isReadableBySelf(cachedBaseline)) {
-          if (readableState.revision <= cachedBaseline.revision) {
-            throw new Error(
-              'INVALID_CHANGE_SEQUENCE: Re-entitlement baseline does not follow the revoked span'
-            );
-          }
-          await this.store.storeGroupState(groupIdHex, readableState);
-          return { groupId: groupIdPrefixed, status: 'joined' };
-        }
-
-        const synced = await this.syncGroupLocked(groupIdHex);
-        if (synced.revision < readableState.revision) {
-          if (this.isReadableBySelf(synced)) {
-            throw new Error(
-              'INVALID_CHANGE_SEQUENCE: Snapshot cannot bridge living group history'
-            );
-          }
-          await this.store.storeGroupState(groupIdHex, readableState);
-          return { groupId: groupIdPrefixed, status: 'joined' };
-        }
-        if (!isMember(synced, userAci)) {
-          throw new Error(
-            'INVALID_GROUP_STATE: Idempotent join no longer has member status'
-          );
-        }
-        return { groupId: groupIdPrefixed, status: 'joined' };
-      }
-    }
-
-    // Check group capacity
-    if (joinInfo.memberCount >= MAX_GROUP_SIZE) {
-      throw new Error(
-        `GROUP_FULL: Group has reached maximum capacity of ${MAX_GROUP_SIZE} members`
-      );
-    }
-
-    // This intentionally contains no member list. It is sufficient for the
-    // state-decidable half of link-join authorization and for validating the
-    // self-add transition without exposing existing membership (S10).
-    const state: DecryptedGroup = {
-      title: joinInfo.title,
-      avatar: joinInfo.avatar,
-      disappearingMessagesTimer: { duration: 0 },
-      accessControl: {
-        ...defaultAccessControl(),
-        addFromInviteLink: joinInfo.addFromInviteLink,
-      },
-      revision: joinInfo.revision,
-      members: [],
-      pendingMembers: [],
-      requestingMembers: [],
-      inviteLinkPassword: new Uint8Array(0),
-      description: joinInfo.description,
-      isAnnouncementGroup: EnabledState.DISABLED,
-      bannedMembers: [],
-      terminated: false,
-    };
-
-    // editorServiceIdBytes must be 17 bytes (1 byte kind + 16 byte UUID)
-    const editorServiceIdBytes = aciToServiceIdBytes(userAci);
-    const change = emptyGroupChange(editorServiceIdBytes, state.revision + 1);
-    const presentationCtx = await this.getPresentationContext();
-    const memberContexts = new Map<string, PresentationContext>([
-      [bytesToHex(userAci), presentationCtx],
-    ]);
-
-    // Admin approval path: add to requestingMembers instead of members
-    if (joinInfo.addFromInviteLink === AccessRequired.ADMINISTRATOR) {
-      change.newRequestingMembers = [
-        {
-          aciBytes: userAci,
-          profileKey: userProfileKey,
-        },
-      ];
-
-      const actions = encryptAndSerializeChange(change, secretParams, memberContexts);
-      const entry = await this.withAuthRetry(groupIdHex, (auth) =>
-        this.server.submitGroupChange(
-          secretParams.groupId,
-          state.revision,
-          actions,
-          parsed.inviteLinkPassword,
-          auth
-        )
-      );
-      await this.applyVerifiedChange(groupIdHex, state, entry, {
-        persist: false,
-        react: false,
-        stateVisibility: 'group_join_info',
-      });
-      await this.invalidateEndorsements(groupIdHex);
-      return { groupId: groupIdPrefixed, status: 'pending_approval' };
-    }
-    if (joinInfo.addFromInviteLink !== AccessRequired.ANY) {
-      throw new Error(`INVITE_LINK_DISABLED: Unsupported invite-link mode`);
-    }
-
-    // Direct join path: add self as member
-    change.newMembers = [
-      {
-        aciBytes: userAci,
-        role: MemberRole.DEFAULT,
-        profileKey: userProfileKey,
-      },
-    ];
-
-    const actions = encryptAndSerializeChange(change, secretParams, memberContexts);
-    const entry = await this.withAuthRetry(groupIdHex, (auth) =>
-      this.server.submitGroupChange(
-        secretParams.groupId,
-        state.revision,
-        actions,
-        parsed.inviteLinkPassword,
-        auth
-      )
-    );
-    await this.applyVerifiedChange(groupIdHex, state, entry, {
-      persist: false,
-      react: false,
-      stateVisibility: 'group_join_info',
-    });
-
-    if (cachedBaseline && this.isReadableBySelf(cachedBaseline)) {
-      const synced = await this.syncGroupLocked(groupIdHex);
-      if (isMember(synced, userAci)) {
-        await this.invalidateEndorsements(groupIdHex);
-        return { groupId: groupIdPrefixed, status: 'joined' };
-      }
-      if (this.isReadableBySelf(synced)) {
-        throw new Error(
-          'INVALID_CHANGE_SEQUENCE: Snapshot cannot bridge living group history'
-        );
-      }
-      if (entry.version <= synced.revision) {
-        throw new Error(
-          'INVALID_CHANGE_SEQUENCE: Re-entitlement baseline does not follow the revoked span'
-        );
-      }
-      // S10 intentionally stops a stale reader at its own revoking
-      // transition. The accepted, signed rejoin establishes a new entitlement
-      // boundary, so continue below and install that exact accepted snapshot
-      // as the new baseline.
-    } else if (cachedBaseline && entry.version <= cachedBaseline.revision) {
-      throw new Error(
-        'INVALID_CHANGE_SEQUENCE: Re-entitlement baseline does not follow the revoked span'
-      );
-    }
-
-    // The accepted, signed self-add makes the requester a member. Only now may
-    // the client request the full state. Fetch the exact historical version
-    // established by that verified transition so a concurrent later mutation
-    // cannot force an unverified snapshot jump.
-    let fullResult: GroupSnapshot | null;
-    try {
-      fullResult = await this.withAuthRetry(groupIdHex, (auth) =>
-        this.server.getGroup(secretParams.groupId, auth, entry.version)
-      );
-    } catch (error: unknown) {
-      // This is a *versioned* read, so a 403 can carry three answers.
-      //
-      // The `not_readable` reason is revocation outright.
-      //
-      // The `not_a_member` reason means the membership the accepted self-add
-      // just established is already gone. The requester is at most pending
-      // again, so the join was revoked between acceptance and this read.
-      //
-      // The `before_join` reason is the one benign 403 here. The engine
-      // raises it only for a requester holding a live tenure whose floor sits
-      // above the requested version. Translating that into
-      // GROUP_ACCESS_REVOKED would report a live member as removed, so it,
-      // like every unreasoned rejection, propagates untranslated.
-      const reason = GroupManager.forbiddenReason(error);
-      if (reason !== 'not_readable' && reason !== 'not_a_member') throw error;
-      // The join was accepted and signed, then revoked before this read. The
-      // server authorizes reads at the current state, and the current state
-      // no longer lists us. Surface the revocation instead of claiming a
-      // membership we can neither read nor verify. No state is installed,
-      // and from here this principal is the ordinary re-entitlement case: a
-      // later re-add or approval serves a fresh signed baseline.
-      throw new Error(
-        'GROUP_ACCESS_REVOKED: Join was accepted, then revoked before its baseline could be read'
-      );
-    }
-    if (!fullResult) {
-      throw new Error(
-        `GROUP_SNAPSHOT_NOT_FOUND: Accepted join snapshot ${entry.version} is unavailable`
-      );
-    }
-    const joinedState = decryptBoundSnapshot(fullResult, entry.version);
-    if (!isMember(joinedState, userAci)) {
-      throw new Error('INVALID_GROUP_SNAPSHOT: Accepted join is absent from returned state');
-    }
-        await this.store.storeGroupState(groupIdHex, joinedState);
-        await this.invalidateEndorsements(groupIdHex);
-        return { groupId: groupIdPrefixed, status: 'joined' };
-      } catch (error: unknown) {
-        if (!hadMasterKey) await this.store.deleteMasterKey(groupIdHex).catch(() => undefined);
-        throw error;
-      }
-    });
+  ): Promise<{ groupId: GroupId; status: "joined" | "pending_approval" }> {
+    return executeJoinViaInviteLink(this.inviteJoinContext(), url, userAci, userProfileKey);
   }
 
   // =========================================================================
@@ -2375,784 +1339,5 @@ export class GroupManager {
     return isPending(state, pniServiceId)
       ? pniServiceId
       : aciServiceId;
-  }
-}
-
-/**
- * Encrypt and serialize a DecryptedGroupChange for server submission.
- *
- * The client deliberately leaves sourceUserId and groupId unset. A conforming
- * server derives and sets both before signing the accepted Actions.
- */
-export function encryptAndSerializeChange(
-  change: DecryptedGroupChange,
-  secretParams: GroupSecretParams,
-  memberPresentationContexts?: ReadonlyMap<string, PresentationContext>
-): Uint8Array {
-  const errors = [
-    ...validateChangeIdentifiers(change),
-    ...validateChangeAccessControl(change),
-    ...validateChangeMemberRoles(change),
-  ];
-  if (errors.length > 0) {
-    throw new Error(`INVALID_CHANGE: ${errors.join('; ')}`);
-  }
-  if (!Number.isSafeInteger(change.revision) || change.revision < 1) {
-    throw new Error(
-      'INVALID_CHANGE: change revision must be a positive safe integer'
-    );
-  }
-  if (
-    change.newIsAnnouncementGroup !== undefined &&
-    change.newIsAnnouncementGroup !== EnabledState.ENABLED &&
-    change.newIsAnnouncementGroup !== EnabledState.DISABLED
-  ) {
-    throw new Error(
-      'INVALID_CHANGE: newIsAnnouncementGroup is outside its §7.8 domain'
-    );
-  }
-  const { newInviteLinkPassword: actionPw } = change;
-  if (
-    actionPw !== undefined &&
-    actionPw.length !== 16
-  ) {
-    throw new Error(
-      'INVALID_CHANGE: newInviteLinkPassword must be exactly 16 bytes'
-    );
-  }
-  const encrypted = encryptChangeFields(
-    change,
-    secretParams,
-    memberPresentationContexts
-  );
-  assertEncryptedGroupChangeForm(encrypted, 'submission');
-  return serializeEncryptedGroupChange(encrypted);
-}
-
-/**
- * Deserialize and decrypt a change from server.
- *
- * Restores JSON from bytes, then decrypts identity fields back to plaintext.
- */
-export function deserializeAndDecryptChange(
-  bytes: Uint8Array,
-  secretParams: GroupSecretParams
-): DecryptedGroupChange {
-  return decryptChangeFields(deserializeEncryptedGroupChange(bytes), secretParams);
-}
-
-// ---------------------------------------------------------------------------
-// Change field encryption helpers
-// ---------------------------------------------------------------------------
-
-/** Encrypt a 16-byte ACI as a UuidCiphertext. */
-function encryptAci(secretParams: GroupSecretParams, aciBytes: Uint8Array): Uint8Array {
-  const serviceId: ServiceId = { kind: SERVICE_ID_ACI, uuid: aciBytes };
-  return encryptUuid(secretParams, serviceId);
-}
-
-/** Encrypt a 17-byte ServiceId (kind + uuid) as a UuidCiphertext. */
-function encryptServiceIdBytes(
-  secretParams: GroupSecretParams,
-  serviceIdBytes: Uint8Array
-): Uint8Array {
-  if (serviceIdBytes.length !== 17) {
-    throw new Error(`ServiceIdBytes must be 17 bytes, got ${serviceIdBytes.length}`);
-  }
-  const kind = serviceIdBytes[0];
-  if (kind !== SERVICE_ID_ACI && kind !== SERVICE_ID_PNI) {
-    throw new Error(`Invalid ServiceId kind byte: 0x${kind.toString(16).padStart(2, '0')}`);
-  }
-  const serviceId: ServiceId = { kind, uuid: serviceIdBytes.slice(1) };
-  return encryptUuid(secretParams, serviceId);
-}
-
-/** Decrypt a UuidCiphertext back to 16-byte ACI UUID. */
-function decryptAci(secretParams: GroupSecretParams, ciphertext: Uint8Array): Uint8Array {
-  const serviceId = decryptUuid(secretParams, ciphertext);
-  if (serviceId.kind !== SERVICE_ID_ACI) {
-    throw new Error(`Expected ACI service ID, got kind ${serviceId.kind}`);
-  }
-  return serviceId.uuid;
-}
-
-/** Decrypt a UuidCiphertext back to 17-byte ServiceId binary. */
-function decryptServiceIdBytes(
-  secretParams: GroupSecretParams,
-  ciphertext: Uint8Array
-): Uint8Array {
-  const serviceId = decryptUuid(secretParams, ciphertext);
-  return serviceIdBinary(serviceId);
-}
-
-function decryptQuarantinableServiceId(
-  secretParams: GroupSecretParams,
-  ciphertext: Uint8Array,
-  requiredKind?: typeof SERVICE_ID_ACI | typeof SERVICE_ID_PNI
-): Uint8Array | undefined {
-  let serviceId: ServiceId;
-  try {
-    serviceId = decryptUuid(secretParams, ciphertext);
-  } catch {
-    return undefined;
-  }
-  if (requiredKind !== undefined && serviceId.kind !== requiredKind) {
-    throw new Error(
-      `Expected service ID kind ${requiredKind}, got ${serviceId.kind}`
-    );
-  }
-  return isNilUuid(serviceId.uuid)
-    ? undefined
-    : serviceIdBinary(serviceId);
-}
-
-// ---------------------------------------------------------------------------
-// Member-level encryption/decryption for change actions
-// ---------------------------------------------------------------------------
-
-function encryptProfileKeyActionFields(
-  secretParams: GroupSecretParams,
-  member: { aciBytes: Uint8Array; profileKey: Uint8Array },
-  presentationContext?: PresentationContext
-): EncryptedChangeProfileKeyUpdate {
-  const encryptedMember = encryptMember(
-    secretParams,
-    {
-      ...member,
-      role: MemberRole.DEFAULT,
-      joinedAtRevision: 0,
-      pniBytes: new Uint8Array(0),
-      labelEmoji: '',
-      labelString: '',
-    },
-    presentationContext
-  );
-  return {
-    aciCiphertext: encryptedMember.userId,
-    profileKeyCiphertext: encryptedMember.profileKey,
-    presentation: encryptedMember.presentation,
-  };
-}
-
-function decryptProfileKeyActionFields(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeProfileKeyUpdate
-): DecryptedProfileKeyUpdate {
-  const aciBytes = decryptAci(secretParams, member.aciCiphertext);
-  return {
-    aciBytes,
-    profileKey: decryptProfileKeyCiphertext(
-      secretParams,
-      member.profileKeyCiphertext,
-      aciBytes
-    ),
-  };
-}
-
-function encryptChangeAddMember(
-  secretParams: GroupSecretParams,
-  member: DecryptedAddMember,
-  presentationContext?: PresentationContext
-): EncryptedChangeAddMember {
-  return {
-    ...encryptProfileKeyActionFields(
-      secretParams,
-      member,
-      presentationContext
-    ),
-    role: member.role,
-    ...(member.joinedAtRevision === undefined
-      ? {}
-      : { joinedAtRevision: member.joinedAtRevision }),
-  };
-}
-
-function decryptChangeAddMember(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeAddMember
-): DecryptedAddMember {
-  return {
-    ...decryptProfileKeyActionFields(secretParams, member),
-    role: member.role,
-    ...(member.joinedAtRevision === undefined
-      ? {}
-      : { joinedAtRevision: member.joinedAtRevision }),
-  };
-}
-
-function encryptChangePendingPromotion(
-  secretParams: GroupSecretParams,
-  member: DecryptedPendingMemberPromotion,
-  presentationContext?: PresentationContext
-): EncryptedChangePendingMemberPromotion {
-  return {
-    ...encryptProfileKeyActionFields(
-      secretParams,
-      member,
-      presentationContext
-    ),
-    ...(member.role === undefined ? {} : { role: member.role }),
-    ...(member.joinedAtRevision === undefined
-      ? {}
-      : { joinedAtRevision: member.joinedAtRevision }),
-  };
-}
-
-function decryptChangePendingPromotion(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangePendingMemberPromotion
-): DecryptedPendingMemberPromotion {
-  return {
-    ...decryptProfileKeyActionFields(secretParams, member),
-    ...(member.role === undefined ? {} : { role: member.role }),
-    ...(member.joinedAtRevision === undefined
-      ? {}
-      : { joinedAtRevision: member.joinedAtRevision }),
-  };
-}
-
-function encryptChangePniAciPromotion(
-  secretParams: GroupSecretParams,
-  member: DecryptedPniAciMemberPromotion,
-  presentationContext?: PresentationContext
-): EncryptedChangePniAciMemberPromotion {
-  return {
-    ...encryptChangePendingPromotion(
-      secretParams,
-      member,
-      presentationContext
-    ),
-    pniCiphertext: encryptUuid(secretParams, {
-      kind: SERVICE_ID_PNI,
-      uuid: member.pniBytes,
-    }),
-  };
-}
-
-function decryptChangePniAciPromotion(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangePniAciMemberPromotion
-): DecryptedPniAciMemberPromotion {
-  const pni = decryptUuid(secretParams, member.pniCiphertext);
-  if (pni.kind !== SERVICE_ID_PNI) {
-    throw new Error(`Expected PNI service ID, got kind ${pni.kind}`);
-  }
-  return {
-    ...decryptChangePendingPromotion(secretParams, member),
-    pniBytes: pni.uuid,
-  };
-}
-
-function encryptChangePendingMember(
-  secretParams: GroupSecretParams,
-  pending: DecryptedAddPendingMember
-): EncryptedChangePendingMember {
-  if (pending.quarantined === true) {
-    throw new Error(
-      'INVALID_CHANGE: Quarantined pending entries cannot be submitted'
-    );
-  }
-  return {
-    serviceIdCiphertext: encryptServiceIdBytes(
-      secretParams,
-      pending.serviceIdBytes
-    ),
-    role: pending.role,
-    ...(pending.addedByAci === undefined
-      ? {}
-      : { addedByAciCiphertext: encryptAci(secretParams, pending.addedByAci) }),
-    ...(pending.timestamp === undefined ? {} : { timestamp: pending.timestamp }),
-  };
-}
-
-function decryptChangePendingMember(
-  secretParams: GroupSecretParams,
-  pending: EncryptedChangePendingMember
-): DecryptedAddPendingMember {
-  const serviceIdBytes = decryptQuarantinableServiceId(
-    secretParams,
-    pending.serviceIdCiphertext
-  );
-  return {
-    serviceIdBytes: serviceIdBytes ?? new Uint8Array(0),
-    role: pending.role,
-    ...(pending.addedByAciCiphertext === undefined
-      ? {}
-      : {
-          addedByAci: decryptAci(
-            secretParams,
-            pending.addedByAciCiphertext
-          ),
-        }),
-    ...(pending.timestamp === undefined ? {} : { timestamp: pending.timestamp }),
-    // Preserve ciphertext for re-encryption on removal
-    serviceIdCipherText: new Uint8Array(pending.serviceIdCiphertext),
-    ...(serviceIdBytes === undefined ? { quarantined: true } : {}),
-  };
-}
-
-function encryptChangePendingMemberRemoval(
-  secretParams: GroupSecretParams,
-  removal: DecryptedPendingMemberRemoval
-): EncryptedChangePendingMemberRemoval {
-  // Use the preserved ciphertext if available. Otherwise encrypt from plaintext
-  if (removal.serviceIdCipherText.length > 0) {
-    return { serviceIdCiphertext: removal.serviceIdCipherText };
-  }
-  return {
-    serviceIdCiphertext: encryptServiceIdBytes(secretParams, removal.serviceIdBytes),
-  };
-}
-
-function decryptChangePendingMemberRemoval(
-  secretParams: GroupSecretParams,
-  removal: EncryptedChangePendingMemberRemoval
-): DecryptedPendingMemberRemoval {
-  const serviceIdBytes = decryptQuarantinableServiceId(
-    secretParams,
-    removal.serviceIdCiphertext
-  );
-  return {
-    serviceIdBytes: serviceIdBytes ?? new Uint8Array(0),
-    serviceIdCipherText: new Uint8Array(removal.serviceIdCiphertext),
-  };
-}
-
-function encryptChangeRequestingMember(
-  secretParams: GroupSecretParams,
-  member: DecryptedAddRequestingMember,
-  presentationContext?: PresentationContext
-): EncryptedChangeRequestingMember {
-  if (member.quarantined === true) {
-    throw new Error(
-      'INVALID_CHANGE: Quarantined requesting entries cannot be submitted'
-    );
-  }
-  const encryptedMember = encryptProfileKeyActionFields(
-    secretParams,
-    member,
-    presentationContext
-  );
-  return {
-    aciCiphertext: encryptedMember.aciCiphertext,
-    profileKeyCiphertext: encryptedMember.profileKeyCiphertext,
-    presentation: encryptedMember.presentation,
-    ...(member.timestamp === undefined ? {} : { timestamp: member.timestamp }),
-  };
-}
-
-function decryptChangeRequestingMember(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeRequestingMember
-): DecryptedAddRequestingMember {
-  const serviceIdBytes = decryptQuarantinableServiceId(
-    secretParams,
-    member.aciCiphertext,
-    SERVICE_ID_ACI
-  );
-  if (serviceIdBytes === undefined) {
-    return {
-      aciBytes: new Uint8Array(0),
-      profileKey: new Uint8Array(0),
-      aciCipherText: new Uint8Array(member.aciCiphertext),
-      profileKeyCipherText: new Uint8Array(member.profileKeyCiphertext),
-      quarantined: true,
-      ...(member.timestamp === undefined ? {} : { timestamp: member.timestamp }),
-    };
-  }
-  return {
-    ...decryptProfileKeyActionFields(secretParams, member),
-    ...(member.timestamp === undefined ? {} : { timestamp: member.timestamp }),
-  };
-}
-
-function encryptChangeApproveMember(
-  secretParams: GroupSecretParams,
-  member: DecryptedApproveMember
-): EncryptedChangeApproveMember {
-  return {
-    aciCiphertext: encryptAci(secretParams, member.aciBytes),
-    role: member.role,
-  };
-}
-
-function decryptChangeApproveMember(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeApproveMember
-): DecryptedApproveMember {
-  return {
-    aciBytes: decryptAci(secretParams, member.aciCiphertext),
-    role: member.role,
-  };
-}
-
-function encryptChangeModifyMemberRole(
-  secretParams: GroupSecretParams,
-  modify: DecryptedModifyMemberRole
-): EncryptedChangeModifyMemberRole {
-  return {
-    aciCiphertext: encryptAci(secretParams, modify.aciBytes),
-    role: modify.role,
-  };
-}
-
-function decryptChangeModifyMemberRole(
-  secretParams: GroupSecretParams,
-  modify: EncryptedChangeModifyMemberRole
-): DecryptedModifyMemberRole {
-  return {
-    aciBytes: decryptAci(secretParams, modify.aciCiphertext),
-    role: modify.role,
-  };
-}
-
-function encryptChangeBannedMember(
-  secretParams: GroupSecretParams,
-  member: DecryptedAddBannedMember
-): EncryptedChangeBannedMember {
-  if (member.quarantined === true) {
-    throw new Error(
-      'INVALID_CHANGE: Quarantined banned entries cannot be submitted'
-    );
-  }
-  return {
-    serviceIdCiphertext: encryptServiceIdBytes(
-      secretParams,
-      member.serviceIdBytes
-    ),
-    ...(member.timestamp === undefined ? {} : { timestamp: member.timestamp }),
-  };
-}
-
-function decryptChangeBannedMember(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeBannedMember
-): DecryptedAddBannedMember {
-  const serviceIdBytes = decryptQuarantinableServiceId(
-    secretParams,
-    member.serviceIdCiphertext
-  );
-  return {
-    serviceIdBytes: serviceIdBytes ?? new Uint8Array(0),
-    ...(serviceIdBytes === undefined
-      ? {
-          serviceIdCipherText: new Uint8Array(member.serviceIdCiphertext),
-          quarantined: true as const,
-        }
-      : {}),
-    ...(member.timestamp === undefined ? {} : { timestamp: member.timestamp }),
-  };
-}
-
-function encryptChangeBannedMemberRemoval(
-  secretParams: GroupSecretParams,
-  member: DecryptedDeleteBannedMember
-): EncryptedChangeBannedMemberRemoval {
-  return {
-    serviceIdCiphertext:
-      member.serviceIdCipherText !== undefined
-        ? new Uint8Array(member.serviceIdCipherText)
-        : encryptServiceIdBytes(secretParams, member.serviceIdBytes),
-  };
-}
-
-function decryptChangeBannedMemberRemoval(
-  secretParams: GroupSecretParams,
-  member: EncryptedChangeBannedMemberRemoval
-): DecryptedDeleteBannedMember {
-  const serviceIdBytes = decryptQuarantinableServiceId(
-    secretParams,
-    member.serviceIdCiphertext
-  );
-  return {
-    serviceIdBytes: serviceIdBytes ?? new Uint8Array(0),
-    ...(serviceIdBytes === undefined
-      ? { serviceIdCipherText: new Uint8Array(member.serviceIdCiphertext) }
-      : {}),
-  };
-}
-
-function encryptChangeModifyMemberLabel(
-  secretParams: GroupSecretParams,
-  modify: DecryptedModifyMemberLabel
-): EncryptedChangeModifyMemberLabel {
-  return {
-    aciCiphertext: encryptAci(secretParams, modify.aciBytes),
-    labelEmojiCiphertext: encryptLabelAsBlob(secretParams, modify.labelEmoji),
-    labelStringCiphertext: encryptLabelAsBlob(secretParams, modify.labelString),
-  };
-}
-
-function decryptChangeModifyMemberLabel(
-  secretParams: GroupSecretParams,
-  modify: EncryptedChangeModifyMemberLabel
-): DecryptedModifyMemberLabel {
-  return {
-    aciBytes: decryptAci(secretParams, modify.aciCiphertext),
-    labelEmoji: decryptLabelFromBlob(secretParams, modify.labelEmojiCiphertext),
-    labelString: decryptLabelFromBlob(secretParams, modify.labelStringCiphertext),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Top-level change encryption/decryption
-// ---------------------------------------------------------------------------
-
-/**
- * Encrypt all identity fields in a DecryptedGroupChange.
- *
- * Walks each action type and encrypts ACI, PNI, and profileKey fields
- * using zkgroup primitives. Public policy and sequencing fields pass through.
- */
-function encryptChangeFields(
-  change: DecryptedGroupChange,
-  secretParams: GroupSecretParams,
-  memberPresentationContexts?: ReadonlyMap<string, PresentationContext>
-): EncryptedGroupChange {
-  const presentationFor = (aciBytes: Uint8Array): PresentationContext | undefined =>
-    memberPresentationContexts?.get(bytesToHex(aciBytes));
-  const randomness = (): Uint8Array => generateRandomBytesSync(32);
-
-  return {
-    revision: change.revision,
-
-    // Membership
-    newMembers: change.newMembers.map((m) =>
-      encryptChangeAddMember(secretParams, m, presentationFor(m.aciBytes))
-    ),
-    deleteMembers: change.deleteMembers.map((aci) => encryptAci(secretParams, aci)),
-    modifyMemberRoles: change.modifyMemberRoles.map((m) =>
-      encryptChangeModifyMemberRole(secretParams, m)
-    ),
-    modifiedProfileKeys: change.modifiedProfileKeys.map((m) =>
-      encryptProfileKeyActionFields(secretParams, m, presentationFor(m.aciBytes))
-    ),
-
-    // Pending members
-    newPendingMembers: change.newPendingMembers.map((m) =>
-      encryptChangePendingMember(secretParams, m)
-    ),
-    deletePendingMembers: change.deletePendingMembers.map((m) =>
-      encryptChangePendingMemberRemoval(secretParams, m)
-    ),
-    promotePendingMembers: change.promotePendingMembers.map((m) =>
-      encryptChangePendingPromotion(
-        secretParams,
-        m,
-        presentationFor(m.aciBytes)
-      )
-    ),
-
-    // Attributes
-    newTitle:
-      change.newTitle === undefined
-        ? undefined
-        : encryptGroupTitle(secretParams, randomness(), change.newTitle.value),
-    newAvatar: change.newAvatar,
-    newTimer:
-      change.newTimer === undefined
-        ? undefined
-        : encryptDisappearingMessagesTimer(
-            secretParams,
-            randomness(),
-            change.newTimer.duration
-          ),
-
-    // Access control (pass through)
-    newAttributeAccess: change.newAttributeAccess,
-    newMemberAccess: change.newMemberAccess,
-    newInviteLinkAccess: change.newInviteLinkAccess,
-    newMemberLabelAccess: change.newMemberLabelAccess,
-
-    // Requesting members
-    newRequestingMembers: change.newRequestingMembers.map((m) =>
-      encryptChangeRequestingMember(secretParams, m, presentationFor(m.aciBytes))
-    ),
-    deleteRequestingMembers: change.deleteRequestingMembers.map((aciOrCiphertext) =>
-      aciOrCiphertext.length === 65
-        ? new Uint8Array(aciOrCiphertext)
-        : encryptAci(secretParams, aciOrCiphertext)
-    ),
-    promoteRequestingMembers: change.promoteRequestingMembers.map((m) =>
-      encryptChangeApproveMember(secretParams, m)
-    ),
-
-    // Invite link (pass through)
-    newInviteLinkPassword: change.newInviteLinkPassword,
-
-    // Description
-    newDescription:
-      change.newDescription === undefined
-        ? undefined
-        : encryptGroupDescription(secretParams, randomness(), change.newDescription.value),
-
-    // Announcements (pass through)
-    newIsAnnouncementGroup: change.newIsAnnouncementGroup,
-
-    // Ban list
-    newBannedMembers: change.newBannedMembers.map((m) =>
-      encryptChangeBannedMember(secretParams, m)
-    ),
-    deleteBannedMembers: change.deleteBannedMembers.map((m) =>
-      encryptChangeBannedMemberRemoval(secretParams, m)
-    ),
-
-    // PNI-ACI promotion
-    promotePendingPniAciMembers: change.promotePendingPniAciMembers.map((m) =>
-      encryptChangePniAciPromotion(
-        secretParams,
-        m,
-        presentationFor(m.aciBytes)
-      )
-    ),
-
-    // Labels
-    modifyMemberLabels: change.modifyMemberLabels.map((m) =>
-      encryptChangeModifyMemberLabel(secretParams, m)
-    ),
-
-    terminate: change.terminate,
-  };
-}
-
-/**
- * Decrypt all identity fields in an EncryptedGroupChange.
- *
- * Reverses the encryption performed by encryptChangeFields().
- */
-function decryptChangeFields(
-  encrypted: EncryptedGroupChange,
-  secretParams: GroupSecretParams
-): DecryptedGroupChange {
-  if (!encrypted.sourceUserId) {
-    throw new Error('INVALID_CHANGE: Signed Actions are missing server-set sourceUserId');
-  }
-  const change: DecryptedGroupChange = {
-    editorServiceIdBytes: decryptServiceIdBytes(secretParams, encrypted.sourceUserId),
-    revision: encrypted.revision,
-
-    // Membership
-    newMembers: encrypted.newMembers.map((m) =>
-      decryptChangeAddMember(secretParams, m)
-    ),
-    deleteMembers: encrypted.deleteMembers.map((ct) => decryptAci(secretParams, ct)),
-    modifyMemberRoles: encrypted.modifyMemberRoles.map((m) =>
-      decryptChangeModifyMemberRole(secretParams, m)
-    ),
-    modifiedProfileKeys: encrypted.modifiedProfileKeys.map((m) =>
-      decryptProfileKeyActionFields(secretParams, m)
-    ),
-
-    // Pending members
-    newPendingMembers: encrypted.newPendingMembers.map((m) =>
-      decryptChangePendingMember(secretParams, m)
-    ),
-    deletePendingMembers: encrypted.deletePendingMembers.map((m) =>
-      decryptChangePendingMemberRemoval(secretParams, m)
-    ),
-    promotePendingMembers: encrypted.promotePendingMembers.map((m) =>
-      decryptChangePendingPromotion(secretParams, m)
-    ),
-
-    // Attributes
-    newTitle:
-      encrypted.newTitle === undefined
-        ? undefined
-        : { value: decryptGroupTitle(secretParams, encrypted.newTitle) },
-    newAvatar: encrypted.newAvatar,
-    newTimer:
-      encrypted.newTimer === undefined
-        ? undefined
-        : decryptDisappearingMessagesTimer(secretParams, encrypted.newTimer),
-
-    // Access control (pass through)
-    newAttributeAccess: encrypted.newAttributeAccess,
-    newMemberAccess: encrypted.newMemberAccess,
-    newInviteLinkAccess: encrypted.newInviteLinkAccess,
-    newMemberLabelAccess: encrypted.newMemberLabelAccess,
-
-    // Requesting members
-    newRequestingMembers: encrypted.newRequestingMembers.map((m) =>
-      decryptChangeRequestingMember(secretParams, m)
-    ),
-    deleteRequestingMembers: encrypted.deleteRequestingMembers.map((ct) => {
-      const serviceIdBytes = decryptQuarantinableServiceId(
-        secretParams,
-        ct,
-        SERVICE_ID_ACI
-      );
-      return serviceIdBytes === undefined
-        ? new Uint8Array(ct)
-        : serviceIdBytes.subarray(1);
-    }),
-    promoteRequestingMembers: encrypted.promoteRequestingMembers.map((m) =>
-      decryptChangeApproveMember(secretParams, m)
-    ),
-
-    // Invite link (pass through)
-    newInviteLinkPassword: encrypted.newInviteLinkPassword,
-
-    // Description
-    newDescription:
-      encrypted.newDescription === undefined
-        ? undefined
-        : { value: decryptGroupDescription(secretParams, encrypted.newDescription) },
-
-    // Announcements (pass through)
-    newIsAnnouncementGroup: encrypted.newIsAnnouncementGroup,
-
-    // Ban list
-    newBannedMembers: encrypted.newBannedMembers.map((m) =>
-      decryptChangeBannedMember(secretParams, m)
-    ),
-    deleteBannedMembers: encrypted.deleteBannedMembers.map((m) =>
-      decryptChangeBannedMemberRemoval(secretParams, m)
-    ),
-
-    // PNI-ACI promotion
-    promotePendingPniAciMembers: encrypted.promotePendingPniAciMembers.map((m) =>
-      decryptChangePniAciPromotion(secretParams, m)
-    ),
-
-    // Labels
-    modifyMemberLabels: encrypted.modifyMemberLabels.map((m) =>
-      decryptChangeModifyMemberLabel(secretParams, m)
-    ),
-
-    terminate: encrypted.terminate,
-  };
-  const identifierErrors = validateChangeIdentifiers(change);
-  if (identifierErrors.length > 0) {
-    throw new Error(`INVALID_CHANGE: ${identifierErrors.join('; ')}`);
-  }
-  return change;
-}
-
-// ---------------------------------------------------------------------------
-// Utility helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Convert a 16-byte ACI UUID to a 17-byte ServiceId binary (ACI kind prefix + UUID).
- *
- * Used for `editorServiceIdBytes` in DecryptedGroupChange, which requires
- * the full ServiceId format for encryption.
- */
-function aciToServiceIdBytes(aciBytes: Uint8Array): Uint8Array {
-  if (aciBytes.length !== 16) {
-    throw new Error(`ACI must be 16 bytes, got ${aciBytes.length}`);
-  }
-  const sid = new Uint8Array(17);
-  sid[0] = SERVICE_ID_ACI;
-  sid.set(aciBytes, 1);
-  return sid;
-}
-
-function assertServiceIdBytes(serviceIdBytes: Uint8Array): void {
-  if (serviceIdBytes.length !== 17) {
-    throw new Error(`ServiceId must be 17 bytes, got ${serviceIdBytes.length}`);
-  }
-  if (serviceIdBytes[0] !== SERVICE_ID_ACI && serviceIdBytes[0] !== SERVICE_ID_PNI) {
-    throw new Error(`Invalid ServiceId kind: ${serviceIdBytes[0]}`);
   }
 }

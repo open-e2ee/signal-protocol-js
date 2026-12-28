@@ -5,13 +5,14 @@
  * The key of the database lives in a local secret vault, by default the
  * react-native-keychain vault.
  */
-export {};
 
 export {
   ReactNativeSignalProtocolStore,
+  ReactNativeSignalProtocolStore as ReactNativeStore,
   reactNativeStore,
   resetReactNativeStore,
   type ReactNativeSignalProtocolStoreOptions,
+  type ReactNativeSignalProtocolStoreOptions as ReactNativeStoreOptions,
 } from './adapter';
 export { createPreKeyMaintenanceStore } from './maintenance';
 

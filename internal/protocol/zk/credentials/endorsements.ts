@@ -31,7 +31,6 @@ import { PointArgs } from '../proofs/args';
 
 import { VerificationFailure } from './issuance';
 
-export {};
 const Point = RistrettoPoint;
 const Fn = Point.Fn;
 

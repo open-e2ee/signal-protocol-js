@@ -1,3 +1,7 @@
+/**
+ * @deprecated Internal server-clock helper subpath. This subpath is removed in v16.0.0.
+ */
+
 let serverOffsetMs = 0;
 let hasServerOffset = false;
 const MAX_TRUSTED_SKEW_MS = 24 * 60 * 60 * 1000;

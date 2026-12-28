@@ -279,3 +279,8 @@ export class ElectronSafeStorageSignalProtocolSecretVault
     }
   }
 }
+
+export {
+  ElectronSafeStorageSignalProtocolSecretVault as SafeStorageVault,
+  type ElectronSafeStorageSecretVaultOptions as SafeStorageVaultOptions,
+};

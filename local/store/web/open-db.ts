@@ -1,16 +1,14 @@
 /**
- * IndexedDB open helper with read-compat acceptance for `dbVersion = 13`.
+ * IndexedDB open helper for `dbVersion = 13`.
  *
- * `15.4.0` opens fresh and v1..v12 databases at `dbVersion = 12` (never
- * initiating a v13 upgrade), while opening an already-upgraded v13 database
- * (written by `15.5.0+`) without downgrading so `15.5.0 -> 15.4.0 -> 15.5.0`
- * round-trips succeed losslessly. Databases newer than v13 fail closed with
+ * `15.5.0` opens and upgrades databases to `dbVersion = 13` (triggering
+ * `blocking` on any open v12 tab). Databases newer than v13 fail closed with
  * `VersionError`.
  */
 
 import { openDB, type DBSchema, type IDBPDatabase, type OpenDBCallbacks } from 'idb';
 
-export const IDB_CURRENT_VERSION = 12;
+export const IDB_CURRENT_VERSION = 13;
 export const IDB_MAX_COMPAT_VERSION = 13;
 
 function isVersionError(error: unknown): boolean {

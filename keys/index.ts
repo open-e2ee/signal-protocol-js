@@ -17,7 +17,6 @@
  */
 
 // Branded types (compile-time type safety)
-export {};
 export type { PublicKey, PrivateKey, Signature, Ciphertext, KeyPair } from './branded';
 
 // Key types

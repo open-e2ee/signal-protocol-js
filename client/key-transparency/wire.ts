@@ -36,8 +36,6 @@ import type { Base64 } from '../../types';
 
 /** The path of the search read. */
 export const IDENTITY_LOG_SEARCH_PATH = '/key-transparency/search';
-/** The path of the monitor read. */
-export const IDENTITY_LOG_MONITOR_PATH = '/key-transparency/monitor';
 
 /** The most hashes that a proof can have. A tree of 2^62 entries needs 62. */
 const MAXIMUM_PROOF_HASHES = 64;
@@ -62,17 +60,10 @@ const MISMATCH: Shape = {
   required: ['result', 'signedHead', 'vrfProof'],
   optional: ['consistencyProof'],
 };
-const MONITOR: Shape = { required: ['signedHead'], optional: ['consistencyProof'] };
 const HEAD: Shape = {
   required: ['root', 'signature', 'timestampMilliseconds', 'treeSize'],
   optional: [],
 };
-
-/** A monitor response after the decode. */
-export interface IdentityLogMonitorResult {
-  readonly signedHead: SignedIdentityLogHead;
-  readonly consistencyProof: readonly Uint8Array[];
-}
 
 /** The body of a search request, without the publishable key. */
 export type IdentityLogSearchBody = {
@@ -98,11 +89,6 @@ export function identityLogSearchBody(
     identityKey: bytesToUrlSafeBase64(identity),
     ...(lastTreeSize === undefined ? {} : { lastTreeSize }),
   };
-}
-
-/** The body of a monitor request, without the publishable key. */
-export function identityLogMonitorBody(fromTreeSize: number): { fromTreeSize: number } {
-  return { fromTreeSize };
 }
 
 function malformed(): KeyTransparencyVerificationError {
@@ -210,13 +196,4 @@ export function decodeIdentityLogSearch(value: unknown): IdentityLogSearchResult
     default:
       throw malformed();
   }
-}
-
-/** Decodes a monitor response. Throws `MALFORMED_RESPONSE`. */
-export function decodeIdentityLogMonitor(value: unknown): IdentityLogMonitorResult {
-  const result = fields(value, MONITOR);
-  return {
-    signedHead: signedHead(result.signedHead),
-    consistencyProof: consistencyProof(result),
-  };
 }

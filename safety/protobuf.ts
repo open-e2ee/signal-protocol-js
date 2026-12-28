@@ -22,7 +22,6 @@ import {
 // ============================================================================
 // Types
 // ============================================================================
-export {};
 export interface CombinedFingerprints {
   /** Protocol version (currently 2) */
   version: number;

@@ -22,7 +22,7 @@
  */
 
 import { EncryptionError, EncryptionErrorCode } from '../../../types/errors';
-import { ORIGIN_LOCK_TIMEOUT_MESSAGE, withOriginLock } from '../../../utils/origin-lock';
+import { ORIGIN_LOCK_TIMEOUT_MESSAGE, withOriginLock } from '../../../internal/concurrency/origin-lock';
 
 const DEFAULT_SQLITE_LOCK_TIMEOUT_MS = 30_000;
 let sqliteLockTimeoutMs = DEFAULT_SQLITE_LOCK_TIMEOUT_MS;

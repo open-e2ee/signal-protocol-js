@@ -15,7 +15,6 @@
  */
 
 // Profile key generation
-export {};
 export { generateProfileKey } from './profile-key';
 
 // Profile data encryption/decryption

@@ -17,14 +17,16 @@
  * await signal.send('bob', 'Hello!');
  * ```
  */
-export {};
 export { DefaultSignalProtocolClient } from "./client";
 export {
   createSignalProtocolClient,
   createSignalProtocolClientConfig,
   type SignalProtocolClientAdapterConfig,
+  type SignalProtocolClientAdapterConfig as ClientAdapterConfig,
   type SignalProtocolClientCompositionOptions,
+  type SignalProtocolClientCompositionOptions as ClientCompositionOptions,
   type SignalProtocolClientIdentityConfig,
+  type SignalProtocolClientIdentityConfig as ClientIdentityConfig,
 } from "./compose";
 export {
   HostedSignalProtocolRelayDeviceLinkError,
@@ -95,12 +97,12 @@ export {
   type IdentityAssertionProviderRole,
   type IdentityAssertionPurpose,
   type IdentityAssertionRequest,
-} from "./hosted";
+} from "./signal-relay/bootstrap";
 export {
   joinHostedSignalProtocolRelayAccount,
   type HostedSignalProtocolRelayJoinOptions,
   type HostedSignalProtocolRelayJoinResult,
-} from "./hosted-device-join";
+} from "./signal-relay/provisioning/hosted-device-join";
 export {
   approveHostedSignalProtocolRelayDeviceLink,
   listHostedSignalProtocolRelayDevices,
@@ -109,29 +111,36 @@ export {
   type HostedSignalProtocolRelayDeviceLinkApprovalOptions,
   type HostedSignalProtocolRelayOwnDevice,
   type HostedSignalProtocolRelayOwnDevicesChangedCallback,
-} from "./hosted-device-management";
+} from "./signal-relay/provisioning/hosted-device-management";
 export {
   sendHostedSignalProtocolRelayFirstSync,
   type HostedSignalProtocolRelayFirstSyncBundle,
   type HostedSignalProtocolRelayFirstSyncCallback,
   type HostedSignalProtocolRelayFirstSyncContact,
   type HostedSignalProtocolRelayFirstSyncOptions,
-} from "./hosted-device-first-sync";
+} from "./signal-relay/provisioning/hosted-device-first-sync";
 export {
   resetRemovedHostedSignalProtocolRelayDevice,
   type HostedSignalProtocolRelayDeviceResetOptions,
-} from "./hosted-device-reset";
-export { HostedSignalProtocolRelayDeviceLinkRequiredError } from "./hosted-device-link-required-error";
+} from "./signal-relay/provisioning/hosted-device-reset";
+export { HostedSignalProtocolRelayDeviceLinkRequiredError } from "./signal-relay/hosted-device-link-required-error";
 export {
   HostedSignalProtocolRelayDeviceProvisioningError,
   type HostedSignalProtocolRelayDeviceProvisioningErrorCode,
-} from "./hosted-device-provisioning-error";
+} from "./signal-relay/hosted-device-provisioning-error";
 export {
   bindSignalProtocolRelayLifecycle,
   type SignalProtocolRelayLifecycleAppState,
   type SignalProtocolRelayLifecycleOptions,
-} from "./signal-relay-lifecycle";
-export { BraidPolicy, PostQuantumPolicy } from "./config";
+} from "./signal-relay-wire/signal-relay-lifecycle";
+export {
+  BraidPolicy,
+  PostQuantumPolicy,
+  getActiveIdentityTypes,
+  SEALED_SENDER_CERTIFICATE_JITTER_MS,
+  SEALED_SENDER_CERTIFICATE_MARGIN_MS,
+  SEALED_SENDER_RESEAL_SKEW_MS,
+} from "./config";
 export type {
   ContentRecoveryDisabledReason,
   ContentRecoveryMode,
@@ -140,25 +149,62 @@ export type {
   GroupMembershipSource,
   HostedSealedSenderConfig,
   ReceiveQueuePolicy,
+  SealedSenderAccessMode,
   SealedSenderConfig,
+  SealedSenderDeliveryMode,
+  SealedSenderIdentifiedFallbackEvent,
   SelfHostedSealedSenderConfig,
   SignalProtocolConfig,
   SignalProtocolClientConfig,
+  SignalProtocolClientConfig as ClientConfig,
   StorageProtectionLevel,
 } from "./config";
+export {
+  isImplicitContentType,
+  MAX_RECEIVE_WORK_AGE_MS,
+  MAX_RESENDABLE_CONTENT_RETENTION_MS,
+  MAX_RETRY_RESPONSES_PER_MESSAGE,
+  MESSAGE_RECORD_TTL_MS,
+  RECEIVE_QUEUE_DEFAULT_BLOCKED_GROUP_SHARE,
+  RECEIVE_QUEUE_DEFAULT_MAX_BYTES,
+  RECEIVE_QUEUE_DEFAULT_MAX_ITEMS,
+  RESENDABLE_CONTENT_RETENTION_MS,
+  RETRY_PLACEHOLDER_DEADLINE_MS,
+  SEND_LOG_RESEND_JOB_TTL_MS,
+} from "./constants";
+export type {
+  CachedMemberEndorsement,
+  EndorsementCacheStore,
+} from "./endorsement-manager";
+export {
+  checkRotationNeeded,
+  rotateKeysHeadless,
+  type HeadlessRotationOptions,
+} from "./headless";
+export {
+  isRetryableError,
+  withRetry,
+  type SignalProtocolRetryConfig,
+} from "../utils/retry";
 export type {
   AttachmentTransferOptions,
   SignalProtocolClientContext,
+  SignalProtocolClientContext as ClientContext,
   DataMessageInput,
+  DeliveryReceipt,
   DownloadedAttachment,
   OutgoingMessageError,
   PreparedAttachmentUpload,
+  ReceiptType,
   SendOptions,
   SendResult,
   SafetyNumber,
   SafetyNumberConfirmation,
-} from "./types";
-export { isOutgoingMessageError } from "./types";
+  SessionHealthIssue,
+  SessionHealthStatus,
+  TypingIndicator,
+} from "./contracts/types";
+export { isOutgoingMessageError } from "./contracts/types";
 export {
   DeviceSetReconciliationError,
   SignalProtocolRelayProtocolError,
@@ -170,14 +216,14 @@ export {
   type DeviceSetUnresolvedReason,
   type SignalProtocolRelayProtocolErrorCode,
   type SignalProtocolRelayProtocolRoute,
-} from "./device-set-reconciliation";
+} from "./send/device-set-reconciliation";
 export {
   GroupReceiveRefusedError,
   type GroupReceiveDenial,
   GroupReceiveUnavailableError,
   type GroupReceiveUnavailability,
   GroupResendDeferredError,
-} from "./group-receive-authorization";
+} from "./groups/group-receive-authorization";
 export type {
   BlockedRecipientsSyncInput,
   FirstSyncInput,
@@ -197,8 +243,11 @@ export type {
   VerificationStateSyncInput,
   ViewOnceOpenSyncInput,
   SignalProtocolContentAdapter,
-} from "./content-adapter";
-export { createDefaultSignalProtocolContentAdapter } from "./content-adapter";
+} from "./contracts/content-adapter";
+export {
+  createDefaultSignalProtocolContentAdapter,
+  createDefaultSignalProtocolContentAdapter as createContentAdapter,
+} from "./contracts/content-adapter";
 export type {
   DecryptedEnvelope,
   DeliveredEvent,
@@ -212,9 +261,10 @@ export type {
   RetryTerminalRecoveryEvent,
   SendOutcomeEvent,
   SignalProtocolClientHooks,
-} from "./event-hooks";
-export type { GroupInitStatus } from "./group-init-status";
-export type { IdentityChangedEvent } from "./identity-change";
+  SignalProtocolClientHooks as ClientHooks,
+} from "./contracts/event-hooks";
+export type { GroupInitStatus } from "./groups/group-init-status";
+export type { IdentityChangedEvent } from "./core/identity-change";
 export type { KeyTransparencyFailureEvent } from "./key-transparency/event";
 export type {
   KeyTransparencyCheckOutcome,
@@ -226,32 +276,58 @@ export {
 } from "../internal/protocol/key-transparency/errors";
 export type {
   SignalProtocolClientDeleteLocalAttachmentInput,
+  SignalProtocolClientDeleteLocalAttachmentInput as DeleteLocalAttachmentInput,
   SignalProtocolClientLoadedLocalAttachment,
+  SignalProtocolClientLoadedLocalAttachment as LoadedLocalAttachment,
   SignalProtocolClientLoadLocalAttachmentInput,
+  SignalProtocolClientLoadLocalAttachmentInput as LoadLocalAttachmentInput,
   SignalProtocolClientMedia,
+  SignalProtocolClientMedia as ClientAttachments,
   SignalProtocolClientMediaAbandonmentResult,
+  SignalProtocolClientMediaAbandonmentResult as ClientAttachmentAbandonmentResult,
   SignalProtocolClientMediaCompletedResult,
+  SignalProtocolClientMediaCompletedResult as ClientAttachmentCompletedResult,
   SignalProtocolClientMediaCleanupInput,
+  SignalProtocolClientMediaCleanupInput as ClientAttachmentCleanupInput,
   SignalProtocolClientMediaCleanupResult,
+  SignalProtocolClientMediaCleanupResult as ClientAttachmentCleanupResult,
   SignalProtocolClientMediaConfig,
+  SignalProtocolClientMediaConfig as ClientAttachmentsConfig,
   SignalProtocolClientMediaDownloadCompletedResult,
+  SignalProtocolClientMediaDownloadCompletedResult as ClientAttachmentDownloadCompletedResult,
   SignalProtocolClientMediaDownloadInput,
+  SignalProtocolClientMediaDownloadInput as ClientAttachmentDownloadInput,
   SignalProtocolClientMediaDownloadNotNeededResult,
+  SignalProtocolClientMediaDownloadNotNeededResult as ClientAttachmentDownloadNotNeededResult,
   SignalProtocolClientMediaDownloadResult,
+  SignalProtocolClientMediaDownloadResult as ClientAttachmentDownloadResult,
   SignalProtocolClientMediaFailedResult,
+  SignalProtocolClientMediaFailedResult as ClientAttachmentFailedResult,
   SignalProtocolClientMediaOperationOptions,
+  SignalProtocolClientMediaOperationOptions as ClientAttachmentOperationOptions,
   SignalProtocolClientMediaOperationResult,
+  SignalProtocolClientMediaOperationResult as ClientAttachmentOperationResult,
   SignalProtocolClientMediaPendingResult,
+  SignalProtocolClientMediaPendingResult as ClientAttachmentPendingResult,
   SignalProtocolClientMediaProcessResult,
+  SignalProtocolClientMediaProcessResult as ClientAttachmentProcessResult,
   SignalProtocolClientMediaSkippedResult,
+  SignalProtocolClientMediaSkippedResult as ClientAttachmentSkippedResult,
   SignalProtocolClientMediaUploadCompletedResult,
+  SignalProtocolClientMediaUploadCompletedResult as ClientAttachmentUploadCompletedResult,
   SignalProtocolClientMediaUploadInput,
+  SignalProtocolClientMediaUploadInput as ClientAttachmentUploadInput,
   SignalProtocolClientMediaUploadResult,
+  SignalProtocolClientMediaUploadResult as ClientAttachmentUploadResult,
   SignalProtocolClientProcessPendingMediaOptions,
+  SignalProtocolClientProcessPendingMediaOptions as ClientProcessPendingAttachmentsOptions,
   SignalProtocolClientSaveDownloadedAttachmentInput,
+  SignalProtocolClientSaveDownloadedAttachmentInput as SaveDownloadedAttachmentInput,
   SignalProtocolClientSaveUploadedAttachmentInput,
+  SignalProtocolClientSaveUploadedAttachmentInput as SaveUploadedAttachmentInput,
   SignalProtocolClientSyncDeleteInput,
-} from "./media";
+  SignalProtocolClientSyncDeleteInput as ClientSyncDeleteInput,
+} from "./media/media-queue";
 
 // Re-export ProtocolAddress for type-safe API usage
 export { ProtocolAddress } from "../types/address";
@@ -260,10 +336,10 @@ export type { ProtocolAddress as ProtocolAddressType } from "../types/address";
 // Group messaging types (Sender Keys)
 export type { SenderKeyDistributionMessage } from "../internal/protocol/sender-keys";
 
-export { resumeHostedSignalProtocolClient, type HostedSignalProtocolResumeOptions } from './hosted-resume';
+export { resumeHostedSignalProtocolClient, type HostedSignalProtocolResumeOptions } from './signal-relay/hosted-resume';
 export { HostedSignalProtocolRelayResumeError, type HostedSignalProtocolRelayResumeErrorCode, type HostedSignalProtocolRelayResumePhase,
   type HostedSignalProtocolRelayResumeProgress,
-  type HostedSignalProtocolRelayResumeProgressCallback } from './hosted-resume-error';
+  type HostedSignalProtocolRelayResumeProgressCallback } from './signal-relay/hosted-resume-error';
 
 export {
   deleteHostedSignalProtocolRelayAccount,
@@ -272,4 +348,4 @@ export {
   type HostedSignalProtocolRelayAccountDeletionOptions,
   type HostedSignalProtocolRelayAccountDeletionReceipt,
   type HostedSignalProtocolRelayAccountDeletionErrorCode,
-} from './hosted-account-deletion';
+} from './signal-relay/hosted-account-deletion';

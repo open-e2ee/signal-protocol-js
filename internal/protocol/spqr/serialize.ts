@@ -198,7 +198,6 @@ function validateSPQRStateJSON(value: unknown): asserts value is SPQRStateJSON {
 /**
  * JSON view of a KDF chain
  */
-export {};
 export interface KDFChainJSON {
   CK: string;
   N: number;

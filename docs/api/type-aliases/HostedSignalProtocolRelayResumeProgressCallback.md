@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayResumeProgressCallback
 
-# Type Alias: HostedSignalProtocolRelayResumeProgressCallback
+# ~~Type Alias: HostedSignalProtocolRelayResumeProgressCallback~~
 
 > **HostedSignalProtocolRelayResumeProgressCallback** = (`progress`) => `void`
 
@@ -17,3 +17,9 @@
 ## Returns
 
 `void`
+
+## Deprecated
+
+Import `RelayResumeOptions`, `RelayResumeErrorCode`, `RelayResumePhase`,
+`RelayResumeProgress`, and `RelayResumeProgressCallback` from
+`@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.

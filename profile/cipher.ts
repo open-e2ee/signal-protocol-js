@@ -13,7 +13,6 @@ import { stringToBytes, bytesToString } from '../internal/crypto/utils';
 // ============================================================================
 
 /** Padding buckets for profile name (given + family). */
-export {};
 export const PROFILE_NAME_PADDED_LENGTHS = [53, 257] as const;
 
 /** Padding buckets for "about" / bio text. */

@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / linkHostedSignalProtocolRelayDevice
 
-# Function: linkHostedSignalProtocolRelayDevice()
+# ~~Function: linkHostedSignalProtocolRelayDevice()~~
 
 > **linkHostedSignalProtocolRelayDevice**(`options`): `Promise`\<[`DefaultSignalProtocolClient`](../classes/DefaultSignalProtocolClient.md)\>
 

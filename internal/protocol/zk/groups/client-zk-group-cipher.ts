@@ -40,7 +40,6 @@ import { Ciphertext } from '../credentials/attributes';
  *
  * Layout: [ServiceIdKind (1 byte)] [E_A1 (32 bytes)] [E_A2 (32 bytes)]
  */
-export {};
 export type UuidCiphertext = Uint8Array;
 
 /**

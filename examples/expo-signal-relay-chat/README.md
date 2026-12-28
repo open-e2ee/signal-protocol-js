@@ -6,7 +6,7 @@ Relay. Install the app on two devices or simulators. Then each device can
 send encrypted messages to the account ID of the other device.
 
 The app keeps its state in an encrypted SQLCipher database with
-`expoStore()`. `ExpoSecureStoreSignalProtocolSecretVault` keeps the database
+`expoStore()`. `SecureStoreVault` keeps the database
 key in Expo SecureStore: the iOS Keychain or the Android Keystore. The app
 keeps its Sandbox account when it starts again.
 
@@ -57,7 +57,8 @@ gives the number.
 
 ## Production
 
-`hostedSignalProtocolRelaySandboxIdentity()` works only in a Sandbox
-environment. A Production environment needs an explicit identity mode. Read
+`sandboxIdentity()` from `@open-e2ee/signal-protocol-sdk/relay` works only in a
+Sandbox environment. A Production environment needs an explicit identity mode.
+Read
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity)
 and the [Expo guide](https://docs.open-e2ee.dev/start/expo).

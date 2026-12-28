@@ -311,16 +311,21 @@ export const SQLITE_STORE_MIGRATIONS: readonly SqliteMigration[] = [
     // the step keeps a 13.x SDK from opening the file.
     statements: [],
   },
+  {
+    version: 8,
+    // Sessions serialize Uint8Array fields with `uint8array_b64` and omit
+    // reconstructible Braid `PolyEncoder` caches. The session JSON holds the
+    // fields, so the step changes no table. The step keeps a 15.3.x reader
+    // (which cannot decode `uint8array_b64`) from opening the file while
+    // 15.4.0 opens v8 cleanly and preserves v8 writes across rollbacks.
+    statements: [],
+  },
 ];
 
 /**
- * Highest SQLite `user_version` that 15.4.0 accepts without refusing to open.
- *
- * Fresh and v7 databases stay at v7 (writing legacy `uint8array` session rows
- * for 15.3.1 rollback safety). An existing v8 database written by 15.5.0+ is
- * opened as-is without downgrading `user_version`, and session writes preserve
- * v8 `uint8array_b64` encoding so `15.5.0 -> 15.4.0 -> 15.5.0` round-trips are
- * lossless. Versions > 8 (such as v9 in v16.0.0) fail closed.
+ * Highest SQLite `user_version` that this SDK accepts without refusing to open.
+ * Versions newer than v8 (such as v9 in v16.0.0) fail closed with
+ * `SqliteSchemaTooNewError` without modifying or deleting any rows.
  */
 export const SQLITE_MAX_READABLE_SCHEMA_VERSION = SQLITE_B64_SESSION_SCHEMA_VERSION;
 

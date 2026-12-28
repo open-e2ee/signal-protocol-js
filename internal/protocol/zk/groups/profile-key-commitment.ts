@@ -12,7 +12,6 @@ import { ShoHmacSha256, RistrettoPoint } from '../proofs/sho';
 import { multiscalarMultiply, withGeneratorTable } from '../proofs/point-multiplication';
 import { profileKeyStructNew } from './profile-key-struct';
 import { concatBytes } from '../../../crypto/utils';
-export {};
 const enc = new TextEncoder();
 const Point = RistrettoPoint;
 

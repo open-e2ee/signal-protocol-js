@@ -53,7 +53,8 @@ gives the number.
 
 ## Production
 
-`hostedSignalProtocolRelaySandboxIdentity()` works only in a Sandbox
-environment. A Production environment needs an explicit identity mode. Read
+`sandboxIdentity()` from `@open-e2ee/signal-protocol-sdk/relay` works only in a
+Sandbox environment. A Production environment needs an explicit identity mode.
+Read
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity)
 and the [browser guide](https://docs.open-e2ee.dev/start/browser).

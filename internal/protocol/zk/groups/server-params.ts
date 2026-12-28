@@ -25,7 +25,6 @@ import { type CredentialPublicKey } from '../credentials/credentials';
 
 import { ServerRootPublicKey } from '../credentials/endorsements';
 
-export {};
 const Point = RistrettoPoint;
 
 // ---------------------------------------------------------------------------

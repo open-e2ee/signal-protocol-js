@@ -8,5 +8,5 @@
 
 > `const` **FINGERPRINT\_ITERATIONS**: `5200` = `5200`
 
-Export core helper functions for reuse by Fingerprint class.
-This avoids code duplication between the function-based and class-based APIs.
+Number of SHA-512 iterations for fingerprint generation.
+The fingerprint specification uses exactly 5,200 iterations.

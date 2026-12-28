@@ -27,7 +27,6 @@ import { decodeServerCertificateData, decodeServerCertificate, decodeSenderCerti
 
 
 /** Generic error message for all certificate validation failures */
-export {};
 const GENERIC_ERROR = 'Sealed sender verification failed';
 
 // ============================================================================

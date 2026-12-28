@@ -4,11 +4,17 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientMedia
 
-# Interface: SignalProtocolClientMedia
+# ~~Interface: SignalProtocolClientMedia~~
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.
 
 ## Methods
 
-### abandonUpload()
+### ~~abandonUpload()~~
 
 > **abandonUpload**(`jobId`): `Promise`\<[`SignalProtocolClientMediaAbandonmentResult`](../type-aliases/SignalProtocolClientMediaAbandonmentResult.md)\>
 
@@ -24,7 +30,7 @@
 
 ***
 
-### cleanup()
+### ~~cleanup()~~
 
 > **cleanup**(`input`, `options?`): `Promise`\<[`SignalProtocolClientMediaCleanupResult`](../type-aliases/SignalProtocolClientMediaCleanupResult.md)\>
 
@@ -32,7 +38,7 @@
 
 ##### input
 
-[`PlanMediaAttachmentCleanupJobsInput`](../namespaces/media/interfaces/PlanMediaAttachmentCleanupJobsInput.md)
+[`PlanMediaAttachmentCleanupJobsInput`](PlanMediaAttachmentCleanupJobsInput.md)
 
 ##### options?
 
@@ -44,7 +50,7 @@
 
 ***
 
-### download()
+### ~~download()~~
 
 > **download**(`input`, `options?`): `Promise`\<[`SignalProtocolClientMediaDownloadResult`](../type-aliases/SignalProtocolClientMediaDownloadResult.md)\>
 
@@ -52,7 +58,7 @@
 
 ##### input
 
-[`PlanMediaAttachmentDownloadJobInput`](../namespaces/media/interfaces/PlanMediaAttachmentDownloadJobInput.md)
+[`PlanMediaAttachmentDownloadJobInput`](PlanMediaAttachmentDownloadJobInput.md)
 
 ##### options?
 
@@ -64,7 +70,7 @@
 
 ***
 
-### processPending()
+### ~~processPending()~~
 
 > **processPending**(`options?`): `Promise`\<[`SignalProtocolClientMediaProcessResult`](SignalProtocolClientMediaProcessResult.md)\>
 
@@ -80,7 +86,7 @@
 
 ***
 
-### upload()
+### ~~upload()~~
 
 > **upload**(`input`, `options?`): `Promise`\<[`SignalProtocolClientMediaUploadResult`](../type-aliases/SignalProtocolClientMediaUploadResult.md)\>
 
@@ -88,7 +94,7 @@
 
 ##### input
 
-[`PlanMediaAttachmentUploadJobInput`](../namespaces/media/interfaces/PlanMediaAttachmentUploadJobInput.md)
+[`PlanMediaAttachmentUploadJobInput`](PlanMediaAttachmentUploadJobInput.md)
 
 ##### options?
 

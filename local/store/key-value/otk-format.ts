@@ -16,7 +16,6 @@
 import { casUpdateJsonArray } from './atomic-updates';
 import type { KeyValueOperation, KeyValueStorage } from './storage';
 
-export {};
 
 export interface KeyValueKeyedCipher {
   encrypt(plaintext: string, key: string): Promise<string>;

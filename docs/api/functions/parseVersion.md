@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / parseVersion
 
-# Function: parseVersion()
+# ~~Function: parseVersion()~~
 
 > **parseVersion**(`version`): `number`
 

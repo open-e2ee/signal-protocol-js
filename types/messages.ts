@@ -1,5 +1,7 @@
 /**
  * Message type definitions for Signal Protocol
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/types`. This subpath is removed in v16.0.0.
  */
 
 import type { CompositeIdentityV1, IdentityType, PublicKey } from '../keys';
@@ -10,7 +12,6 @@ import type { Base64 } from './utils';
  * Based on Signal Protocol wire format message types.
  *
  */
-export {};
 export enum MessageType {
   /**
    * Regular Double Ratchet message.

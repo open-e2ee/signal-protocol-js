@@ -3,6 +3,8 @@
  *
  * Adapter, protocol-policy, and lifecycle options remain explicit so
  * applications can compose the client for their own runtime.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
  */
 
 import type { SignalProtocolRelayServer } from '../remote/signal-relay/types';
@@ -10,9 +12,9 @@ import type { SignalProtocolRemoteObjectStore } from '../remote/object-store';
 import type { SignalProtocolLocalStore, SignalProtocolManager } from '../types/api';
 import type { IdentityType } from '../keys/types';
 import type { Logger } from '../logger';
-import type { SignalProtocolClientHooks } from './event-hooks';
-import type { SignalProtocolContentAdapter } from './content-adapter';
-import type { SignalProtocolClientMediaConfig } from './media';
+import type { SignalProtocolClientHooks } from './contracts/event-hook-types';
+import type { SignalProtocolContentAdapter } from './contracts/content-adapter';
+import type { SignalProtocolClientMediaConfig } from './media/media-queue';
 import type {
   PreKeyMaintenanceStore,
   ProtocolStrategyConfig,
@@ -20,7 +22,6 @@ import type {
   SenderKeysConfig,
 } from '../types/protocol-config';
 export type { Logger } from '../logger';
-export {};
 export type {
   BraidProgressEvent,
   ContentRecoveryDisabledReason,
@@ -901,7 +902,7 @@ export interface SignalProtocolClientConfig {
     /** Exact issuer selection for transports with a verified rotation registry. */
     authorityKeyId?: string;
     /** Resolve a verified immutable authority before each group operation. */
-    resolveAuthority?: () => Promise<import('./group-authority').GroupAuthority>;
+    resolveAuthority?: () => Promise<import('./groups/group-authority').GroupAuthority>;
     /** This account's 32-byte profile key. */
     profileKey: Uint8Array;
     /** Override the SDK local storage adapter for group state. */
@@ -924,7 +925,7 @@ export interface SignalProtocolClientConfig {
       warning: import('../internal/groups/manager').GroupConfigurationWarning
     ) => void;
     /** Pre-constructed EndorsementManager for group send endorsement-based auth. */
-    endorsementManager?: import('./endorsement-manager').EndorsementManager;
+    endorsementManager?: import('./groups/endorsement-manager').EndorsementManager;
     /** Resolve member ACIs without importing app content models into the client. */
     resolveAciBytesByUserIds?: (userIds: string[]) => Promise<Map<string, Uint8Array>>;
     /**

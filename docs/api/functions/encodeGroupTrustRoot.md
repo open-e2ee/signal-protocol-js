@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / encodeGroupTrustRoot
 
-# Function: encodeGroupTrustRoot()
+# ~~Function: encodeGroupTrustRoot()~~
 
 > **encodeGroupTrustRoot**(`trustRoot`): `Uint8Array`
 

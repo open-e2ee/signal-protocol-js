@@ -5,6 +5,8 @@
  * - SignalProtocolRelayServer: Envelope delivery, device registry, prekey management
  *
  * @see docs/INTERFACES.md for full documentation
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/remote/signal-relay`. This subpath is removed in v16.0.0.
  */
 
 // Import PreKeyBundle from keys module (uses branded types)
@@ -14,7 +16,6 @@ import { ContentHint } from '../../types/messages';
 import type { GroupAuthorization, GroupServer } from '../../internal/groups/manager';
 
 // Re-export for consumers of this module
-export {};
 export type { PreKeyBundle, RetryRequest, IdentityType, CompositeIdentityV1 };
 
 /** Device metadata used when attaching a device to an account identity. */

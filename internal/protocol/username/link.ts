@@ -27,7 +27,6 @@ import {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-export {};
 export const USERNAME_LINK_ENTROPY_SIZE = 32;
 const USERNAME_LINK_KEY_SIZE = 32;
 const USERNAME_LINK_IV_SIZE = 16;

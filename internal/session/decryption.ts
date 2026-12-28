@@ -82,7 +82,6 @@ export function createProtobufMacContext(
  * This reduces gross source-path differences, but randomness, WebCrypto,
  * scheduling, and the JIT prevent timing equivalence or constant-time claims.
  */
-export {};
 export async function performReplayRejectionWork(): Promise<void> {
   // Generate random data for dummy operation
   const dummyKey = await CryptoUtils.generateRandomBytes(32);

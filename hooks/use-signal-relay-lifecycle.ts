@@ -17,7 +17,7 @@
 
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
-import { bindSignalProtocolRelayLifecycle } from '../client/signal-relay-lifecycle';
+import { bindSignalProtocolRelayLifecycle } from '../client/signal-relay-wire/signal-relay-lifecycle';
 
 export interface UseSignalProtocolRelayLifecycleOptions {
   /**

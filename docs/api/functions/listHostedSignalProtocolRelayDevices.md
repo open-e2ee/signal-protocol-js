@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / listHostedSignalProtocolRelayDevices
 
-# Function: listHostedSignalProtocolRelayDevices()
+# ~~Function: listHostedSignalProtocolRelayDevices()~~
 
 > **listHostedSignalProtocolRelayDevices**(`client`): `Promise`\<readonly [`HostedSignalProtocolRelayOwnDevice`](../interfaces/HostedSignalProtocolRelayOwnDevice.md)[]\>
 

@@ -6,7 +6,6 @@
  * retention, and cleanup behavior.
  */
 
-import { getErrorMessage } from '../utils/errors';
 import { resolveSignalProtocolLogger, type Logger } from '../logger';
 import type {
   LocalConnection,
@@ -35,7 +34,6 @@ import { deriveTransferKeys, verifyTransferPacket } from './transfer';
 /**
  * Calculate SHA-256 checksum of data
  */
-export {};
 async function calculateChecksum(data: string): Promise<string> {
   return bytesToHex(await sha256(stringToBytes(data)));
 }
@@ -201,9 +199,9 @@ export class SignalProtocolRelayConnection implements LocalConnection {
       });
     } catch (error) {
       this.status = 'error';
-      this.error = getErrorMessage(error);
+      this.error = (error instanceof Error ? error.message : String(error));
       throw new Error(
-        `Transfer upload failed: ${getErrorMessage(error)}. Please check your internet connection and try again.`
+        `Transfer upload failed: ${(error instanceof Error ? error.message : String(error))}. Please check your internet connection and try again.`
       );
     }
   }
@@ -323,7 +321,7 @@ export class SignalProtocolRelayConnection implements LocalConnection {
       );
     } catch (error) {
       this.status = 'error';
-      this.error = getErrorMessage(error);
+      this.error = (error instanceof Error ? error.message : String(error));
 
       if (error instanceof Error) {
         if (error.message.includes('network') || error.message.includes('fetch')) {

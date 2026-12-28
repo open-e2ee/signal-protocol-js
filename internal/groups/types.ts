@@ -10,7 +10,6 @@
 // ---------------------------------------------------------------------------
 
 /** Member role within a group. Matches Member.Role in Groups.proto. */
-export {};
 export enum MemberRole {
   UNKNOWN = 0,
   DEFAULT = 1,

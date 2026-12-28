@@ -60,7 +60,6 @@ import { ScannableFingerprint } from './fingerprint';
  * Maximum number of cached safety numbers.
  * Each entry is ~500 bytes, so 50 entries = ~25KB max.
  */
-export {};
 const CACHE_MAX_SIZE = 50;
 
 /**

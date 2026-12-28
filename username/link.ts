@@ -4,6 +4,8 @@
  * Wraps username-link cryptography with the shareable
  * transport encoding used to move `entropy + handle` through URLs or QR
  * payloads without exposing the plaintext username to the service.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/username`. This subpath is removed in v16.0.0.
  */
 
 import {

@@ -6,6 +6,8 @@
  *
  * This module is package-local on purpose. The Signal Protocol package must not
  * depend on the app retry layer.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
  */
 
 import { EncryptionErrorCode } from '../types';
@@ -15,7 +17,6 @@ import { EncryptionErrorCode } from '../types';
  *
  * Uses the same parameter names as the unified retry module for consistency.
  */
-export {};
 export interface SignalProtocolRetryConfig {
   /** Maximum retries (not including initial attempt). Default: 2 (3 total attempts) */
   maxRetries?: number;
@@ -124,52 +125,19 @@ function calculateBackoffDelay(
   return Math.floor(delay);
 }
 
-function isNetworkError(error: unknown): boolean {
-  if (!error) return false;
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return [
-    'network',
-    'fetch',
-    'connection',
-    'timeout',
-    'econnrefused',
-    'enotfound',
-    'enetunreach',
-    'etimedout',
-    'socket',
-  ].some((pattern) => message.includes(pattern));
-}
-
-function isDatabaseLockError(error: unknown): boolean {
-  if (!error) return false;
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return (
-    message.includes('lock') || message.includes('busy') || message.includes('database is locked')
-  );
-}
-
-function isRaceConditionError(error: unknown): boolean {
-  if (!error) return false;
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return message.includes('race') || message.includes('concurrent') || message.includes('conflict');
-}
-
 /**
  * Check if an error is retryable for Signal Protocol operations
  *
  * Non-retryable:
- * - The eight codes in NON_RETRYABLE_ERROR_CODES (invalid prekey bundle,
- *   untrusted identity, and the rest)
+ * - The codes in NON_RETRYABLE_ERROR_CODES (invalid prekey bundle,
+ *   untrusted identity, and other terminal protocol/storage errors)
  * - The Relay code UPGRADE_REQUIRED (HostedSignalProtocolRelayUpgradeRequiredError)
  * - The Relay code DEVICE_REVOKED (HostedSignalProtocolRelayDeviceRevokedError)
  * - An unknown device (HostedSignalProtocolRelayDeviceUnknownError)
  * - The Relay code DEVICE_LINK_REQUIRED: the account already has a device
+ * - Any error with explicit `retryable: false`
  *
- * Retryable:
- * - Network/timeout errors
- * - Database lock errors
- * - Race condition errors
- * - Unknown errors (conservative approach)
+ * All other errors (network, timeout, transient lock, or unknown) are retryable.
  */
 export function isRetryableError(error: Error): boolean {
   const code = 'code' in error ? (error as { code?: unknown }).code : undefined;
@@ -203,22 +171,7 @@ export function isRetryableError(error: Error): boolean {
     return false;
   }
 
-  // Network/timeout errors are retryable
-  if (isNetworkError(error)) {
-    return true;
-  }
-
-  // Database lock errors are retryable
-  if (isDatabaseLockError(error)) {
-    return true;
-  }
-
-  // Race condition errors are retryable
-  if (isRaceConditionError(error)) {
-    return true;
-  }
-
-  // Default: retry unknown errors (conservative approach)
+  // Default: retry transient/unknown errors (conservative approach)
   return true;
 }
 

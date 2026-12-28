@@ -1,6 +1,6 @@
 {
   "name": "@open-e2ee/signal-protocol-sdk",
-  "version": "15.4.0",
+  "version": "15.5.0",
   "description": "Pure TypeScript Signal Protocol SDK for encrypted chat in Expo, React Native, browsers, and Node. Post-quantum by default.",
   "keywords": [
     "open-e2ee",
@@ -56,6 +56,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./attachments": {
+      "types": "./dist/attachments/index.d.ts",
+      "default": "./dist/attachments/index.js"
+    },
+    "./relay": {
+      "types": "./dist/relay/index.d.ts",
+      "default": "./dist/relay/index.js"
     },
     "./remote/signal-relay": {
       "types": "./dist/remote/signal-relay/index.d.ts",
@@ -137,6 +145,10 @@
       "types": "./dist/hooks/index.d.ts",
       "default": "./dist/hooks/index.js"
     },
+    "./hooks/react-native": {
+      "types": "./dist/hooks/react-native.d.ts",
+      "default": "./dist/hooks/react-native.js"
+    },
     "./identity/server": {
       "types": "./dist/identity/server.d.ts",
       "default": "./dist/identity/server.js"
@@ -168,6 +180,10 @@
     "./profile": {
       "types": "./dist/profile/index.d.ts",
       "default": "./dist/profile/index.js"
+    },
+    "./profile/convex": {
+      "types": "./dist/profile/convex.d.ts",
+      "default": "./dist/profile/convex.js"
     },
     "./safety": {
       "types": "./dist/safety/index.d.ts",
@@ -299,6 +315,7 @@
     "SECURITY.md",
     "THIRD_PARTY_NOTICES.md",
     "TROUBLESHOOTING.md",
+    "attachments/README.md",
     "blocking/README.md",
     "client/README.md",
     "device/README.md",
@@ -332,6 +349,7 @@
     "local/vault/README.md",
     "media/README.md",
     "profile/README.md",
+    "relay/README.md",
     "remote/README.md",
     "remote/object-store/README.md",
     "remote/object-store/convex-r2/README.md",

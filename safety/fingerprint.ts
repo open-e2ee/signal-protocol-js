@@ -30,7 +30,6 @@ import { asBase64 } from '../types';
 /**
  * Result of comparing two scannable fingerprints.
  */
-export {};
 export type CompareResult = 'match' | 'no_match' | 'version_mismatch';
 
 /**

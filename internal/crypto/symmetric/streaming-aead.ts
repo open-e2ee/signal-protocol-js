@@ -57,7 +57,6 @@ import { secureZeroBytes, concatBytes } from '../utils';
 // ============================================================================
 
 /** Header: 1 byte length + 32 byte salt + 7 byte nonce prefix */
-export {};
 export const STREAMING_HEADER_LENGTH = 40;
 
 /** Salt length for HKDF key derivation */

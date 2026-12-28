@@ -3,7 +3,7 @@
  * and the result reports it.
  */
 
-import { readLocalStoreProtection } from '../../../../client/storage-protection';
+import { readLocalStoreProtection } from '../../protection';
 import type { LocalStoreConformanceCase } from '../types';
 
 export const protectionCases: readonly LocalStoreConformanceCase[] = [

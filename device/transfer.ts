@@ -149,7 +149,6 @@ function decodeCanonicalBase64(value: unknown, label: string, expectedLength: nu
  *
  * These keys are single-use and should be wiped after transfer.
  */
-export {};
 export async function generateTransferKeyPair(providedLogger?: Logger): Promise<TransferKeyPair> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   logger.debug('Device Transfer: Generating transfer key pair', {

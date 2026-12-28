@@ -62,61 +62,6 @@
 // ============================================================================
 // Branded Key Types for Type Safety
 // ============================================================================
-export {};
-export type {
-  RootKey,
-  ChainKey,
-  MessageKey,
-  KDFRootKeyOutput,
-  KDFChainKeyOutput,
-  ExpandedMessageKey,
-  SendingChainState,
-  ReceivingChainState,
-  SkippedMessageKeyEntry,
-  SkippedMessageKeyDict,
-} from './keys';
-
-export {
-  asRootKey,
-  asChainKey,
-  asMessageKey,
-  SESSION_KEY_BYTES,
-  MAX_FORWARD_JUMPS,
-  MESSAGE_KEY_EXPIRATION_MS,
-} from './keys';
-
-// ============================================================================
-// Session State Machine Types
-// ============================================================================
-export type {
-  SessionPhase,
-  UninitializedSession,
-  PendingSession,
-  ActiveSession,
-  RekeyingSession,
-  ExpiredSession,
-  TypedSessionState,
-} from './state';
-
-export {
-  isUninitialized,
-  isPending,
-  isActive,
-  isRekeying,
-  isExpired,
-  canEncrypt,
-  canDecrypt,
-  isEstablished,
-  needsInitialization,
-  awaitingFirstMessage,
-  isValidTransition,
-  getPhase,
-  hasTimedOut,
-  VALID_TRANSITIONS,
-  DEFAULT_SESSION_TIMEOUT_MS,
-  REKEY_TIMEOUT_MS,
-} from './state';
-
 // Factory functions (low-level session creation)
 export {
   createInitiatorSession,

@@ -41,7 +41,7 @@
 
 import type { CompositeIdentityV1, IdentityType } from '../../keys';
 import { compositeIdentitiesEqual, createCompositeIdentityV1 } from '../../keys/identity';
-import { serializeSessionRecord } from '../../local/store/session-codec';
+import { serializeSessionRecord } from './session-codec';
 import type { SessionTrustCommit, SignalProtocolLocalStore, TrustDirection } from '../../types';
 import type { ProtocolAddress } from '../../types/address';
 import { EncryptionError, EncryptionErrorCode } from '../../types/errors';

@@ -20,7 +20,6 @@ import { bytesToBase64, base64ToBytes, secureZeroBytes, constantTimeEqual } from
 // ============================================================================
 // ECDH Shared Secret Branded Type
 // ============================================================================
-export {};
 declare const __brand_ecdh_shared: unique symbol;
 
 /**

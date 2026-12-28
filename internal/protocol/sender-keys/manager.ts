@@ -50,7 +50,6 @@ import {
 // ============================================================================
 // Types
 // ============================================================================
-export {};
 export interface SenderKeyState {
   /**
    * Opaque random UUID identifying this sender key.

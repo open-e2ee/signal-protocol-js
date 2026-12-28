@@ -46,6 +46,8 @@ export function createDefaultSignalProtocolLogger(): Logger {
   return createDefaultLogger();
 }
 
+export { createDefaultSignalProtocolLogger as createLogger };
+
 const baseDefaultLogger = createDefaultLogger();
 
 export const defaultSignalProtocolLogger: Required<Logger> = {
@@ -65,6 +67,8 @@ export const defaultSignalProtocolLogger: Required<Logger> = {
     baseDefaultLogger.breadcrumb?.(message, data);
   },
 };
+
+export { defaultSignalProtocolLogger as defaultLogger };
 
 /**
  * Calls a logger of the application. An error that the logger throws stays
@@ -101,3 +105,5 @@ export function resolveSignalProtocolLogger(logger?: Logger): Required<Logger> {
     },
   };
 }
+
+export { resolveSignalProtocolLogger as resolveLogger };

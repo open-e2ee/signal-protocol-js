@@ -10,7 +10,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ristretto255_hasher } from '@noble/curves/ed25519.js';
 import { RistrettoPoint, bytesToScalarWide } from './sho';
-export {};
 const BLOCK_LEN = 64;
 const HASH_LEN = 32;
 

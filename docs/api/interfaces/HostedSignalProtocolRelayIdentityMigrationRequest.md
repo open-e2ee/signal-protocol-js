@@ -4,46 +4,51 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayIdentityMigrationRequest
 
-# Interface: HostedSignalProtocolRelayIdentityMigrationRequest
+# ~~Interface: HostedSignalProtocolRelayIdentityMigrationRequest~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### action
+### ~~action~~
 
 > `readonly` **action**: [`HostedSignalProtocolRelayIdentityMigrationAction`](../type-aliases/HostedSignalProtocolRelayIdentityMigrationAction.md)
 
 ***
 
-### authorization
+### ~~authorization~~
 
 > `readonly` **authorization**: \{ `deviceAuthentication`: [`HostedSignalProtocolRelayDeviceAuthentication`](HostedSignalProtocolRelayDeviceAuthentication.md); `kind`: `"active-device"`; \} \| \{ `assertion`: `string`; `kind`: `"assertion"`; \}
 
 ***
 
-### manifestVersion?
+### ~~manifestVersion?~~
 
 > `readonly` `optional` **manifestVersion?**: `number`
 
 ***
 
-### operationId
+### ~~operationId~~
 
 > `readonly` **operationId**: `string`
 
 ***
 
-### protocolEndpoint
+### ~~protocolEndpoint~~
 
 > `readonly` **protocolEndpoint**: `string`
 
 ***
 
-### publishableKey
+### ~~publishableKey~~
 
 > `readonly` **publishableKey**: `string`
 
 ***
 
-### targetAssertion?
+### ~~targetAssertion?~~
 
 > `readonly` `optional` **targetAssertion?**: `string`

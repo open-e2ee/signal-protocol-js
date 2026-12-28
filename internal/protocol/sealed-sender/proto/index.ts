@@ -42,7 +42,6 @@ import { ProtoReader, concatFields, encodeBytesField, encodeEnumField, encodeMes
 /**
  * Server certificate inner Certificate data.
  */
-export {};
 export interface ServerCertificateData {
   id: number;
   key: Uint8Array;

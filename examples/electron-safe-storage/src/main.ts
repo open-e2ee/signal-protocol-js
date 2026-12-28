@@ -1,12 +1,9 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, safeStorage } from 'electron';
-import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { nodeStore } from '@open-e2ee/signal-protocol-sdk/local/store/node';
-import { ElectronSafeStorageSignalProtocolSecretVault } from '@open-e2ee/signal-protocol-sdk/local/vault/electron-safe-storage';
+import { SafeStorageVault } from '@open-e2ee/signal-protocol-sdk/local/vault/electron-safe-storage';
 
 // The Sandbox connection URL that `oe new` writes to .env.local.
 try {
@@ -21,16 +18,16 @@ async function openIdentity(name: string) {
   // directory. The vault directory must exist before the vault writes to it.
   const directory = join(app.getPath('userData'), 'signal-protocol', name);
   await mkdir(directory, { recursive: true });
-  const vault = new ElectronSafeStorageSignalProtocolSecretVault({
+  const vault = new SafeStorageVault({
     safeStorage,
     file: join(directory, 'vault.json'),
   });
   const storage = await nodeStore({ directory: join(directory, 'store'), vault });
   try {
-    const client = await createHostedSignalProtocolClient({
-      adapters: { storage },
+    const client = await createRelayClient({
+      storage,
       // Sandbox only. A Production environment needs an explicit identity mode.
-      hosted: { relayUrl, getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage) },
+      relay: { url: relayUrl, getIdentityAssertion: sandboxIdentity(storage) },
     });
     return { storage, client };
   } catch (error) {

@@ -12,7 +12,6 @@
 import { ShoHmacSha256, RistrettoPoint } from '../proofs/sho';
 import { fromUniformBytesSingleElligator } from './lizard';
 import type { Attribute } from '../credentials/attributes';
-export {};
 const enc = new TextEncoder();
 
 // Fixed input sizes
