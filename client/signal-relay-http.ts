@@ -113,7 +113,7 @@ export async function parseResponse(response: Response): Promise<unknown> {
  * It gets the response and, for an error answer, the error that the answer
  * throws. An upgrade refusal and a device revocation never reach it. It throws to refuse the answer.
  */
-export type SignalRelayAnswerCheck = (
+export type SignalProtocolRelayAnswerCheck = (
   response: Response,
   refusal?: HostedSignalProtocolRelayHttpError,
 ) => void;
@@ -126,7 +126,7 @@ async function send<T = unknown>(
   connection: HostedSignalProtocolRelayConnection,
   path: string,
   request: () => Promise<RequestInit>,
-  answerHandling: SignalRelayAnswerHandling<T> = {},
+  answerHandling: SignalProtocolRelayAnswerHandling<T> = {},
 ): Promise<T> {
   const { checkAnswer, decode } = answerHandling;
   const init = await request();
@@ -161,8 +161,8 @@ async function send<T = unknown>(
  * the request deadline. `decode` then reads the accepted answer and its
  * response.
  */
-type SignalRelayAnswerHandling<T> = {
-  readonly checkAnswer?: SignalRelayAnswerCheck;
+type SignalProtocolRelayAnswerHandling<T> = {
+  readonly checkAnswer?: SignalProtocolRelayAnswerCheck;
   readonly decode?: (value: unknown, response: Response) => T | Promise<T>;
 };
 
@@ -176,7 +176,7 @@ export async function postJson<T = unknown>(
   path: string,
   body: JsonRecord | (() => Promise<JsonRecord>),
   token?: string,
-  answerHandling: SignalRelayAnswerHandling<T> = {},
+  answerHandling: SignalProtocolRelayAnswerHandling<T> = {},
 ): Promise<T> {
   return send(connection, path, async () => {
     const headers = new Headers({

@@ -16,7 +16,7 @@ import {
 } from "../internal/crypto";
 import type { GroupStateStore } from "../internal/groups/manager";
 import { SignalProtocolGroupStateStore } from "../internal/groups/sdk-store";
-import { deriveGroupSecretParams } from "../internal/protocol/zk/groups";
+import { deriveGroupId } from "../internal/protocol/zk/groups";
 import type { IdentityKeyPair } from "../keys/types";
 import type { Logger } from "../logger";
 import { estimateServerTimestamp } from "../server-clock";
@@ -236,7 +236,7 @@ async function linkedGroups(groupStore: GroupStateStore): Promise<DeviceLinkGrou
   for (const groupId of await groupStore.listGroupReceiveRecords()) {
     const masterKey = await groupStore.getMasterKey(groupId);
     if (masterKey === null) continue;
-    if (bytesToHex(deriveGroupSecretParams(masterKey).groupId) !== groupId) continue;
+    if (bytesToHex(deriveGroupId(masterKey)) !== groupId) continue;
     groups.push({ groupId, masterKey });
   }
   return groups;
@@ -290,7 +290,7 @@ export async function approveHostedSignalProtocolRelayDeviceLink(
   await raceDeviceLinkCancel(probeHostedSignalProtocolRelayProvisioning(connection), signal);
   const keyAnswer = await raceDeviceLinkCancel(
     transport
-      .postSignalRelayDeviceLink("/provisioning/key", { publishableKey, address })
+      .postSignalProtocolRelayDeviceLink("/provisioning/key", { publishableKey, address })
       .catch((error: unknown) => rethrowDeviceLinkRefusal(error, "LINK_CODE_EXPIRED")),
     signal,
   );
@@ -300,7 +300,7 @@ export async function approveHostedSignalProtocolRelayDeviceLink(
 
   const tokenAnswer = await raceDeviceLinkCancel(
     transport
-      .postSignalRelayDeviceLink("/identity/devices/link-tokens", { publishableKey })
+      .postSignalProtocolRelayDeviceLink("/identity/devices/link-tokens", { publishableKey })
       .catch((error: unknown) => rethrowDeviceLinkRefusal(error, "SIGNAL_RELAY_UNSUPPORTED")),
     signal,
   );
@@ -341,7 +341,7 @@ export async function approveHostedSignalProtocolRelayDeviceLink(
   }
   throwIfDeviceLinkCancelled(signal);
   await transport
-    .postSignalRelayDeviceLink("/provisioning/deliver", {
+    .postSignalProtocolRelayDeviceLink("/provisioning/deliver", {
       publishableKey,
       address,
       envelope: canonicalBase64(envelope),
@@ -392,7 +392,7 @@ async function waitForLink(
     let answer: unknown;
     try {
       answer = await raceDeviceLinkCancel(
-        transport.postSignalRelayDeviceLink("/identity/devices/link-tokens/status", {
+        transport.postSignalProtocolRelayDeviceLink("/identity/devices/link-tokens/status", {
           publishableKey,
           linkTokenHash,
         }),
@@ -478,7 +478,7 @@ export async function removeHostedSignalProtocolRelayDevice(
   }
   const { transport, connection, logger } = deviceManagementRuntime(client);
   await transport
-    .postSignalRelayDeviceLink("/identity/devices/remove", {
+    .postSignalProtocolRelayDeviceLink("/identity/devices/remove", {
       publishableKey: connection.publishableKey,
       targetDeviceId: deviceId,
       operationId: await generateUuidV4(),
@@ -524,7 +524,7 @@ export async function renameHostedSignalProtocolRelayDevice(
   if (identity === null) throw new Error("The device rename requires the account identity of this device");
   const encryptedName = await encryptHostedDeviceName(name, identity.dhKey.publicKey);
   await transport
-    .postSignalRelayDeviceLink("/identity/devices/name", {
+    .postSignalProtocolRelayDeviceLink("/identity/devices/name", {
       publishableKey: connection.publishableKey,
       targetDeviceId: deviceId,
       encryptedName: canonicalBase64(encryptedName),

@@ -48,25 +48,11 @@ export async function deletePrimaryIdentityKey(
   db: SqliteExecutor,
   identityType: IdentityType = 'aci'
 ): Promise<void> {
-  const identity = await getPrimaryIdentityKey(db, identityType);
-  if (!identity) return;
-  await identity.delete(db);
+  await db.run('DELETE FROM identity_keys WHERE id = ?', [primaryId(identityType)]);
 }
 
 export async function deleteAllLocalIdentityKeys(db: SqliteExecutor): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const identityType of ['aci', 'pni'] as IdentityType[]) {
-      const primary = await getPrimaryIdentityKey(tx, identityType);
-      if (primary?.dhKey) {
-        secureZero(primary.dhKey.privateKey);
-      }
-      if (primary?.signingKey) {
-        secureZero(primary.signingKey.privateKey);
-      }
-    }
-
-    await tx.run('DELETE FROM identity_keys');
-  });
+  await db.run('DELETE FROM identity_keys');
 }
 
 function registrationIdKey(identityType: IdentityType): string {

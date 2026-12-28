@@ -39,8 +39,8 @@ interface StoredReceiveWork extends ReceiveWorkIndex {
 
 /** The record cipher and the database key of the owning store. */
 export interface KeyValueReceiveWorkCipher {
-  encrypt(plaintext: string): Promise<string>;
-  decrypt(encrypted: string): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<string>;
+  decrypt(encrypted: string, key: string): Promise<string>;
   databaseKey(): Promise<Uint8Array>;
 }
 
@@ -81,11 +81,12 @@ export class KeyValueReceiveWork {
     } finally {
       secureZeroBytes(key);
     }
+    const storageKey = receiveWorkKey(record.workId);
     const envelope: StoredReceiveWork = {
       ...index,
-      data: await this.cipher.encrypt(JSON.stringify(record)),
+      data: await this.cipher.encrypt(JSON.stringify(record), storageKey),
     };
-    return { type: 'set', key: receiveWorkKey(record.workId), value: JSON.stringify(envelope) };
+    return { type: 'set', key: storageKey, value: JSON.stringify(envelope) };
   }
 
   async get(workId: string): Promise<ReceiveWorkRecord | null> {
@@ -186,7 +187,10 @@ export class KeyValueReceiveWork {
   }
 
   private async open(workId: string, envelope: StoredReceiveWork): Promise<ReceiveWorkRecord> {
-    const record = parseReceiveWork(await this.cipher.decrypt(envelope.data), workId);
+    const record = parseReceiveWork(
+      await this.cipher.decrypt(envelope.data, receiveWorkKey(workId)),
+      workId
+    );
     if (record.revision !== envelope.revision) {
       throw new Error('Invalid receive-work record');
     }

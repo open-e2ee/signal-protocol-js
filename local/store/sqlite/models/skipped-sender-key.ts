@@ -99,24 +99,14 @@ export async function deleteOldestSkippedSenderKeys(
 ): Promise<number> {
   if (count <= 0) return 0;
 
-  return await db.transaction(async (tx) => {
-    const oldest = await tx.all<{ senderKeyId: string; chainIndex: number }>(
-      `SELECT sender_key_id AS senderKeyId, chain_index AS chainIndex FROM skipped_sender_keys
-       WHERE ${SENDER_WHERE} ORDER BY chain_index ASC LIMIT ?`,
-      [groupId, senderId, senderDeviceId, count]
-    );
-    if (oldest.length === 0) return 0;
-
-    for (const key of oldest) {
-      await deleteSkippedSenderKey(
-        tx,
-        groupId,
-        senderId,
-        senderDeviceId,
-        key.senderKeyId,
-        key.chainIndex
-      );
-    }
-    return oldest.length;
-  });
+  return await db.run(
+    `DELETE FROM skipped_sender_keys
+     WHERE rowid IN (
+       SELECT rowid FROM skipped_sender_keys
+       WHERE ${SENDER_WHERE}
+       ORDER BY chain_index ASC
+       LIMIT ?
+     )`,
+    [groupId, senderId, senderDeviceId, count]
+  );
 }

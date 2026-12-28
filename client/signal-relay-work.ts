@@ -19,7 +19,7 @@
  * SignalProtocolRelayWorkStopped.
  */
 
-import type AsyncLock from 'async-lock';
+import type { KeyedLock } from '../utils/keyed-lock';
 
 import { BoundedFanOut } from '../utils/bounded-fan-out';
 import type { SignalProtocolClientHooks } from './event-hooks';
@@ -152,7 +152,7 @@ export class SignalProtocolRelayWork {
  * it, also after the abort. Without a signal, this is lock.acquire().
  */
 export function acquireUntilStopped<T>(
-  lock: AsyncLock,
+  lock: KeyedLock,
   key: string,
   task: () => Promise<T>,
   stopSignal?: AbortSignal

@@ -7,7 +7,7 @@ import type { GroupFetchDenial } from '../internal/groups/receive-record';
 import type { DecryptedGroup } from '../internal/groups/types';
 import {
   GROUP_IDENTIFIER_LEN,
-  deriveGroupSecretParams,
+  deriveGroupId,
 } from '../internal/protocol/zk/groups/group-params';
 import { SERVICE_ID_ACI, serviceIdBinary } from '../internal/protocol/zk/groups/uid-struct';
 import type { GroupContentContext, InspectedSignalProtocolContent } from './content-adapter';
@@ -187,7 +187,7 @@ export function groupOfContext(
   ) {
     return { denial: 'malformed-context' };
   }
-  const groupId = bytesToHex(deriveGroupSecretParams(context.masterKey).groupId);
+  const groupId = bytesToHex(deriveGroupId(context.masterKey));
   if (claim.groupId !== undefined && claim.groupId !== groupId) {
     return { denial: 'context-mismatch' };
   }

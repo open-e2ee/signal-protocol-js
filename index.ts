@@ -498,15 +498,20 @@ export type {
 // Full group contracts and managers live on `@open-e2ee/signal-protocol-sdk/groups`.
 export {
   GROUP_ID_PREFIX,
-  GROUP_TRUST_ROOT_VERSION,
   createGroupId,
-  decodeGroupTrustRoot,
-  encodeGroupTrustRoot,
   extractGroupId,
   isGroupId,
-} from "./internal/groups";
+} from "./internal/groups/group-id";
 
-export type { GroupId, GroupTrustRoot } from "./internal/groups";
+export type { GroupId } from "./internal/groups/group-id";
+
+export {
+  GROUP_TRUST_ROOT_VERSION,
+  decodeGroupTrustRoot,
+  encodeGroupTrustRoot,
+} from "./internal/groups/trust-root";
+
+export type { GroupTrustRoot } from "./internal/groups/trust-root";
 
 /**
  * Remote infrastructure interfaces (DI contracts)

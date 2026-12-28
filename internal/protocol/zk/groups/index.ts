@@ -44,6 +44,7 @@ export {
   type GroupSecretParams,
   type GroupPublicParams,
   groupMasterKey,
+  deriveGroupId,
   deriveGroupSecretParams,
   generateGroupSecretParams,
   getGroupPublicParams,

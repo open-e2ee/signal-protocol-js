@@ -46,7 +46,6 @@ import {
   isRemovedDevice,
   isExpiredRemovedDevice,
   // Session record helpers
-  updateSessionRecordAfterSend,
   updateSessionRecordAfterReceive,
   // Event system
   SesameEvents,
@@ -184,7 +183,11 @@ interface PreKeyMessageResult {
  * Uses ProtocolAddress for type-safe session identification
  */
 export interface ProtocolManager {
-  encrypt(remoteAddress: ProtocolAddress, plaintext: string): Promise<Ciphertext>;
+  encrypt(
+    remoteAddress: ProtocolAddress,
+    plaintext: string,
+    metadataOut?: { ratchetKey?: string }
+  ): Promise<Ciphertext>;
   decrypt(
     remoteAddress: ProtocolAddress,
     ciphertext: Ciphertext,
@@ -763,10 +766,20 @@ export class DefaultSesameManager implements SesameManager {
     plaintext: Uint8Array,
     options?: SesameSendOptions
   ): Promise<SesameMessage> {
+    return this.sendMessageWithRecord(recipientUserId, recipientDeviceId, plaintext, options);
+  }
+
+  private async sendMessageWithRecord(
+    recipientUserId: UserID,
+    recipientDeviceId: DeviceID,
+    plaintext: Uint8Array,
+    options?: SesameSendOptions,
+    preloadedDeviceRecord?: DeviceRecord | null,
+    preloadedUserRecord?: UserRecord | null
+  ): Promise<SesameMessage> {
     if (!this.localUserId || !this.localDeviceId) {
       throw new SesameError('DefaultSesameManager not initialized', 'NOT_INITIALIZED');
     }
-
     if (!this.protocol) {
       throw new SesameError(
         'Signal Protocol manager not set. Call setProtocolManager() first.',
@@ -774,8 +787,10 @@ export class DefaultSesameManager implements SesameManager {
       );
     }
 
-    // Check if device requires identity verification before messaging
-    const deviceRecord = await this.getDeviceRecord(recipientUserId, recipientDeviceId);
+    const deviceRecord =
+      preloadedDeviceRecord !== undefined
+        ? preloadedDeviceRecord
+        : await this.getDeviceRecord(recipientUserId, recipientDeviceId);
     if (deviceRecord?.pendingVerification) {
       throw new SesameError(
         `Cannot send to ${recipientUserId}:${recipientDeviceId} - identity key changed, verification required`,
@@ -785,73 +800,47 @@ export class DefaultSesameManager implements SesameManager {
 
     this.logger.debug('SESAME: Sending message', {
       category: 'E2EE',
-      data: {
-        operation: 'sesame-send',
-        recipientUserId,
-        recipientDeviceId,
-      },
+      data: { operation: 'sesame-send', recipientUserId, recipientDeviceId },
     });
 
-    // Phase 1: Check session state and get/create session
-    const activeSession = await this.getActiveSession(recipientUserId, recipientDeviceId);
-
-    // If no active session exists, we need to establish one
+    const sessionRecord = deviceRecord?.session ?? null;
+    const activeSession = sessionRecord?.currentSession ?? null;
     if (!activeSession) {
       throw new NoActiveSessionError(recipientUserId, recipientDeviceId);
     }
 
-    // Check if session is too old to send on
     const sessionId = ProtocolAddress.toString(activeSession.remoteAddress);
-    const canSend = await this.canSendOnSession(sessionId);
-    if (!canSend) {
+    if (!this.canSendOnRecord(sessionRecord)) {
       throw new SesameError(
         `Session ${sessionId} is too old to send (age > MAXSEND)`,
         'SESSION_TOO_OLD'
       );
     }
 
-    // Phase 1b: Validate device list version BEFORE advancing ratchet (SESAME §3.3)
     const localDeviceListVersion = options?.localDeviceListVersion;
     if (localDeviceListVersion !== undefined) {
-      const userRecord = await this.getUserRecord(recipientUserId);
+      const userRecord = preloadedUserRecord ?? (await this.getUserRecord(recipientUserId));
       const serverVersion = userRecord?.deviceListVersion ?? 0;
       if (localDeviceListVersion < serverVersion) {
         throw new StaleDeviceListError(recipientUserId, localDeviceListVersion, serverVersion);
       }
     }
 
-    // Phase 2: Encrypt message using Double Ratchet
     const recipientAddress = ProtocolAddress.create(recipientUserId, recipientDeviceId);
 
     try {
-      // Encrypt the plaintext using the Signal Protocol
       const plaintextString = utf8Decode(plaintext);
-      const ciphertext = await this.protocol.encrypt(recipientAddress, plaintextString);
+      const encryptMeta: { ratchetKey?: string } = {};
+      const ciphertext = await this.protocol.encrypt(
+        recipientAddress,
+        plaintextString,
+        encryptMeta
+      );
+      const postEncryptDHs = encryptMeta.ratchetKey;
 
-      // Update session lastSentAt timestamp via SessionRecord and capture post-encrypt DHs
-      let postEncryptDHs: string | undefined;
-      await this.withDeviceLocks(recipientUserId, recipientDeviceId, async () => {
-        const latest = await this.protocol!.getSession(recipientAddress);
-        postEncryptDHs = latest?.currentSession?.DHs?.publicKey as string | undefined;
-        const deviceRecord = await this.getDeviceRecord(recipientUserId, recipientDeviceId);
-        if (deviceRecord?.session) {
-          const updatedSession = updateSessionRecordAfterSend(deviceRecord.session);
-          deviceRecord.session = updatedSession;
-          deviceRecord.updatedAt = Date.now();
-          await this.storage.setDeviceRecord(recipientUserId, recipientDeviceId, deviceRecord);
-        }
-      });
-
-      // Convert Ciphertext to Uint8Array for SesameMessage
       const ciphertextBytes = this.serializeCiphertext(ciphertext);
-
-      // Client timestamp for envelope alignment (application send-pipeline ordering)
-      // Threaded explicitly via SesameSendOptions. No plaintext parsing needed
       const clientTimestamp = options?.clientTimestamp ?? Date.now();
 
-      // Store MessageRecord for retry request support (SESAME spec §6.2)
-      // "Each MessageRecord stores the plaintext of the encrypted message"
-      // The policy can keep less than the sent plaintext, or no record.
       const recordPlaintext = this.messageRecordStore
         ? this.messageRecordPlaintext(plaintextString)
         : null;
@@ -863,15 +852,10 @@ export class DefaultSesameManager implements SesameManager {
             recipientUserId,
             recipientDeviceId,
             plaintext: recordPlaintext,
-            // The store sets createdAt from its clock at the first write.
-            // Retention reads it, so the client timestamp never moves it.
             createdAt: Date.now(),
-            // Capture post-encrypt ratchet key (DHs) for retry session matching.
             sessionStateId: postEncryptDHs ?? (activeSession.DHs?.publicKey as string) ?? '',
           });
         } catch (storeError) {
-          // CRITICAL: If this fails, retry requests will not work after reinstall
-          // Upgraded from warn to error to track failures in Sentry
           this.logger.error('SESAME: Failed to store MessageRecord - retry flow may fail', {
             category: 'E2EE',
             data: {
@@ -889,17 +873,9 @@ export class DefaultSesameManager implements SesameManager {
 
       this.logger.debug('SESAME: Message encrypted', {
         category: 'E2EE',
-        data: {
-          operation: 'sesame-send',
-          recipientUserId,
-          recipientDeviceId,
-          sessionId,
-          timestamp: clientTimestamp,
-        },
+        data: { operation: 'sesame-send', recipientUserId, recipientDeviceId, sessionId, timestamp: clientTimestamp },
       });
 
-      // Return SESAME message
-      // Note: Message ordering is handled by Double Ratchet's N/PN counters (spec Section 2.6)
       return {
         senderUserId: this.localUserId,
         senderDeviceId: this.localDeviceId,
@@ -909,13 +885,9 @@ export class DefaultSesameManager implements SesameManager {
         ciphertext: ciphertextBytes,
         isInitiating: isPreKeyMessage(ciphertext),
         initHeader: null,
-        // Client timestamp for message identification
-        // Same value stored in MessageRecord for retry request matching
         timestamp: clientTimestamp,
       };
     } catch (error) {
-      // Re-throw SesameError subclasses (StaleDeviceListError, etc.) without wrapping
-      // so callers can distinguish Phase 3 validation failures from encryption errors
       if (error instanceof SesameError || isSessionLockContention(error)) {
         throw error;
       }
@@ -1075,42 +1047,49 @@ export class DefaultSesameManager implements SesameManager {
     }
 
     const { listedDeviceIds, ...sendOptions } = options;
-    const syncMessages: SesameMessage[] = [];
+    const targets: Array<[DeviceID, DeviceRecord]> = [];
     for (const deviceId of new Set(listedDeviceIds)) {
       if (deviceId === this.localDeviceId) continue;
       const deviceRecord = localUserRecord.devices.get(deviceId);
       if (!deviceRecord || isRemovedDevice(deviceRecord)) continue;
-
+      const activeSession = deviceRecord.session?.currentSession;
+      if (!activeSession || !this.canSendOnRecord(deviceRecord.session)) continue;
+      targets.push([deviceId, deviceRecord]);
+    }
+    const encryptSync = async (
+      deviceId: DeviceID,
+      deviceRecord: DeviceRecord
+    ): Promise<{ kind: 'message'; message: SesameMessage } | { kind: 'fatal'; fatal: unknown } | { kind: 'skip' }> => {
       try {
-        const activeSession = deviceRecord.session?.currentSession;
-        if (!activeSession) continue;
-
-        const sessionId = ProtocolAddress.toString(activeSession.remoteAddress);
-        const canSend = await this.canSendOnSession(sessionId);
-        if (!canSend) continue;
-
-        const syncMessage = await this.sendMessage(
-          this.localUserId,
+        const message = await this.sendMessageWithRecord(
+          this.localUserId!,
           deviceId,
           plaintext,
-          sendOptions
+          sendOptions,
+          deviceRecord,
+          localUserRecord
         );
-        syncMessages.push(syncMessage);
+        return { kind: 'message', message };
       } catch (error) {
-        // An encrypt that could not take the session locks of an own identity
-        // repair changed no pin and no session. The send fails, so it keeps
-        // the copy for a later attempt and does not complete without it.
-        if (isSessionLockContention(error)) throw error;
+        if (isSessionLockContention(error)) return { kind: 'fatal', fatal: error };
         this.logger.debug('SESAME: Sync message failed for device', {
           category: 'E2EE',
-          data: {
-            operation: 'sesame-send-sync',
-            deviceId,
-          },
+          data: { operation: 'sesame-send-sync', deviceId },
         });
+        return { kind: 'skip' };
       }
+    };
+    const outcomes =
+      targets.length <= 1
+        ? targets.length === 1
+          ? [await encryptSync(targets[0]![0], targets[0]![1])]
+          : []
+        : await Promise.all(targets.map((entry) => encryptSync(entry[0], entry[1])));
+    const syncMessages: SesameMessage[] = [];
+    for (const outcome of outcomes) {
+      if (outcome.kind === 'fatal') throw outcome.fatal;
+      if (outcome.kind === 'message') syncMessages.push(outcome.message);
     }
-
     return syncMessages;
   }
 
@@ -1171,54 +1150,61 @@ export class DefaultSesameManager implements SesameManager {
       },
     });
 
-    // Phase 1 & 2: Encrypt message for each recipient device
-    for (const [deviceId, deviceRecord] of devices) {
-      attemptedDevices++;
-      try {
-        // Check if device has an active session
-        const activeSession = deviceRecord.session?.currentSession;
-        if (!activeSession) {
-          failures.push({
-            deviceId,
-            error: new NoActiveSessionError(recipientUserId, deviceId),
-          });
-          continue;
-        }
-
-        // Check if session is too old
-        const sessionId = ProtocolAddress.toString(activeSession.remoteAddress);
-        const canSend = await this.canSendOnSession(sessionId);
-        if (!canSend) {
-          failures.push({
-            deviceId,
-            error: new SesameError(
-              `Session for device ${deviceId} is too old (age > MAXSEND)`,
-              'SESSION_TOO_OLD'
-            ),
-          });
-          continue;
-        }
-
-        // Encrypt message for this device (Phase 3 validation happens inside)
-        const message = await this.sendMessage(recipientUserId, deviceId, plaintext, options);
-        deviceMessages.push(message);
-      } catch (error) {
-        // M18: Re-throw StaleDeviceListError without wrapping so the retry
-        // loop in send() can catch it and refetch the device list.
-        //
-        // Per SESAME spec §3.3:
-        //
-        // > "If any error occurs in encrypting to a particular user, then the
-        // > sending device shall discard any changes to the relevant
-        // > UserRecord."
-        if (error instanceof StaleDeviceListError || isSessionLockContention(error)) {
-          throw error;
-        }
-        failures.push({
-          deviceId,
-          error: error instanceof Error ? error : new Error('Unknown error'),
-        });
+    // Validate device list freshness once before parallel per-device encryption.
+    if (options?.localDeviceListVersion !== undefined) {
+      const serverVersion = userRecord.deviceListVersion ?? 0;
+      if (options.localDeviceListVersion < serverVersion) {
+        throw new StaleDeviceListError(recipientUserId, options.localDeviceListVersion, serverVersion);
       }
+    }
+
+    // Phase 1 & 2: Encrypt message for each recipient device (parallel for multi-device users)
+    attemptedDevices = devices.length;
+    const encryptOne = async (
+      deviceId: DeviceID,
+      deviceRecord: DeviceRecord
+    ): Promise<
+      | { kind: 'message'; message: SesameMessage }
+      | { kind: 'failure'; failure: { deviceId: DeviceID; error: Error } }
+      | { kind: 'fatal'; fatal: unknown }
+    > => {
+      if (!deviceRecord.session?.currentSession) {
+        return { kind: 'failure', failure: { deviceId, error: new NoActiveSessionError(recipientUserId, deviceId) } };
+      }
+      if (!this.canSendOnRecord(deviceRecord.session)) {
+        return {
+          kind: 'failure',
+          failure: {
+            deviceId,
+            error: new SesameError(`Session for device ${deviceId} is too old (age > MAXSEND)`, 'SESSION_TOO_OLD'),
+          },
+        };
+      }
+      try {
+        const message = await this.sendMessageWithRecord(
+          recipientUserId,
+          deviceId,
+          plaintext,
+          options,
+          deviceRecord,
+          userRecord
+        );
+        return { kind: 'message', message };
+      } catch (error) {
+        if (error instanceof StaleDeviceListError || isSessionLockContention(error)) {
+          return { kind: 'fatal', fatal: error };
+        }
+        return { kind: 'failure', failure: { deviceId, error: error instanceof Error ? error : new Error('Unknown error') } };
+      }
+    };
+    const deviceOutcomes =
+      devices.length === 1
+        ? [await encryptOne(devices[0]![0], devices[0]![1])]
+        : await Promise.all(devices.map((entry) => encryptOne(entry[0], entry[1])));
+    for (const outcome of deviceOutcomes) {
+      if (outcome.kind === 'fatal') throw outcome.fatal;
+      if (outcome.kind === 'message') deviceMessages.push(outcome.message);
+      else failures.push(outcome.failure);
     }
 
     // If all recipient devices failed, throw error
@@ -1244,12 +1230,14 @@ export class DefaultSesameManager implements SesameManager {
           attemptedDevices += knownDeviceIds.length;
         }
       }
-      const syncPayload = options?.syncPlaintext ?? plaintext;
-      const localSyncMessages = await this.sendToLocalOtherDevices(syncPayload, {
-        ...options,
-        listedDeviceIds: knownDeviceIds,
-      });
-      syncMessages.push(...localSyncMessages);
+      if (knownDeviceIds.length > 0) {
+        const syncPayload = options?.syncPlaintext ?? plaintext;
+        const localSyncMessages = await this.sendToLocalOtherDevices(syncPayload, {
+          ...options,
+          listedDeviceIds: knownDeviceIds,
+        });
+        syncMessages.push(...localSyncMessages);
+      }
     }
 
     // Log partial failures
@@ -2205,19 +2193,16 @@ export class DefaultSesameManager implements SesameManager {
    * Only check age on unacknowledged sessions (no reply received yet).
    * Acknowledged sessions have no age-based send expiration.
    */
-  async canSendOnSession(sessionId: SessionID): Promise<boolean> {
-    const session = await this.findSession(sessionId);
-    if (!session?.currentSession) {
-      return false;
-    }
-
-    // Only check age on unacknowledged sessions (no reply received yet).
-    // Acknowledged sessions have no age-based send expiration.
+  private canSendOnRecord(session: SessionRecord | null | undefined): boolean {
+    if (!session?.currentSession) return false;
     if (session.currentSession.hasReceivedMessage === false) {
-      const createdAt = this.getSessionCreatedAt(session);
-      return Date.now() - createdAt <= this.config.maxUnacknowledgedSessionAge;
+      return Date.now() - this.getSessionCreatedAt(session) <= this.config.maxUnacknowledgedSessionAge;
     }
     return true;
+  }
+
+  async canSendOnSession(sessionId: SessionID): Promise<boolean> {
+    return this.canSendOnRecord(await this.findSession(sessionId));
   }
 
   /**

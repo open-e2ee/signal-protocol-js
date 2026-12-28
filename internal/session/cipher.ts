@@ -382,7 +382,7 @@ export class SessionCipher {
    *
    * @see https://signal.org/docs/specifications/doubleratchet/#encrypting-messages
    */
-  async encrypt(remoteAddress: ProtocolAddress, plaintext: string): Promise<Ciphertext> {
+  async encrypt(remoteAddress: ProtocolAddress, plaintext: string, metadataOut?: { ratchetKey?: string }): Promise<Ciphertext> {
     let deferred = null as DeferredOwnCommit | null;
     const encrypted = await this.lock.acquire(sessionLockKey(remoteAddress), async () => {
       try {
@@ -547,7 +547,7 @@ export class SessionCipher {
           // ISO/IEC 7816-4 padding reduces plaintext-length disclosure.
           const plaintextBytes = CryptoUtils.stringToBytes(plaintext);
           const paddedPlaintext = CryptoUtils.padMessage(plaintextBytes);
-          const ciphertextBase64 = await CryptoUtils.aesCbcEncrypt(
+          const ciphertextBytes = await CryptoUtils.aesCbcEncryptBytes(
             encryptionKey,
             iv,
             paddedPlaintext
@@ -562,7 +562,6 @@ export class SessionCipher {
             const ratchetKeyBytes33 = CryptoUtils.ensureSerializedPublicKey(
               CryptoUtils.base64ToBytes(ratchetKey)
             );
-            const ciphertextBytes = CryptoUtils.base64ToBytes(ciphertextBase64);
 
             // pqRatchetBytes is already opaque bytes from spqrSend() above
 
@@ -652,7 +651,8 @@ export class SessionCipher {
         }
 
         // Step 8: Update session state
-        session.lastUsedAt = Date.now();
+        const now = Date.now();
+        session.lastUsedAt = now;
 
         // Snapshot PQXDH fields for protobuf PreKeySignalProtocolMessage encoding.
         // Retain the complete PreKeySignalProtocolMessage material until the session is
@@ -701,23 +701,17 @@ export class SessionCipher {
           ) as Ciphertext;
         }
 
-        // Preserve archivedSessions from existing record (same pattern as decrypt)
-        const recordToStore = record
-          ? { ...record, currentSession: session }
-          : this.wrapSession(session);
-        // Commit the matched/pinned TOFU identity and advanced send state
-        // together, after the outgoing ciphertext has been fully constructed.
-        deferred = await this.trust.commit(
-          {
-            address: remoteAddress,
-            record: recordToStore,
-            contactIdentity: session.remoteIdentity,
-            contactIdentityType: session.remoteIdentityType,
-            localIdentityType: session.localIdentityType,
-          },
-          readSnapshot
-        );
-
+        // Preserve archivedSessions and fold SESAME send metadata into the single commit.
+        const baseRecord = record ? { ...record, currentSession: session } : this.wrapSession(session);
+        const recordToStore: SessionRecord = {
+          ...baseRecord,
+          metadata: { ...baseRecord.metadata, lastSentAt: now, lastUsedAt: now, messagesSent: (baseRecord.metadata?.messagesSent ?? 0) + 1 },
+        };
+        deferred = await this.trust.commit({
+          address: remoteAddress, record: recordToStore,
+          contactIdentity: session.remoteIdentity, contactIdentityType: session.remoteIdentityType, localIdentityType: session.localIdentityType,
+        }, readSnapshot, record);
+        if (metadataOut) metadataOut.ratchetKey = session.DHs.publicKey;
         return encodedCiphertext;
       } catch (error) {
         // Preserve specific error codes (e.g., SESSION_CORRUPTED from validation)
@@ -1333,21 +1327,12 @@ export class SessionCipher {
                       userId: remoteAddress.userId,
                       deviceId: remoteAddress.deviceId,
                     },
-                  },
-                  readSnapshot
-                );
+                  }, readSnapshot, existingRecord ?? undefined);
               } else {
-                deferred = await this.trust.commit(
-                  {
-                    address: remoteAddress,
-                    record: recordToStore,
-                    receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
-                    contactIdentity: session.remoteIdentity,
-                    contactIdentityType: session.remoteIdentityType,
-                    localIdentityType: session.localIdentityType,
-                  },
-                  readSnapshot
-                );
+                deferred = await this.trust.commit({
+                  address: remoteAddress, record: recordToStore, receiveWork: receiveWork?.({ plaintext: skippedPlaintext }),
+                  contactIdentity: session.remoteIdentity, contactIdentityType: session.remoteIdentityType, localIdentityType: session.localIdentityType,
+                }, readSnapshot, existingRecord ?? undefined);
               }
               return skippedPlaintext;
             }
@@ -1661,21 +1646,12 @@ export class SessionCipher {
                     userId: remoteAddress.userId,
                     deviceId: remoteAddress.deviceId,
                   },
-                },
-                readSnapshot
-              );
+                }, readSnapshot, existingRecord ?? undefined);
             } else {
-              deferred = await this.trust.commit(
-                {
-                  address: remoteAddress,
-                  record: recordToStore,
-                  receiveWork: receiveWork?.({ plaintext }),
-                  contactIdentity: session.remoteIdentity,
-                  contactIdentityType: session.remoteIdentityType,
-                  localIdentityType: session.localIdentityType,
-                },
-                readSnapshot
-              );
+              deferred = await this.trust.commit({
+                address: remoteAddress, record: recordToStore, receiveWork: receiveWork?.({ plaintext }),
+                contactIdentity: session.remoteIdentity, contactIdentityType: session.remoteIdentityType, localIdentityType: session.localIdentityType,
+              }, readSnapshot, existingRecord ?? undefined);
             }
 
             const { Nr } = session;

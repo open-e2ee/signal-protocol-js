@@ -27,6 +27,7 @@ import type { PublicKey, PrivateKey, Signature } from './branded';
 import {
   PREKEY_ALGORITHM_ML_KEM_1024,
   PREKEY_ALGORITHM_X25519,
+  createPreKeySigner,
   signPreKey,
 } from './prekey-signature';
 
@@ -223,34 +224,39 @@ export async function generateKemOneTimePreKeys(
   startId: number = 0
 ): Promise<KemOneTimePreKey[]> {
   const prekeys: KemOneTimePreKey[] = [];
+  if (count <= 0) return prekeys;
   const now = Date.now();
+  const signer = createPreKeySigner(identityKeyPair);
 
-  for (let i = 0; i < count; i++) {
-    // Generate Kyber keypair (ML-KEM-1024)
-    const kyberKeyPair = await generateMlKem1024KeyPair();
-    try {
-      // Sign Kyber public key with identity signing key
-      const keyId = startId + i;
-      const signature = await signPreKey(
-        identityKeyPair,
-        PREKEY_ALGORITHM_ML_KEM_1024,
-        keyId,
-        kyberKeyPair.publicKey
-      );
+  try {
+    for (let i = 0; i < count; i++) {
+      // Generate Kyber keypair (ML-KEM-1024)
+      const kyberKeyPair = await generateMlKem1024KeyPair();
+      try {
+        // Sign Kyber public key with hoisted identity commitment & signing key
+        const keyId = startId + i;
+        const signature = signer.sign(
+          PREKEY_ALGORITHM_ML_KEM_1024,
+          keyId,
+          kyberKeyPair.publicKey
+        );
 
-      // Convert to Base64 for storage (creates immutable JS strings).
-      prekeys.push({
-        keyId,
-        publicKey: bytesToBase64(kyberKeyPair.publicKey) as PublicKey,
-        privateKey: bytesToBase64(kyberKeyPair.privateKey) as PrivateKey,
-        signature: signature as Signature,
-        timestamp: now,
-      });
-    } finally {
-      // Best-effort JS cleanup on success and every signing/encoding failure.
-      secureZeroBytes(kyberKeyPair.publicKey);
-      secureZeroBytes(kyberKeyPair.privateKey);
+        // Convert to Base64 for storage (creates immutable JS strings).
+        prekeys.push({
+          keyId,
+          publicKey: bytesToBase64(kyberKeyPair.publicKey) as PublicKey,
+          privateKey: bytesToBase64(kyberKeyPair.privateKey) as PrivateKey,
+          signature: signature as Signature,
+          timestamp: now,
+        });
+      } finally {
+        // Best-effort JS cleanup on success and every signing/encoding failure.
+        secureZeroBytes(kyberKeyPair.publicKey);
+        secureZeroBytes(kyberKeyPair.privateKey);
+      }
     }
+  } finally {
+    signer.dispose();
   }
 
   return prekeys;

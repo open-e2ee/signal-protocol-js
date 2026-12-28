@@ -7,7 +7,6 @@
  */
 
 import { utf8Decode } from '../internal/platform';
-
 import type { Envelope, StaleSessionErrorData, SealedSenderAuth, GroupMemberDevice, DeliveryClass } from '../remote/signal-relay/types';
 
 

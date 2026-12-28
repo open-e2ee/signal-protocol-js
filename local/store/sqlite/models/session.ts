@@ -22,7 +22,11 @@ import {
 import { secureZero } from '../../../../internal/crypto';
 import type { IdentityType } from '../../../../keys/types';
 export { serializeSessionRecord, deserializeSessionRecord } from '../../session-codec';
-import { serializeSessionRecord, deserializeSessionRecord } from '../../session-codec';
+import {
+  serializeSessionRecord,
+  deserializeSessionRecord,
+  type SessionRecordBinaryEncoding,
+} from '../../session-codec';
 
 // ============================================================================
 // Constants
@@ -139,6 +143,84 @@ export async function getSessionsByIds(
 }
 
 /**
+ * Batch-load SessionRecords for a set of session IDs in one query.
+ * Deletes any corrupted/non-current rows in one batch delete.
+ */
+export async function getSessionRecordsByIds(
+  db: SqliteExecutor,
+  sessionIds: readonly string[]
+): Promise<Map<string, SessionRecord>> {
+  const output = new Map<string, SessionRecord>();
+  if (sessionIds.length === 0) return output;
+
+  const results = await db.all<{ sessionId: string; record: string }>(
+    `SELECT session_id AS sessionId, record FROM sessions
+     WHERE session_id IN (${placeholders(sessionIds.length)})`,
+    sessionIds
+  );
+
+  const corrupted: Array<{ sessionId: string; record: string }> = [];
+  for (const row of results) {
+    try {
+      const record = deserializeSessionRecord(row.record);
+      assertCurrentSessionRecord(record);
+      output.set(row.sessionId, {
+        currentSession: record.currentSession,
+        archivedSessions: record.archivedSessions,
+        version: record.version,
+        metadata: record.metadata,
+      });
+    } catch {
+      corrupted.push(row);
+    }
+  }
+  for (const row of corrupted) {
+    await db.run('DELETE FROM sessions WHERE session_id = ? AND record = ?', [
+      row.sessionId,
+      row.record,
+    ]);
+  }
+  return output;
+}
+
+/**
+ * Batch-load all valid SessionRecords for a user in one range query.
+ */
+export async function getSessionRecordsByUserId(
+  db: SqliteExecutor,
+  userId: string
+): Promise<SessionRecord[]> {
+  const results = await db.all<{ sessionId: string; record: string }>(
+    'SELECT session_id AS sessionId, record FROM sessions WHERE session_id >= ? AND session_id < ?',
+    [userId + ':', userId + ';']
+  );
+
+  const output: SessionRecord[] = [];
+  for (const row of results) {
+    let parsedUserId: string;
+    try {
+      parsedUserId = ProtocolAddress.parse(row.sessionId).userId;
+    } catch {
+      continue;
+    }
+    if (parsedUserId !== userId) continue;
+    try {
+      const record = deserializeSessionRecord(row.record);
+      assertCurrentSessionRecord(record);
+      if (record.version === SESSION_VERSION) {
+        output.push(record);
+      }
+    } catch {
+      await db.run('DELETE FROM sessions WHERE session_id = ? AND record = ?', [
+        row.sessionId,
+        row.record,
+      ]);
+    }
+  }
+  return output;
+}
+
+/**
  * Get session IDs for a specific user.
  * Uses the userId:deviceId format to filter by user prefix.
  *
@@ -223,53 +305,11 @@ export async function countSessions(db: SqliteExecutor): Promise<number> {
  * @param sessionId - Session ID to delete
  */
 export async function deleteSessionById(db: SqliteExecutor, sessionId: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Retrieve the session to overwrite decoded key bytes where possible.
-    const session = await getSessionById(tx, sessionId);
-    if (session) {
-      // Best-effort overwrite current decoded session state.
-      if (session.currentSession) {
-        secureZeroSessionState(session.currentSession);
-      }
-
-      // Best-effort overwrite archived decoded session states.
-      for (const archived of Object.values(session.archivedSessions)) {
-        secureZeroSessionState(archived);
-      }
-    }
-
-    await tx.run('DELETE FROM sessions WHERE session_id = ?', [sessionId]);
-  });
+  await db.run('DELETE FROM sessions WHERE session_id = ?', [sessionId]);
 }
 
-/**
- * Delete all sessions.
- * Best-effort overwrites decoded key bytes before deleting records.
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- */
 export async function deleteAllSessions(db: SqliteExecutor): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Fetch sessions to overwrite decoded key bytes where possible.
-    const allRows = await tx.all<SessionRow>(`SELECT ${SESSION_COLUMNS} FROM sessions`);
-
-    for (const row of allRows) {
-      const session = Session.fromRow(row);
-      if (session) {
-        if (session.currentSession) {
-          secureZeroSessionState(session.currentSession);
-        }
-        for (const archived of Object.values(session.archivedSessions)) {
-          secureZeroSessionState(archived);
-        }
-      }
-    }
-
-    await tx.run('DELETE FROM sessions');
-  });
+  await db.run('DELETE FROM sessions');
 }
 
 // ============================================================================
@@ -287,7 +327,8 @@ export async function deleteAllSessions(db: SqliteExecutor): Promise<void> {
 export function createSession(
   sessionId: string,
   state: SessionState,
-  identityType: IdentityType = 'aci'
+  identityType: IdentityType = 'aci',
+  binaryEncoding?: SessionRecordBinaryEncoding
 ): Session {
   const now = Date.now();
   const record: SessionRecord = {
@@ -297,13 +338,16 @@ export function createSession(
   };
   assertCurrentSessionRecord(record);
 
-  return new Session({
-    sessionId,
-    identityType,
-    record: serializeSessionRecord(record),
-    createdAt: now,
-    updatedAt: now,
-  });
+  return new Session(
+    {
+      sessionId,
+      identityType,
+      record: serializeSessionRecord(record, binaryEncoding ? { binaryEncoding } : undefined),
+      createdAt: now,
+      updatedAt: now,
+    },
+    binaryEncoding
+  );
 }
 
 /**
@@ -317,18 +361,22 @@ export function createSession(
 export function createSessionFromRecord(
   sessionId: string,
   record: SessionRecord,
-  identityType: IdentityType = 'aci'
+  identityType: IdentityType = 'aci',
+  binaryEncoding?: SessionRecordBinaryEncoding
 ): Session {
   const now = Date.now();
   assertCurrentSessionRecord(record);
 
-  return new Session({
-    sessionId,
-    identityType,
-    record: serializeSessionRecord(record),
-    createdAt: now,
-    updatedAt: now,
-  });
+  return new Session(
+    {
+      sessionId,
+      identityType,
+      record: serializeSessionRecord(record, binaryEncoding ? { binaryEncoding } : undefined),
+      createdAt: now,
+      updatedAt: now,
+    },
+    binaryEncoding
+  );
 }
 
 // ============================================================================
@@ -355,9 +403,11 @@ export function createSessionFromRecord(
 export class Session {
   private data: SessionRow;
   private _record: SessionRecord;
+  private readonly binaryEncoding?: SessionRecordBinaryEncoding;
 
-  constructor(data: SessionRow) {
+  constructor(data: SessionRow, binaryEncoding?: SessionRecordBinaryEncoding) {
     this.data = { ...data };
+    this.binaryEncoding = binaryEncoding;
     this._record = deserializeSessionRecord(data.record);
     assertCurrentSessionRecord(this._record);
   }
@@ -493,11 +543,17 @@ export class Session {
       ...this._record,
       currentSession: state,
     };
-    return new Session({
-      ...this.data,
-      record: serializeSessionRecord(newRecord),
-      updatedAt: now,
-    });
+    return new Session(
+      {
+        ...this.data,
+        record: serializeSessionRecord(
+          newRecord,
+          this.binaryEncoding ? { binaryEncoding: this.binaryEncoding } : undefined
+        ),
+        updatedAt: now,
+      },
+      this.binaryEncoding
+    );
   }
 
   /**
@@ -516,11 +572,17 @@ export class Session {
         [baseKey]: state,
       },
     };
-    return new Session({
-      ...this.data,
-      record: serializeSessionRecord(newRecord),
-      updatedAt: now,
-    });
+    return new Session(
+      {
+        ...this.data,
+        record: serializeSessionRecord(
+          newRecord,
+          this.binaryEncoding ? { binaryEncoding: this.binaryEncoding } : undefined
+        ),
+        updatedAt: now,
+      },
+      this.binaryEncoding
+    );
   }
 
   /**
@@ -535,11 +597,17 @@ export class Session {
       ...this._record,
       metadata,
     };
-    return new Session({
-      ...this.data,
-      record: serializeSessionRecord(newRecord),
-      updatedAt: now,
-    });
+    return new Session(
+      {
+        ...this.data,
+        record: serializeSessionRecord(
+          newRecord,
+          this.binaryEncoding ? { binaryEncoding: this.binaryEncoding } : undefined
+        ),
+        updatedAt: now,
+      },
+      this.binaryEncoding
+    );
   }
 
   // ============================================================================

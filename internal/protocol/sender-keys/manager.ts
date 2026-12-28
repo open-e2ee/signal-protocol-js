@@ -28,7 +28,8 @@ import type {
 import type { Signature, PublicKey, PrivateKey } from '../../../keys';
 import { SENDER_KEY_FORMAT } from '../../../versions';
 import { defaultSignalProtocolLogger, type Logger } from '../../../logger';
-import { asBase64, type Base64 } from '../../../types/utils';
+import { asBase64 } from '../../../types/utils';
+
 import {
   type SenderKeysConfig,
   SENDER_KEYS_DEFAULTS,
@@ -721,11 +722,11 @@ export class SenderKeyManager {
     // 2. Derived = HKDF(Seed, zero salt, "WhisperGroup", 48 bytes) → IV[0:16] + CipherKey[16:48]
     const { cipherKey, iv } = await this.deriveMessageKey(state.chainKey);
 
-    let ciphertextBase64: string;
+    let ciphertextBytes: Uint8Array;
     try {
       // Encrypt plaintext bytes with AES-256-CBC using derived IV
       // Authenticity is provided by the Ed25519 signature (no authTag needed)
-      ciphertextBase64 = await crypto.aesCbcEncrypt(cipherKey, iv, plaintextBytes);
+      ciphertextBytes = await crypto.aesCbcEncryptBytes(cipherKey, iv, plaintextBytes);
     } finally {
       crypto.secureZeroBytes(cipherKey);
       crypto.secureZeroBytes(iv);
@@ -736,7 +737,7 @@ export class SenderKeyManager {
       distributionUuid: crypto.stringToBytes(state.senderKeyId),
       chainId: state.chainId,
       iteration: state.chainIndex,
-      ciphertext: crypto.base64ToBytes(asBase64(ciphertextBase64)),
+      ciphertext: ciphertextBytes,
     });
 
     // Sign [version_byte || protobuf_bytes]
@@ -744,8 +745,7 @@ export class SenderKeyManager {
       (SENDERKEY_MESSAGE_CURRENT_VERSION << 4) | SENDERKEY_MESSAGE_CURRENT_VERSION,
     ]);
     const messageToSign = crypto.concatBytes(versionByte, protoBytes);
-    const signatureStr = await crypto.sign(state.signatureKey as PrivateKey, messageToSign);
-    const signatureBytes = crypto.base64ToBytes(signatureStr as Base64);
+    const signatureBytes = crypto.signBytes(state.signatureKey as PrivateKey, messageToSign);
 
     // Advance chain key (ratchet forward)
     const newChainKey = this.advanceChainKey(state.chainKey);

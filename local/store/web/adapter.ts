@@ -21,7 +21,7 @@ import { withIdbUserRecordLock } from './device-record-locks';
  * ```
  */
 
-import { utf8Decode } from '../../../internal/platform';
+
 import type {
   MetadataKeyQuery,
   ReceiveWorkMetadataWrite,
@@ -30,7 +30,8 @@ import type {
   ReceiveWorkUsage,
   SenderKeyReceiveCommit,
 } from '../../../types';
-import { openDB, unwrap, IDBPDatabase, DBSchema } from 'idb';
+import { unwrap, IDBPDatabase, DBSchema } from 'idb';
+import { openIndexedDbWithCompat } from './open-db';
 import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS } from '../../../types/protocol-config';
 import type {
   LocalStoreProtection,
@@ -53,7 +54,6 @@ import { getErrorMessage } from '../../../utils/errors';
 import { resolveSignalProtocolLogger, type Logger } from '../../../logger';
 import { generateRandomBytes } from '../../../internal/crypto/random';
 import { secureZeroBytes } from '../../../internal/crypto/utils';
-import { decryptAes, encryptAes } from '../../../internal/crypto/symmetric/aes-provider';
 import type {
   IdentityKeyPair,
   EcSignedPreKey,
@@ -99,6 +99,15 @@ import {
 import type { Base64 } from '../../../types/utils';
 import type { SenderKeyState } from '../../../internal/protocol/sender-keys/manager';
 import { deserializeSessionRecord, serializeSessionRecord } from '../session-codec';
+import {
+  clearRecordCipherForKey,
+  decryptIdbRecord,
+  encryptedRecordValuesEqual,
+  encryptV1RecordBytes,
+  encryptV2RecordBox,
+  isRecordCipherV2Box,
+  type IdbEncryptedRecord,
+} from '../record-cipher';
 import { sweepLegacyReceivedContent } from '../receive-work';
 import { metadataKeyLimit } from '../metadata-keys';
 import {
@@ -119,10 +128,8 @@ import {
  */
 export const INDEXEDDB_OPEN_BLOCKED = 'INDEXEDDB_OPEN_BLOCKED';
 
-function equalBytes(left: Uint8Array | undefined, right: Uint8Array | undefined): boolean {
-  if (!left || !right) return left === right;
-  if (left.length !== right.length) return false;
-  return left.every((value, index) => value === right[index]);
+function equalBytes(left: IdbEncryptedRecord | undefined, right: IdbEncryptedRecord | undefined): boolean {
+  return encryptedRecordValuesEqual(left, right);
 }
 
 /**
@@ -144,8 +151,7 @@ function metadataStorageKey(key: string): string {
 
 /** Compares two raw stored metadata values, clear or encrypted. */
 function sameStoredMetadata(left: unknown, right: unknown): boolean {
-  if (left instanceof Uint8Array && right instanceof Uint8Array) return equalBytes(left, right);
-  return left === right;
+  return encryptedRecordValuesEqual(left, right);
 }
 
 /** The IndexedDB key of the sender key record of one sender in one group. */
@@ -167,10 +173,10 @@ interface SignalProtocolDBSchema
     ReceiveWorkDBSchema,
     SenderKeyHandoffDBSchema {
   // Metadata store - contains database key and registration ID
-  metadata: { key: string; value: Uint8Array | number | string };
+  metadata: { key: string; value: IdbEncryptedRecord | number | string };
 
   // Identity keys store - our own identity
-  identity: { key: string; value: Uint8Array };
+  identity: { key: string; value: IdbEncryptedRecord };
 
   // Contact identities store - TOFU tracking
   contacts: {
@@ -178,7 +184,7 @@ interface SignalProtocolDBSchema
     value: {
       key: string; // "userId" (keyPath)
       userId: string;
-      data: Uint8Array; // Encrypted ContactIdentityRecord
+      data: IdbEncryptedRecord; // Encrypted ContactIdentityRecord
       revision: number; // Non-authoritative CAS mirror, checked against encrypted record
     };
     indexes: {
@@ -189,7 +195,7 @@ interface SignalProtocolDBSchema
   // PreKeys store
   prekeys: {
     key: string; // "signed" | "kyber" | "one-time-{id}"
-    value: Uint8Array; // Encrypted
+    value: IdbEncryptedRecord; // Encrypted
   };
 
   // Sessions store
@@ -199,7 +205,7 @@ interface SignalProtocolDBSchema
       key: string; // "userId.deviceId" (keyPath)
       userId: string;
       deviceId: number;
-      data: Uint8Array; // Encrypted SessionRecord
+      data: IdbEncryptedRecord; // Encrypted SessionRecord
       updatedAt: number;
     };
     indexes: {
@@ -227,7 +233,7 @@ interface SignalProtocolDBSchema
     key: string; // userId
     value: {
       key: string; // userId (keyPath)
-      data: Uint8Array; // Encrypted UserRecord (serialized)
+      data: IdbEncryptedRecord; // Encrypted UserRecord (serialized)
       updatedAt: number;
     };
     indexes: {
@@ -255,7 +261,7 @@ interface SignalProtocolDBSchema
        * `data`.
        */
       senderKeyIds: string[];
-      data: Uint8Array;
+      data: IdbEncryptedRecord;
       updatedAt: number;
     };
     indexes: { 'by-group': string; 'by-sender-key-id': string };
@@ -270,7 +276,7 @@ interface SignalProtocolDBSchema
       groupId: string;
       senderKey: SkippedSenderKeySender;
       chainIndex: number;
-      data: Uint8Array;
+      data: IdbEncryptedRecord;
       createdAt: number;
     };
     indexes: { 'by-group': string; 'by-sender': SkippedSenderKeySender; 'by-created': number };
@@ -284,7 +290,7 @@ interface SignalProtocolDBSchema
       sessionId: string;
       timestamp: number;
       createdAt: number;
-      data: Uint8Array;
+      data: IdbEncryptedRecord;
     };
     indexes: { 'by-session': string; 'by-created': number };
   };
@@ -346,16 +352,8 @@ async function commitTransaction(
  * Compares stored ciphertext, not secret material - corrupt-row cleanup only
  * deletes a row whose bytes are still the ones that failed to deserialize.
  */
-function encryptedBytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
+function encryptedBytesEqual(a: IdbEncryptedRecord, b: IdbEncryptedRecord): boolean {
+  return encryptedRecordValuesEqual(a, b);
 }
 
 /**
@@ -457,35 +455,29 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
   });
   private db: IDBPDatabase<SignalProtocolDBSchema> | null = null;
   private databaseKey: Uint8Array | null = null;
+  private useV2Format = false;
   private readonly senderKeyHandoffs = new IndexedDbSenderKeyHandoffs(
     () => senderKeyHandoffView(this.db!),
     {
-      encrypt: (plaintext) => this.encrypt(plaintext),
-      decrypt: (encrypted) => this.decrypt(encrypted),
+      encrypt: (plaintext, key) => this.encrypt(plaintext, 'senderKeyHandoff', key),
+      decrypt: (encrypted, key) => this.decrypt(encrypted, 'senderKeyHandoff', key),
       databaseKey: () => this.getDatabaseKey(),
     }
   );
   private readonly dbName = 'signal-protocol-storage';
   /** The database name. The tabs and workers of the origin share its locks. */
   readonly storeIdentity: string = this.dbName;
-  // v10 adds the sender-key handoff store. v11 adds `removedAt` to the
-  // device record. The encrypted record holds the field, so v11 changes no
-  // object store. It keeps an older SDK, which does not skip a removed
-  // device, from opening the database. v12 moves the retry request records
-  // to a new metadata key prefix and renames a terminal class. It changes no
-  // object store. It keeps SDK 13.x, which does not read the moved records,
-  // from opening the database.
   private readonly dbVersion = 12;
   private readonly sendLog = new IndexedDbSendLog(
     () => sendLogView(this.db!),
     {
-      encrypt: (plaintext) => this.encrypt(plaintext),
-      decrypt: (encrypted) => this.decrypt(encrypted),
+      encrypt: (plaintext, key) => this.encrypt(plaintext, 'sendLogPayloads', key),
+      decrypt: (encrypted, key) => this.decrypt(encrypted, 'sendLogPayloads', key),
     }
   );
   private readonly receiveWork = new IndexedDbReceiveWork(() => receiveWorkView(this.db!), {
-    encrypt: (plaintext) => this.encrypt(plaintext),
-    decrypt: (encrypted) => this.decrypt(encrypted),
+    encrypt: (plaintext, key) => this.encrypt(plaintext, 'receiveWork', key),
+    decrypt: (encrypted, key) => this.decrypt(encrypted, 'receiveWork', key),
     databaseKey: () => this.getDatabaseKey(),
   });
   /** The logger of the open-time diagnostics: the default logger of the package. */
@@ -510,8 +502,8 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       throw new Error('IndexedDB is not available in this environment');
     }
 
-    // Open database
-    this.db = await openDB<SignalProtocolDBSchema>(this.dbName, this.dbVersion, {
+    // Open database (accepts existing v13 without downgrading; opens fresh/v1..v12 at v12)
+    const opened = await openIndexedDbWithCompat<SignalProtocolDBSchema>(this.dbName, {
       upgrade(db, oldVersion) {
         // Create metadata store
         if (!db.objectStoreNames.contains('metadata')) {
@@ -613,6 +605,8 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
         if (this.db !== null && unwrap(this.db) === connection) this.close();
       },
     });
+    this.db = opened.db;
+    this.useV2Format = opened.version >= 13;
 
     // Get or generate database encryption key
     const storedKey = await this.db.get('metadata', 'databaseKey');
@@ -656,6 +650,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.db?.close();
     this.db = null;
     if (this.databaseKey) {
+      clearRecordCipherForKey(this.databaseKey);
       secureZeroBytes(this.databaseKey);
       this.databaseKey = null;
     }
@@ -680,19 +675,15 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async storeIdentityKey(keyPair: IdentityKeyPair, identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.encrypt(JSON.stringify(keyPair));
-    await this.db!.put('identity', encrypted, `keyPair:${it}`);
+    const key = `keyPair:${identityType ?? 'aci'}`;
+    await this.db!.put('identity', await this.encrypt(JSON.stringify(keyPair), 'identity', key), key);
   }
 
   async getIdentityKey(identityType?: IdentityType): Promise<IdentityKeyPair | null> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.db!.get('identity', `keyPair:${it}`);
-    if (!encrypted) return null;
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const key = `keyPair:${identityType ?? 'aci'}`;
+    const encrypted = await this.db!.get('identity', key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, 'identity', key)) : null;
   }
 
   async hasIdentityKey(identityType?: IdentityType): Promise<boolean> {
@@ -732,7 +723,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.serializeContactIdentityKey(address, identityType);
     for (;;) {
       const existing = await this.db!.get('contacts', contactKey);
-      const record = existing ? await this.decodeContactRecord(existing.data) : null;
+      const record = existing ? await this.decodeContactRecord(contactKey, existing.data) : null;
       if (existing && record && existing.revision !== record.revision) {
         throw new Error('Contact identity revision metadata does not match encrypted record');
       }
@@ -747,7 +738,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
           await this.db!.add('contacts', {
             key: contactKey,
             userId: address.userId,
-            data: await this.encrypt(JSON.stringify(created)),
+            data: await this.encrypt(JSON.stringify(created), 'contacts', contactKey),
             revision: created.revision,
           });
         } catch (error) {
@@ -770,7 +761,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.serializeContactIdentityKey(address, identityType);
     const contact = await this.db!.get('contacts', contactKey);
     if (!contact) return null;
-    const record = await this.decodeContactRecord(contact.data);
+    const record = await this.decodeContactRecord(contactKey, contact.data);
     if (record.revision !== contact.revision) {
       throw new Error('Contact identity revision metadata does not match encrypted record');
     }
@@ -803,7 +794,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     if (!existing) throw new Error('Cannot rotate an unseen identity');
     const replacement = acceptRotation(existing, identity, Date.now(), suppliedCommitment);
     validateContactIdentityRecord(replacement);
-    const encrypted = await this.encrypt(JSON.stringify(replacement));
+    const encrypted = await this.encrypt(JSON.stringify(replacement), 'contacts', key);
     const accountHash = (await this.senderKeyHandoffs.index()).account(address.userId);
 
     const tx = this.db!.transaction(['contacts', 'sessions', 'senderKeyHandoff'], 'readwrite');
@@ -851,7 +842,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const key = this.serializeContactIdentityKey(address, identityType);
     const existingRow = await this.db!.get('contacts', key);
-    const existing = existingRow ? await this.decodeContactRecord(existingRow.data) : null;
+    const existing = existingRow ? await this.decodeContactRecord(key, existingRow.data) : null;
     if (!existing) throw new Error('Cannot verify an unseen identity');
     const verified = verifyContactIdentityRecord(
       existing,
@@ -859,7 +850,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       Date.now(),
       suppliedCommitment
     );
-    const encrypted = await this.encrypt(JSON.stringify(verified));
+    const encrypted = await this.encrypt(JSON.stringify(verified), 'contacts', key);
     const tx = this.db!.transaction('contacts', 'readwrite');
     const contacts = tx.objectStore('contacts');
     const current = await contacts.get(key);
@@ -885,11 +876,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const key = this.serializeContactIdentityKey(address, identityType);
     const existingRow = await this.db!.get('contacts', key);
-    const existing = existingRow ? await this.decodeContactRecord(existingRow.data) : null;
+    const existing = existingRow ? await this.decodeContactRecord(key, existingRow.data) : null;
     if (!existing) throw new Error('Cannot clear the verification of an unseen identity');
     const unverified = unverifyContactIdentityRecord(existing, identity, Date.now());
     if (unverified === existing) return existing;
-    const encrypted = await this.encrypt(JSON.stringify(unverified));
+    const encrypted = await this.encrypt(JSON.stringify(unverified), 'contacts', key);
     const tx = this.db!.transaction('contacts', 'readwrite');
     const contacts = tx.objectStore('contacts');
     const current = await contacts.get(key);
@@ -930,10 +921,8 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     identityType?: IdentityType
   ): Promise<void> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.encrypt(JSON.stringify(signedPreKey));
-    // Store by identityType:keyId to support multiple prekeys (grace period)
-    await this.db!.put('prekeys', encrypted, `signed:${it}:${signedPreKey.keyId}`);
+    const key = `signed:${identityType ?? 'aci'}:${signedPreKey.keyId}`;
+    await this.db!.put('prekeys', await this.encrypt(JSON.stringify(signedPreKey), 'prekeys', key), key);
     await this.cleanupExpiredEcSignedPreKeys(identityType);
   }
 
@@ -945,14 +934,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const it = identityType ?? 'aci';
 
     if (keyId !== undefined) {
-      // Look up by specific keyId
-      const encrypted = await this.db!.get('prekeys', `signed:${it}:${keyId}`);
-      if (!encrypted) return null;
-      const decrypted = await this.decrypt(encrypted);
-      return JSON.parse(decrypted);
+      const key = `signed:${it}:${keyId}`;
+      const encrypted = await this.db!.get('prekeys', key);
+      return encrypted ? JSON.parse(await this.decrypt(encrypted, 'prekeys', key)) : null;
     }
 
-    // Return the most recent EC signed prekey
     const allPrekeys = await this.getAllEcSignedPreKeys(identityType);
     if (allPrekeys.length === 0) return null;
     return allPrekeys.reduce((latest, current) =>
@@ -971,8 +957,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     for (const key of signedKeys) {
       const encrypted = await this.db!.get('prekeys', key);
       if (encrypted) {
-        const decrypted = await this.decrypt(encrypted);
-        prekeys.push(JSON.parse(decrypted));
+        prekeys.push(JSON.parse(await this.decrypt(encrypted, 'prekeys', key)));
       }
     }
     return prekeys;
@@ -1005,10 +990,9 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const it = identityType ?? 'aci';
 
-    // Store each EC one-time prekey
     for (const prekey of prekeys) {
-      const encrypted = await this.encrypt(JSON.stringify(prekey));
-      await this.db!.put('prekeys', encrypted, `one-time:${it}:${prekey.keyId}`);
+      const key = `one-time:${it}:${prekey.keyId}`;
+      await this.db!.put('prekeys', await this.encrypt(JSON.stringify(prekey), 'prekeys', key), key);
     }
   }
 
@@ -1018,7 +1002,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const prefix = `one-time:${it}:`;
 
     // First, collect all encrypted values (within transaction)
-    const encryptedPreKeys: Array<{ id: number; encrypted: Uint8Array }> = [];
+    const encryptedPreKeys: Array<{ key: string; encrypted: IdbEncryptedRecord }> = [];
     const tx = this.db!.transaction('prekeys', 'readonly');
     const store = tx.objectStore('prekeys');
 
@@ -1026,19 +1010,15 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     for await (const cursor of store.iterate()) {
       const key = cursor.key as string;
       if (key.startsWith(prefix)) {
-        const id = parseInt(key.slice(prefix.length), 10);
-        encryptedPreKeys.push({ id, encrypted: cursor.value });
+        encryptedPreKeys.push({ key, encrypted: cursor.value });
       }
     }
 
-    // Wait for transaction to complete
     await tx.done;
 
-    // Then decrypt all values (outside transaction)
     const prekeys: EcOneTimePreKey[] = [];
-    for (const { encrypted } of encryptedPreKeys) {
-      const decrypted = await this.decrypt(encrypted);
-      prekeys.push(JSON.parse(decrypted));
+    for (const { key, encrypted } of encryptedPreKeys) {
+      prekeys.push(JSON.parse(await this.decrypt(encrypted, 'prekeys', key)));
     }
 
     return prekeys;
@@ -1056,11 +1036,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const storageKey = `kyber:${it}`;
     const stored = await this.db!.get('prekeys', storageKey);
     const state = stored
-      ? (JSON.parse(await this.decrypt(stored)) as StoredKyberPreKeyState)
+      ? (JSON.parse(await this.decrypt(stored, 'prekeys', storageKey)) as StoredKyberPreKeyState)
       : createKyberPreKeyState();
     const instanceId = await createKyberPreKeyInstanceId();
     if (!retainKyberPreKey(state, kyberPreKey, it, Date.now(), instanceId)) return;
-    const encrypted = await this.encrypt(JSON.stringify(state));
+    const encrypted = await this.encrypt(JSON.stringify(state), 'prekeys', storageKey);
     const tx = this.db!.transaction('prekeys', 'readwrite');
     const prekeys = tx.objectStore('prekeys');
     if (!equalBytes(await prekeys.get(storageKey), stored)) {
@@ -1073,12 +1053,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getKyberPreKey(identityType?: IdentityType): Promise<KyberPreKey | null> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.db!.get('prekeys', `kyber:${it}`);
-    if (!encrypted) return null;
-
-    const decrypted = await this.decrypt(encrypted);
-    return getCurrentKyberPreKey(JSON.parse(decrypted) as StoredKyberPreKeyState);
+    const key = `kyber:${identityType ?? 'aci'}`;
+    const encrypted = await this.db!.get('prekeys', key);
+    return encrypted
+      ? getCurrentKyberPreKey(JSON.parse(await this.decrypt(encrypted, 'prekeys', key)) as StoredKyberPreKeyState)
+      : null;
   }
 
   async getKyberPreKeyById(
@@ -1086,13 +1065,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     identityType?: IdentityType
   ): Promise<RetainedKyberPreKey | null> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.db!.get('prekeys', `kyber:${it}`);
-    if (!encrypted) return null;
-    return getRetainedKyberPreKey(
-      JSON.parse(await this.decrypt(encrypted)) as StoredKyberPreKeyState,
-      keyId
-    );
+    const key = `kyber:${identityType ?? 'aci'}`;
+    const encrypted = await this.db!.get('prekeys', key);
+    return encrypted
+      ? getRetainedKyberPreKey(JSON.parse(await this.decrypt(encrypted, 'prekeys', key)) as StoredKyberPreKeyState, keyId)
+      : null;
   }
 
   async markKyberPreKeyUsed(
@@ -1107,10 +1084,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const storageKey = `kyber:${it}`;
     const stored = await this.db!.get('prekeys', storageKey);
     const state = stored
-      ? (JSON.parse(await this.decrypt(stored)) as StoredKyberPreKeyState)
+      ? (JSON.parse(await this.decrypt(stored, 'prekeys', storageKey)) as StoredKyberPreKeyState)
       : null;
     recordKyberPreKeyUseById(state, it, { kyberPreKeyId, signedPreKeyId, baseKeyBytes });
-    const updated = await this.encrypt(JSON.stringify(state));
+    const updated = await this.encrypt(JSON.stringify(state), 'prekeys', storageKey);
     const tx = this.db!.transaction('prekeys', 'readwrite');
     const prekeys = tx.objectStore('prekeys');
     if (!equalBytes(await prekeys.get(storageKey), stored)) {
@@ -1135,8 +1112,8 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const it = identityType ?? 'aci';
 
     for (const prekey of prekeys) {
-      const encrypted = await this.encrypt(JSON.stringify(prekey));
-      await this.db!.put('prekeys', encrypted, `kem-one-time:${it}:${prekey.keyId}`);
+      const key = `kem-one-time:${it}:${prekey.keyId}`;
+      await this.db!.put('prekeys', await this.encrypt(JSON.stringify(prekey), 'prekeys', key), key);
     }
   }
 
@@ -1151,8 +1128,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     for (const key of kemKeys) {
       const encrypted = await this.db!.get('prekeys', key);
       if (encrypted) {
-        const decrypted = await this.decrypt(encrypted);
-        prekeys.push(JSON.parse(decrypted));
+        prekeys.push(JSON.parse(await this.decrypt(encrypted, 'prekeys', key)));
       }
     }
 
@@ -1164,12 +1140,9 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     identityType?: IdentityType
   ): Promise<KemOneTimePreKey | null> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.db!.get('prekeys', `kem-one-time:${it}:${keyId}`);
-    if (!encrypted) return null;
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const key = `kem-one-time:${identityType ?? 'aci'}:${keyId}`;
+    const encrypted = await this.db!.get('prekeys', key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, 'prekeys', key)) : null;
   }
 
   async removeKemOneTimePreKey(keyId: number, identityType?: IdentityType): Promise<void> {
@@ -1191,7 +1164,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     assertCurrentSessionRecord(record);
     const addressKey = this.serializeAddress(address);
-    const encrypted = await this.encrypt(serializeSessionRecord(record));
+    const encrypted = await this.encrypt(this.serializeSession(record), 'sessions', addressKey);
 
     await this.db!.put('sessions', {
       key: addressKey,
@@ -1209,7 +1182,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
     if (!stored) return null;
 
-    const decrypted = await this.decrypt(stored.data);
+    const decrypted = await this.decrypt(stored.data, 'sessions', addressKey);
     try {
       return deserializeSessionRecord(decrypted);
     } catch {
@@ -1233,7 +1206,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.serializeContactIdentityKey(commit.address, commit.contactIdentityType);
     const existingContactRow = await this.db!.get('contacts', contactKey);
     const existingContact = existingContactRow
-      ? await this.decodeContactRecord(existingContactRow.data)
+      ? await this.decodeContactRecord(contactKey, existingContactRow.data)
       : null;
     if (
       existingContactRow &&
@@ -1253,21 +1226,21 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
         ? createUnverifiedContactIdentityRecord(commit.contactIdentity, Date.now())
         : null;
     const encryptedContact = newContact
-      ? await this.encrypt(JSON.stringify(newContact))
+      ? await this.encrypt(JSON.stringify(newContact), 'contacts', contactKey)
       : undefined;
-    const encrypted = await this.encrypt(serializeSessionRecord(commit.record));
+    const encrypted = await this.encrypt(this.serializeSession(commit.record), 'sessions', addressKey);
     const work = commit.receiveWork ? await this.receiveWork.seal(commit.receiveWork) : undefined;
     const kyberStorageKey = `kyber:${commit.localIdentityType}`;
     const storedKyberState = commit.kyberPreKeyUse
       ? await this.db!.get('prekeys', kyberStorageKey)
       : undefined;
-    let updatedKyberState: Uint8Array | undefined;
+    let updatedKyberState: IdbEncryptedRecord | undefined;
     if (commit.kyberPreKeyUse) {
       const state = storedKyberState
-        ? (JSON.parse(await this.decrypt(storedKyberState)) as StoredKyberPreKeyState)
+        ? (JSON.parse(await this.decrypt(storedKyberState, 'prekeys', kyberStorageKey)) as StoredKyberPreKeyState)
         : null;
       recordKyberPreKeyUse(state, commit.localIdentityType, commit.kyberPreKeyUse);
-      updatedKyberState = await this.encrypt(JSON.stringify(state));
+      updatedKyberState = await this.encrypt(JSON.stringify(state), 'prekeys', kyberStorageKey);
     }
     const invalidation = commit.senderKeyHandoffInvalidation;
     const invalidatedHash = invalidation
@@ -1396,7 +1369,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     }
     await this.replaceSessionAndDeleteHandoffs(
       address,
-      record ? await this.encrypt(serializeSessionRecord(record)) : undefined
+      record ? await this.encrypt(this.serializeSession(record), 'sessions', this.serializeAddress(address)) : undefined
     );
   }
 
@@ -1407,7 +1380,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
    */
   private async replaceSessionAndDeleteHandoffs(
     address: ProtocolAddress,
-    encrypted: Uint8Array | null | undefined
+    encrypted: IdbEncryptedRecord | null | undefined
   ): Promise<void> {
     const addressKey = this.serializeAddress(address);
     const recipientHash = (await this.senderKeyHandoffs.index()).recipient(address);
@@ -1439,7 +1412,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     // Collect encrypted rows first - decrypting inside the iteration would
     // deactivate the transaction and the next cursor advance throws
     // TransactionInactiveError on spec-conformant engines (Firefox, WebKit)
-    const rows: Array<{ key: string; data: Uint8Array }> = [];
+    const rows: Array<{ key: string; data: IdbEncryptedRecord }> = [];
     const tx = this.db!.transaction('sessions', 'readonly');
     const index = tx.objectStore('sessions').index('by-user');
 
@@ -1449,9 +1422,9 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     await tx.done;
 
     const records: SessionRecord[] = [];
-    const corruptRows: Array<{ key: string; data: Uint8Array }> = [];
+    const corruptRows: Array<{ key: string; data: IdbEncryptedRecord }> = [];
     for (const row of rows) {
-      const decrypted = await this.decrypt(row.data);
+      const decrypted = await this.decrypt(row.data, 'sessions', row.key);
       try {
         records.push(deserializeSessionRecord(decrypted));
       } catch {
@@ -1511,6 +1484,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     await this.db!.clear('senderKeyHandoff');
 
     // Generate new database encryption key after clearing
+    clearRecordCipherForKey(this.databaseKey);
     this.databaseKey = await generateRandomBytes(32);
     await this.db!.put('metadata', this.databaseKey, 'databaseKey');
   }
@@ -1521,13 +1495,15 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getMetadata(key: string): Promise<string | null> {
     this.ensureInitialized();
-    return await this.openMetadataValue(await this.db!.get('metadata', metadataStorageKey(key)));
+    const storageKey = metadataStorageKey(key);
+    return await this.openMetadataValue(storageKey, await this.db!.get('metadata', storageKey));
   }
 
   async setMetadata(key: string, value: string): Promise<void> {
     this.ensureInitialized();
-    const sealed = await this.sealMetadataValue(value);
-    await this.db!.put('metadata', sealed, metadataStorageKey(key));
+    const storageKey = metadataStorageKey(key);
+    const sealed = await this.sealMetadataValue(value, storageKey);
+    await this.db!.put('metadata', sealed, storageKey);
   }
 
   async deleteMetadata(key: string): Promise<void> {
@@ -1568,8 +1544,8 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     // transaction then compares the raw value that was read, so a writer that
     // changed the value since that read fails the check.
     const observed = await this.db!.get('metadata', storageKey);
-    if ((await this.openMetadataValue(observed)) !== expected) return false;
-    const sealed = value === null ? null : await this.sealMetadataValue(value);
+    if ((await this.openMetadataValue(storageKey, observed)) !== expected) return false;
+    const sealed = value === null ? null : await this.sealMetadataValue(value, storageKey);
     const tx = this.db!.transaction('metadata', 'readwrite');
     try {
       if (!sameStoredMetadata(await tx.store.get(storageKey), observed)) {
@@ -1586,35 +1562,30 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     }
   }
 
-  /** Encrypt one metadata value with the record cipher, behind its version byte. */
-  private async sealMetadataValue(value: string): Promise<Uint8Array> {
-    const encrypted = await this.encrypt(value);
+  /** Encrypt one metadata value with the record cipher, behind its version tag. */
+  private async sealMetadataValue(value: string, storageKey: string): Promise<IdbEncryptedRecord> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    if (this.useV2Format) {
+      return encryptV2RecordBox(this.databaseKey, 'idb:metadata', storageKey, value);
+    }
+    const encrypted = await encryptV1RecordBytes(this.databaseKey, value);
     const sealed = new Uint8Array(1 + encrypted.length);
     sealed[0] = METADATA_CIPHER_VERSION;
     sealed.set(encrypted, 1);
     return sealed;
   }
 
-  /** Read one stored metadata value, encrypted or clear. */
-  private async openMetadataValue(stored: unknown): Promise<string | null> {
+  /** Read one stored metadata value, encrypted (v2 or v1) or clear. */
+  private async openMetadataValue(storageKey: string, stored: unknown): Promise<string | null> {
     if (typeof stored === 'string') return stored;
+    if (isRecordCipherV2Box(stored)) return await this.decrypt(stored, 'metadata', storageKey);
     if (!(stored instanceof Uint8Array)) return null;
     if (stored[0] !== METADATA_CIPHER_VERSION) {
       throw new Error(`Unsupported metadata cipher version ${stored[0]}`);
     }
-    return await this.decrypt(stored.subarray(1));
+    return await this.decrypt(stored.subarray(1), 'metadata', storageKey);
   }
 
-  /**
-   * Encrypt every clear metadata value, then set the marker. The marker is
-   * set last, so a crash partway leaves it unset and the next open runs the
-   * migration again. Each value is replaced only while it still holds the
-   * clear value that was read, so a concurrent writer is never overwritten.
-   *
-   * A full origin stops the migration without the marker. The store still
-   * opens, because a reader accepts clear values, and the next open
-   * continues the migration.
-   */
   private async encryptClearMetadata(): Promise<void> {
     const db = this.db!;
     if ((await db.get('metadata', METADATA_CIPHER_MARKER_KEY)) === METADATA_CIPHER_VERSION) return;
@@ -1624,7 +1595,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       for (const key of keys) {
         const stored = await db.get('metadata', key);
         if (typeof stored !== 'string') continue;
-        const sealed = await this.sealMetadataValue(stored);
+        const sealed = await this.sealMetadataValue(stored, key);
         const tx = db.transaction('metadata', 'readwrite');
         try {
           if ((await tx.store.get(key)) === stored) await tx.store.put(sealed, key);
@@ -1668,62 +1639,41 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     return `${address.userId}:${identityType ?? 'aci'}`;
   }
 
-  private async decodeContactRecord(data: Uint8Array): Promise<ContactIdentityRecord> {
-    const record = JSON.parse(await this.decrypt(data)) as ContactIdentityRecord;
+  private async decodeContactRecord(
+    contactKey: string,
+    data: IdbEncryptedRecord
+  ): Promise<ContactIdentityRecord> {
+    const record = JSON.parse(await this.decrypt(data, 'contacts', contactKey)) as ContactIdentityRecord;
     validateContactIdentityRecord(record);
     return record;
   }
 
-  /**
-   * Encrypt data using AES-256-GCM through the SDK AES provider
-   *
-   * @param plaintext - Data to encrypt
-   * @returns IV (12 bytes) + ciphertext + auth tag (16 bytes)
-   */
-  private async encrypt(plaintext: string): Promise<Uint8Array> {
-    if (!this.databaseKey) {
-      throw new Error('Database key not available');
-    }
-
-    // Generate random IV (12 bytes for GCM)
-    const iv = await generateRandomBytes(12);
-
-    // Encode plaintext
-    const encoder = new TextEncoder();
-    const data = encoder.encode(plaintext);
-
-    // Encrypt
-    const ciphertext = await encryptAes('AES-GCM', this.databaseKey, iv, data);
-
-    // Combine IV + ciphertext (the auth tag ends the AES-GCM ciphertext)
-    const result = new Uint8Array(12 + ciphertext.byteLength);
-    result.set(iv, 0);
-    result.set(ciphertext, 12);
-
-    return result;
+  private serializeSession(record: SessionRecord): string {
+    return this.useV2Format
+      ? serializeSessionRecord(record, { binaryEncoding: 'uint8array_b64' })
+      : serializeSessionRecord(record);
   }
 
-  /**
-   * Decrypt data using AES-256-GCM through the SDK AES provider
-   *
-   * @param encrypted - IV (12 bytes) + ciphertext + auth tag (16 bytes)
-   * @returns Decrypted plaintext
-   */
-  private async decrypt(encrypted: Uint8Array): Promise<string> {
-    if (!this.databaseKey) {
-      throw new Error('Database key not available');
+  private async encrypt(
+    plaintext: string,
+    storeName: string,
+    key: string
+  ): Promise<IdbEncryptedRecord> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    if (this.useV2Format) {
+      return encryptV2RecordBox(this.databaseKey, `idb:${storeName}`, key, plaintext);
     }
+    return encryptV1RecordBytes(this.databaseKey, plaintext);
+  }
 
-    // Extract IV and ciphertext
-    const iv = encrypted.slice(0, 12);
-    const ciphertext = encrypted.slice(12);
-
-    // Decrypt
+  private async decrypt(
+    encrypted: IdbEncryptedRecord,
+    storeName: string,
+    key: string
+  ): Promise<string> {
+    if (!this.databaseKey) throw new Error('Database key not available');
     try {
-      const plaintext = await decryptAes('AES-GCM', this.databaseKey, iv, ciphertext);
-
-      // Decode plaintext
-      return utf8Decode(new Uint8Array(plaintext));
+      return await decryptIdbRecord(this.databaseKey, `idb:${storeName}`, key, encrypted);
     } catch (error) {
       throw new Error(`Decryption failed: ${getErrorMessage(error)}`);
     }
@@ -1747,7 +1697,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
   async setUserRecord(userId: string, record: UserRecord): Promise<void> {
     this.ensureInitialized();
     await withIdbUserRecordLock(this, userId, async () => {
-      const encrypted = await this.encrypt(JSON.stringify(encodeUserRecord(record)));
+      const encrypted = await this.encrypt(JSON.stringify(encodeUserRecord(record)), 'sesameUsers', userId);
       await this.db!.put('sesameUsers', { key: userId, data: encrypted, updatedAt: Date.now() });
     });
   }
@@ -1775,8 +1725,11 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       };
       userRecord.devices.set(deviceId, record);
       userRecord.updatedAt = now;
-      const user = await this.encrypt(JSON.stringify(encodeUserRecord(userRecord)));
-      const session = record.session ? await this.encrypt(serializeSessionRecord(record.session)) : null;
+      const user = await this.encrypt(JSON.stringify(encodeUserRecord(userRecord)), 'sesameUsers', userId);
+      const addressKey = this.serializeAddress(ProtocolAddress.create(userId, deviceId));
+      const session = record.session
+        ? await this.encrypt(this.serializeSession(record.session), 'sessions', addressKey)
+        : null;
       const invalidation = options?.senderKeyHandoffInvalidation;
       const invalidatedHash = invalidation
         ? (await this.senderKeyHandoffs.index()).recipient(invalidation)
@@ -1812,7 +1765,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       userRecord?.devices.delete(deviceId);
       const user =
         userRecord && userRecord.devices.size > 0
-          ? await this.encrypt(JSON.stringify(encodeUserRecord({ ...userRecord, updatedAt: now })))
+          ? await this.encrypt(JSON.stringify(encodeUserRecord({ ...userRecord, updatedAt: now })), 'sesameUsers', userId)
           : null;
       const sessionKey = this.serializeAddress(ProtocolAddress.create(userId, deviceId));
       const recipientHash = (await this.senderKeyHandoffs.index()).recipient({ userId, deviceId });
@@ -1833,7 +1786,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const entry = await this.db!.get('sesameUsers', userId);
     if (!entry) return null;
-    return decodeUserRecord(JSON.parse(await this.decrypt(entry.data)));
+    return decodeUserRecord(JSON.parse(await this.decrypt(entry.data, 'sesameUsers', userId)));
   }
 
   async deleteStaleRecords(maxLatency: number): Promise<number> {
@@ -2009,18 +1962,18 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     // Collect encrypted rows first - decrypting inside the iteration would
     // deactivate the transaction and the next cursor advance throws
     // TransactionInactiveError on spec-conformant engines (Firefox, WebKit)
-    const encryptedRows: Uint8Array[] = [];
+    const encryptedRows: Array<{ key: SenderKeyRecordId; data: IdbEncryptedRecord }> = [];
     const tx = this.db!.transaction('senderKeyRecords', 'readonly');
     const index = tx.objectStore('senderKeyRecords').index('by-group');
 
     for await (const cursor of index.iterate(groupId)) {
-      encryptedRows.push(cursor.value.data);
+      encryptedRows.push({ key: cursor.value.key, data: cursor.value.data });
     }
     await tx.done;
 
     const states: SenderKeyState[] = [];
-    for (const data of encryptedRows) {
-      const decrypted = await this.decrypt(data);
+    for (const { key, data } of encryptedRows) {
+      const decrypted = await this.decrypt(data, 'senderKeyRecords', JSON.stringify(key));
       const record = JSON.parse(decrypted) as SenderKeyState[];
       if (record[0]) {
         states.push(record[0]);
@@ -2074,24 +2027,28 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       return;
     }
 
-    const encrypted = await this.encrypt(JSON.stringify(states));
+    const recordKey: SenderKeyRecordId = [groupId, userId, deviceId];
+    const encrypted = await this.encrypt(JSON.stringify(states), 'senderKeyRecords', JSON.stringify(recordKey));
     const work = receive?.work ? await this.receiveWork.seal(receive.work) : undefined;
     // Finish encryption before opening the IDB transaction, which must not await crypto.
     const skippedKeys = await Promise.all(
-      (receive?.skippedKeys?.keys ?? []).map(async (skipped) => ({
-        key: this.getSkippedSenderKeyStorageKey(
+      (receive?.skippedKeys?.keys ?? []).map(async (skipped) => {
+        const skippedKey = this.getSkippedSenderKeyStorageKey(
           groupId,
           userId,
           deviceId,
           skipped.senderKeyId,
           skipped.chainIndex
-        ),
-        groupId,
-        senderKey: this.getSkippedSenderKeyPrefix(groupId, userId, deviceId),
-        chainIndex: skipped.chainIndex,
-        data: await this.encrypt(JSON.stringify(skipped.messageKey)),
-        createdAt: Date.now(),
-      }))
+        );
+        return {
+          key: skippedKey,
+          groupId,
+          senderKey: this.getSkippedSenderKeyPrefix(groupId, userId, deviceId),
+          chainIndex: skipped.chainIndex,
+          data: await this.encrypt(JSON.stringify(skipped.messageKey), 'skippedSenderKeys', JSON.stringify(skippedKey)),
+          createdAt: Date.now(),
+        };
+      })
     );
     const deletedGroupHash = options?.deleteSenderKeyHandoffs
       ? (await this.senderKeyHandoffs.index()).group(groupId)
@@ -2257,10 +2214,13 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     // Seal every metadata value first: the transaction must not await the cipher.
     const metadataWrites = await Promise.all(
-      metadata.map(async ({ key, value }) => ({
-        storageKey: metadataStorageKey(key),
-        sealed: value === null ? null : await this.sealMetadataValue(value),
-      }))
+      metadata.map(async ({ key, value }) => {
+        const storageKey = metadataStorageKey(key);
+        return {
+          storageKey,
+          sealed: value === null ? null : await this.sealMetadataValue(value, storageKey),
+        };
+      })
     );
     const tx = this.db!.transaction(['receiveWork', 'metadata'], 'readwrite');
     const completed = tx.done;
@@ -2302,8 +2262,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
       read: async (key) => {
         const value = await this.db!.get('metadata', key);
         if (value === undefined) return null;
-        if (!(value instanceof Uint8Array)) throw new Error('Invalid encrypted received content');
-        return await this.decrypt(value);
+        if (!(value instanceof Uint8Array) && !isRecordCipherV2Box(value)) {
+          throw new Error('Invalid encrypted received content');
+        }
+        return await this.decrypt(value, 'metadata', key);
       },
       delete: async (key) => {
         await this.db!.delete('metadata', key);
@@ -2317,13 +2279,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     deviceId: number
   ): Promise<SenderKeyState[] | null> {
     this.ensureInitialized();
-    const stored = await this.db!.get('senderKeyRecords', [groupId, userId, deviceId]);
-    if (!stored) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(stored.data);
-    return JSON.parse(decrypted);
+    const recordKey: SenderKeyRecordId = [groupId, userId, deviceId];
+    const stored = await this.db!.get('senderKeyRecords', recordKey);
+    if (!stored) return null;
+    return JSON.parse(await this.decrypt(stored.data, 'senderKeyRecords', JSON.stringify(recordKey)));
   }
 
   // ============================================================================
@@ -2339,15 +2298,16 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     messageKey: SkippedSenderMessageKey
   ): Promise<void> {
     this.ensureInitialized();
-    const encrypted = await this.encrypt(JSON.stringify(messageKey));
+    const key = this.getSkippedSenderKeyStorageKey(
+      groupId,
+      senderId,
+      senderDeviceId,
+      senderKeyId,
+      chainIndex
+    );
+    const encrypted = await this.encrypt(JSON.stringify(messageKey), 'skippedSenderKeys', JSON.stringify(key));
     await this.db!.put('skippedSenderKeys', {
-      key: this.getSkippedSenderKeyStorageKey(
-        groupId,
-        senderId,
-        senderDeviceId,
-        senderKeyId,
-        chainIndex
-      ),
+      key,
       groupId,
       senderKey: this.getSkippedSenderKeyPrefix(groupId, senderId, senderDeviceId),
       chainIndex,
@@ -2364,16 +2324,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     chainIndex: number
   ): Promise<SkippedSenderMessageKey | null> {
     this.ensureInitialized();
-    const stored = await this.db!.get(
-      'skippedSenderKeys',
-      this.getSkippedSenderKeyStorageKey(groupId, senderId, senderDeviceId, senderKeyId, chainIndex)
-    );
-    if (!stored) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(stored.data);
-    return JSON.parse(decrypted);
+    const key = this.getSkippedSenderKeyStorageKey(groupId, senderId, senderDeviceId, senderKeyId, chainIndex);
+    const stored = await this.db!.get('skippedSenderKeys', key);
+    if (!stored) return null;
+    return JSON.parse(await this.decrypt(stored.data, 'skippedSenderKeys', JSON.stringify(key)));
   }
 
   async deleteSkippedSenderKey(
@@ -2442,7 +2396,7 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const key = this.getMessageRecordStorageKey(record.sessionId, record.timestamp);
     const createdAt = (await this.db!.get('messageRecords', key))?.createdAt ?? Date.now();
-    const encrypted = await this.encrypt(JSON.stringify({ ...record, createdAt }));
+    const encrypted = await this.encrypt(JSON.stringify({ ...record, createdAt }), 'messageRecords', key);
     await this.db!.put('messageRecords', {
       key,
       sessionId: record.sessionId,
@@ -2454,16 +2408,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getMessageRecord(sessionId: string, timestamp: number): Promise<MessageRecord | null> {
     this.ensureInitialized();
-    const stored = await this.db!.get(
-      'messageRecords',
-      this.getMessageRecordStorageKey(sessionId, timestamp)
-    );
-    if (!stored) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(stored.data);
-    return JSON.parse(decrypted);
+    const key = this.getMessageRecordStorageKey(sessionId, timestamp);
+    const stored = await this.db!.get('messageRecords', key);
+    if (!stored) return null;
+    return JSON.parse(await this.decrypt(stored.data, 'messageRecords', key));
   }
 
   async deleteMessageRecord(sessionId: string, timestamp: number): Promise<void> {
@@ -2516,13 +2464,15 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
    */
   async rewriteMessageRecords(rewrite: (record: MessageRecord) => string | null): Promise<number> {
     this.ensureInitialized();
-    const selected: Array<{ key: string; data: Uint8Array; replacement: Uint8Array | null }> = [];
+    const selected: Array<{ key: string; data: IdbEncryptedRecord; replacement: IdbEncryptedRecord | null }> = [];
     for (const stored of await this.db!.getAll('messageRecords')) {
-      const record = JSON.parse(await this.decrypt(stored.data)) as MessageRecord;
+      const record = JSON.parse(await this.decrypt(stored.data, 'messageRecords', stored.key)) as MessageRecord;
       const plaintext = rewrite(record);
       if (plaintext === record.plaintext) continue;
       const replacement =
-        plaintext === null ? null : await this.encrypt(JSON.stringify({ ...record, plaintext }));
+        plaintext === null
+          ? null
+          : await this.encrypt(JSON.stringify({ ...record, plaintext }), 'messageRecords', stored.key);
       selected.push({ key: stored.key, data: stored.data, replacement });
     }
     if (selected.length === 0) return 0;
@@ -2665,10 +2615,10 @@ export class IndexedDbSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getKyberPreKeyMaxId(identityType?: IdentityType): Promise<number> {
     this.ensureInitialized();
-    const it = identityType ?? 'aci';
-    const encrypted = await this.db!.get('prekeys', `kyber:${it}`);
+    const key = `kyber:${identityType ?? 'aci'}`;
+    const encrypted = await this.db!.get('prekeys', key);
     if (!encrypted) return 0;
-    const state = JSON.parse(await this.decrypt(encrypted)) as StoredKyberPreKeyState;
+    const state = JSON.parse(await this.decrypt(encrypted, 'prekeys', key)) as StoredKyberPreKeyState;
     return Object.keys(state.instances).reduce((max, id) => Math.max(max, Number(id)), 0);
   }
 

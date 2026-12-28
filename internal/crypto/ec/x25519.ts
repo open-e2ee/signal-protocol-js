@@ -16,7 +16,6 @@ import type { PublicKey, PrivateKey } from '../../../keys';
 import type { Base64 } from '../../../types/utils';
 import { generateRandomBytes } from '../random';
 import { bytesToBase64, base64ToBytes, secureZeroBytes, constantTimeEqual } from '../utils';
-import { validateX25519KeyPair } from '../validation';
 
 // ============================================================================
 // ECDH Shared Secret Branded Type
@@ -104,10 +103,6 @@ export async function generateECDHKeyPair(): Promise<{
 
     const publicKey = bytesToBase64(publicKeyBytes) as PublicKey;
     const privateKey = bytesToBase64(privateKeyBytes) as PrivateKey;
-
-    // Sanity check: validate key pair before returning
-    // Should never fail unless crypto library has bug or memory corruption
-    validateX25519KeyPair(publicKey, privateKey, 'generateECDHKeyPair');
 
     return { publicKey, privateKey };
   } finally {

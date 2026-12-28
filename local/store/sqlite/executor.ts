@@ -16,6 +16,7 @@ import type {
   SqliteValue,
 } from './driver';
 import { SqliteStoreClosedError, toStorageQuotaError } from './errors';
+import { copySqliteSchemaVersion } from './schema-version';
 
 /** A root executor that also owns the end of its connection. */
 export interface SqliteRootExecutor extends SqliteExecutor {
@@ -113,6 +114,7 @@ class QueuedExecutor implements SqliteExecutor {
     const child = new QueuedExecutor(this.connection, this.depth + 1, () =>
       ended ? new SqliteStoreClosedError('The transaction has ended.') : null
     );
+    copySqliteSchemaVersion(this, child);
 
     // A call that the operation started and did not await still belongs to
     // this scope. The second drain runs the calls accepted before the end.
@@ -157,14 +159,19 @@ export function createSqliteExecutor(connection: SqliteConnection): SqliteRootEx
     closing ? new SqliteStoreClosedError('The SQLite store is closed.') : null
   );
 
-  return {
+  const rootExecutor: SqliteRootExecutor = {
     run: (sql, params) => executor.run(sql, params),
     all: (sql, params) => executor.all(sql, params),
     first: (sql, params) => executor.first(sql, params),
-    transaction: (operation) => executor.transaction(operation),
+    transaction: (operation) =>
+      executor.transaction((tx) => {
+        copySqliteSchemaVersion(rootExecutor, tx);
+        return operation(tx);
+      }),
     close() {
       closing ??= executor.queue.enqueue(() => connection.close());
       return closing;
     },
   };
+  return rootExecutor;
 }

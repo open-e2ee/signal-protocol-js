@@ -47,8 +47,8 @@
  * @see https://eprint.iacr.org/2020/1019.pdf (Security analysis)
  */
 
-import { hkdf } from '../kdf/hkdf';
-import { aesGcmEncryptWithIVBytes, aesGcmDecryptWithIVBytes } from './aes';
+import { hkdfSync } from '../kdf/hkdf';
+import { createCachedAesGcmCipher } from './aes-provider';
 import { generateRandomBytes } from '../random';
 import { secureZeroBytes, concatBytes } from '../utils';
 
@@ -136,65 +136,55 @@ export async function streamingEncrypt(
     associatedData.length > 0
       ? concatBytes(STREAMING_HKDF_INFO, associatedData)
       : STREAMING_HKDF_INFO;
-  const derivedKey = await hkdf(key, salt, info, 32);
+  const derivedKey = hkdfSync(key, salt, info, 32);
+  const cipher = createCachedAesGcmCipher(derivedKey);
 
   try {
-    // 3. Build header: length || salt || noncePrefix
-    const header = new Uint8Array(STREAMING_HEADER_LENGTH);
-    header[0] = STREAMING_HEADER_LENGTH;
-    header.set(salt, 1);
-    header.set(noncePrefix, 1 + STREAMING_SALT_LENGTH);
-
-    // 4. Calculate segment parameters.
-    // First segment: smaller due to header taking space in the first "block".
-    // Plaintext that fits in first segment = segmentSize - header - authTag.
+    // 3. Calculate segment counts and preallocate the exact single output buffer (1x RAM).
     const firstSegmentPlaintext = segmentSize - STREAMING_HEADER_LENGTH - STREAMING_AUTH_TAG_LENGTH;
-    // Subsequent segments: segmentSize - authTag
     const subsequentSegmentPlaintext = segmentSize - STREAMING_AUTH_TAG_LENGTH;
+    const totalSegments =
+      plaintext.length === 0
+        ? 1
+        : plaintext.length <= firstSegmentPlaintext
+          ? 1
+          : 1 + Math.ceil((plaintext.length - firstSegmentPlaintext) / subsequentSegmentPlaintext);
 
-    // 5. Split plaintext into segments and encrypt
-    const segments: Uint8Array[] = [header];
-    let offset = 0;
-    let segmentIndex = 0;
+    if (totalSegments - 1 > MAX_SEGMENT_INDEX) {
+      throw new Error('File too large: maximum segment count exceeded');
+    }
 
-    while (offset < plaintext.length) {
-      // Prevent segment index overflow (32-bit limit)
-      if (segmentIndex > MAX_SEGMENT_INDEX) {
-        throw new Error('File too large: maximum segment count exceeded');
-      }
+    const totalOutputLength =
+      STREAMING_HEADER_LENGTH + plaintext.length + totalSegments * STREAMING_AUTH_TAG_LENGTH;
+    const ciphertext = new Uint8Array(totalOutputLength);
 
-      // Calculate max plaintext for this segment
+    // 4. Write header: length || salt || noncePrefix
+    ciphertext[0] = STREAMING_HEADER_LENGTH;
+    ciphertext.set(salt, 1);
+    ciphertext.set(noncePrefix, 1 + STREAMING_SALT_LENGTH);
+
+    // 5. Encrypt segments directly into the preallocated output buffer.
+    let inOffset = 0;
+    let outOffset = STREAMING_HEADER_LENGTH;
+    const nonce = new Uint8Array(STREAMING_NONCE_LENGTH);
+    nonce.set(noncePrefix, 0);
+
+    for (let segmentIndex = 0; segmentIndex < totalSegments; segmentIndex++) {
       const maxPlaintext = segmentIndex === 0 ? firstSegmentPlaintext : subsequentSegmentPlaintext;
-      const segmentPlaintext = plaintext.slice(offset, offset + maxPlaintext);
-      const isLastSegment = offset + segmentPlaintext.length >= plaintext.length;
+      const end = Math.min(inOffset + maxPlaintext, plaintext.length);
+      const segmentPlaintext = plaintext.subarray(inOffset, end);
+      const isLastSegment = segmentIndex === totalSegments - 1;
 
-      // Build nonce: noncePrefix (7) || segmentIndex (4 BE) || isLast (1)
-      const nonce = buildNonce(noncePrefix, segmentIndex, isLastSegment);
-
-      // Encrypt segment with AES-GCM (returns ciphertext || authTag)
-      const segmentCiphertext = await aesGcmEncryptWithIVBytes(derivedKey, segmentPlaintext, nonce);
-
-      segments.push(segmentCiphertext);
-      offset += segmentPlaintext.length;
-      segmentIndex++;
+      writeNonceSuffix(nonce, segmentIndex, isLastSegment);
+      const segmentCiphertext = await cipher.encrypt(nonce, segmentPlaintext);
+      ciphertext.set(segmentCiphertext, outOffset);
+      outOffset += segmentCiphertext.length;
+      inOffset = end;
     }
-
-    // Handle empty plaintext (still need one segment with empty ciphertext)
-    if (plaintext.length === 0) {
-      const nonce = buildNonce(noncePrefix, 0, true);
-      const segmentCiphertext = await aesGcmEncryptWithIVBytes(
-        derivedKey,
-        new Uint8Array(0),
-        nonce
-      );
-      segments.push(segmentCiphertext);
-    }
-
-    // 6. Concatenate all segments
-    const ciphertext = concatBytes(...segments);
 
     return { ciphertext, segmentSize };
   } finally {
+    cipher.clear();
     // CRITICAL: Always zero derived key material
     secureZeroBytes(derivedKey);
   }
@@ -235,82 +225,72 @@ export async function streamingDecrypt(
     throw new Error(`Invalid header length: ${headerLength}`);
   }
 
-  const salt = ciphertext.slice(1, 1 + STREAMING_SALT_LENGTH);
-  const noncePrefix = ciphertext.slice(1 + STREAMING_SALT_LENGTH, STREAMING_HEADER_LENGTH);
+  const salt = ciphertext.subarray(1, 1 + STREAMING_SALT_LENGTH);
+  const noncePrefix = ciphertext.subarray(1 + STREAMING_SALT_LENGTH, STREAMING_HEADER_LENGTH);
 
   // 2. Derive per-stream key using HKDF
   const info =
     associatedData.length > 0
       ? concatBytes(STREAMING_HKDF_INFO, associatedData)
       : STREAMING_HKDF_INFO;
-  const derivedKey = await hkdf(key, salt, info, 32);
+  const derivedKey = hkdfSync(key, salt, info, 32);
+  const cipher = createCachedAesGcmCipher(derivedKey);
 
   try {
-    // 3. Decrypt segments
-    const segments: Uint8Array[] = [];
-    let offset = STREAMING_HEADER_LENGTH;
-    let segmentIndex = 0;
-    let foundLastSegment = false;
+    // 3. Validate segment framing and preallocate the exact single plaintext buffer (1x RAM).
+    const payloadLength = ciphertext.length - STREAMING_HEADER_LENGTH;
+    if (payloadLength === 0) {
+      throw new Error('Stream truncated: last segment flag not found');
+    }
 
-    // Calculate expected segment sizes
     const firstSegmentCiphertextSize = segmentSize - STREAMING_HEADER_LENGTH;
     const subsequentSegmentCiphertextSize = segmentSize;
+    const totalSegments =
+      payloadLength <= firstSegmentCiphertextSize
+        ? 1
+        : 1 + Math.ceil((payloadLength - firstSegmentCiphertextSize) / subsequentSegmentCiphertextSize);
 
-    while (offset < ciphertext.length) {
-      // Prevent segment index overflow (32-bit limit)
-      if (segmentIndex > MAX_SEGMENT_INDEX) {
-        throw new Error('Ciphertext too large: maximum segment count exceeded');
-      }
+    if (totalSegments - 1 > MAX_SEGMENT_INDEX) {
+      throw new Error('Ciphertext too large: maximum segment count exceeded');
+    }
 
-      // Calculate expected ciphertext size for this segment
-      const expectedCiphertextSize =
+    const lastSegmentSize =
+      totalSegments === 1
+        ? payloadLength
+        : payloadLength - firstSegmentCiphertextSize - (totalSegments - 2) * subsequentSegmentCiphertextSize;
+    if (lastSegmentSize < STREAMING_AUTH_TAG_LENGTH) {
+      throw new Error(`Segment ${totalSegments - 1} too small: ${lastSegmentSize} bytes`);
+    }
+
+    const plaintext = new Uint8Array(payloadLength - totalSegments * STREAMING_AUTH_TAG_LENGTH);
+    let inOffset = STREAMING_HEADER_LENGTH;
+    let outOffset = 0;
+    const nonce = new Uint8Array(STREAMING_NONCE_LENGTH);
+    nonce.set(noncePrefix, 0);
+
+    for (let segmentIndex = 0; segmentIndex < totalSegments; segmentIndex++) {
+      const expectedSize =
         segmentIndex === 0 ? firstSegmentCiphertextSize : subsequentSegmentCiphertextSize;
+      const segmentCiphertextSize = Math.min(expectedSize, ciphertext.length - inOffset);
+      const segmentCiphertext = ciphertext.subarray(inOffset, inOffset + segmentCiphertextSize);
+      const isLastSegment = segmentIndex === totalSegments - 1;
 
-      // Calculate actual segment size (might be smaller for last segment)
-      const remainingBytes = ciphertext.length - offset;
-      const segmentCiphertextSize = Math.min(expectedCiphertextSize, remainingBytes);
+      writeNonceSuffix(nonce, segmentIndex, isLastSegment);
 
-      // Minimum segment size is authTag length (for empty plaintext segment)
-      if (segmentCiphertextSize < STREAMING_AUTH_TAG_LENGTH) {
-        throw new Error(`Segment ${segmentIndex} too small: ${segmentCiphertextSize} bytes`);
-      }
-
-      const segmentCiphertext = ciphertext.slice(offset, offset + segmentCiphertextSize);
-
-      // Determine if this is the last segment
-      const isLastSegment = offset + segmentCiphertextSize >= ciphertext.length;
-
-      // Build nonce (must match encryption)
-      const nonce = buildNonce(noncePrefix, segmentIndex, isLastSegment);
-
-      // Decrypt segment - this verifies the authTag
       try {
-        const segmentPlaintext = await aesGcmDecryptWithIVBytes(
-          derivedKey,
-          segmentCiphertext,
-          nonce
-        );
-        segments.push(segmentPlaintext);
+        const segmentPlaintext = await cipher.decrypt(nonce, segmentCiphertext);
+        plaintext.set(segmentPlaintext, outOffset);
+        outOffset += segmentPlaintext.length;
       } catch {
         throw new Error(`Segment ${segmentIndex} decryption failed: authentication error`);
       }
 
-      if (isLastSegment) {
-        foundLastSegment = true;
-      }
-
-      offset += segmentCiphertextSize;
-      segmentIndex++;
+      inOffset += segmentCiphertextSize;
     }
 
-    // 4. Verify we found the last segment (truncation detection)
-    if (!foundLastSegment) {
-      throw new Error('Stream truncated: last segment flag not found');
-    }
-
-    // 5. Concatenate plaintext segments
-    return concatBytes(...segments);
+    return plaintext;
   } finally {
+    cipher.clear();
     // CRITICAL: Always zero derived key material
     secureZeroBytes(derivedKey);
   }
@@ -330,20 +310,10 @@ export async function streamingDecrypt(
  * @param isLastSegment - True if this is the last segment
  * @returns 12-byte nonce for GCM
  */
-function buildNonce(prefix: Uint8Array, segmentIndex: number, isLastSegment: boolean): Uint8Array {
-  const nonce = new Uint8Array(STREAMING_NONCE_LENGTH);
-
-  // 7 bytes: nonce prefix
-  nonce.set(prefix, 0);
-
-  // 4 bytes: segment index (big-endian)
+function writeNonceSuffix(nonce: Uint8Array, segmentIndex: number, isLastSegment: boolean): void {
   nonce[7] = (segmentIndex >>> 24) & 0xff;
   nonce[8] = (segmentIndex >>> 16) & 0xff;
   nonce[9] = (segmentIndex >>> 8) & 0xff;
   nonce[10] = segmentIndex & 0xff;
-
-  // 1 byte: last segment flag
   nonce[11] = isLastSegment ? 0x01 : 0x00;
-
-  return nonce;
 }

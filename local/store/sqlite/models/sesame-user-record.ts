@@ -13,6 +13,7 @@ import type { DeviceID, DeviceRecord, UserRecord } from '../../../../types';
 import { ProtocolAddress } from '../../../../types/address';
 import { decodeUserRecord, encodeUserRecord } from '../../key-value/device-record';
 import { createSessionFromRecord, deleteAllSessions, deleteSessionById } from './session';
+import { resolveSqliteSessionBinaryEncoding } from '../schema-version';
 
 /** The stored user record, each device with a null session. */
 export async function getSesameUserRecord(
@@ -56,8 +57,14 @@ export async function saveSesameDevice(
   device: DeviceRecord
 ): Promise<void> {
   // Check the session before the transaction starts, so a bad record writes nothing.
+  const binaryEncoding = device.session ? await resolveSqliteSessionBinaryEncoding(db) : undefined;
   const session = device.session
-    ? createSessionFromRecord(ProtocolAddress.toString({ userId, deviceId }), device.session)
+    ? createSessionFromRecord(
+        ProtocolAddress.toString({ userId, deviceId }),
+        device.session,
+        'aci',
+        binaryEncoding
+      )
     : null;
   await db.transaction(async (tx) => {
     const now = Date.now();

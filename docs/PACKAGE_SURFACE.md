@@ -12,7 +12,7 @@ It also defines the vocabulary the rest of the documentation assumes.
 ## Core model
 
 - `createHostedSignalProtocolClient()` connects to the OpenE2EE Signal Protocol Relay.
-- `resumeHostedSignalProtocolClient()` requires existing permanent Signal identity keys, device-authentication authority and a hosted session. It never requests a provider assertion or registers a replacement.
+- `resumeHostedSignalProtocolClient()` requires existing permanent Signal identity keys, device-authentication authority and an active OpenE2EE Signal Protocol Relay device session. It never requests a provider assertion or registers a replacement.
 - `createSignalProtocolClient()` composes an application-owned client transport.
 - `DefaultSignalProtocolClient` is the class the factory returns. `SignalProtocolClient` is its interface.
 - Every client requires `storage`, which owns local encryption state for one
@@ -35,12 +35,12 @@ package. They do not imply that one client spans multiple protocols.
 
 For a production app, the normal startup shape is:
 
-1. Configure a Relay project and identity provider in the OpenE2EE console.
+1. Configure a Relay project and identity provider in the OpenE2EE Console.
 2. Open device-local storage for the signed-in user.
 3. Create the client with `createHostedSignalProtocolClient()`.
 4. Register receive hooks and start relay subscription delivery.
 
-The hosted factory registers the device and publishes its public prekeys.
+`createHostedSignalProtocolClient()` registers the device and publishes its public prekeys.
 
 ## Root package
 
@@ -134,7 +134,10 @@ issuers remain outside the published SDK.
 
 - `@open-e2ee/signal-protocol-sdk/local/store/memory`
 
-`internal/**` is implementation-only and not part of the supported external API.
+`package.json` `exports` defines the supported subpath surface. `internal/**`
+is implementation-only and not part of the supported external API. Because the
+package is live, minor releases preserve existing public exports and schedule
+deliberate removals for major releases with explicit migration instructions.
 
 ## Basic concepts
 
@@ -261,7 +264,7 @@ implement the same `MediaAttachmentTransfer` seam.
 - [Zero-knowledge credentials and groups](../zk/README.md)
 - [Documentation and comment standards](./DOCUMENTATION_STANDARDS.md)
 
-## Resume an existing hosted device
+## Resume an existing Relay device
 
 Use `resumeHostedSignalProtocolClient({ adapters: { storage }, hosted: { relayUrl: signalRelayUrl } })`
 when the application must preserve the device already held by its open store.

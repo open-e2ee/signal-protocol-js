@@ -6,7 +6,7 @@
  * preparation, stale-device repair, and incoming sync consumption have one owner.
  */
 
-import type AsyncLock from 'async-lock';
+import type { KeyedLock } from '../utils/keyed-lock';
 import * as CryptoUtils from '../internal/crypto';
 import {
   withAcceptedSyncDevices,
@@ -59,7 +59,7 @@ const GROUP_KEY_SYNC_MASTER_KEY_LENGTH = 32;
 export interface CipherSyncHost {
   readonly userId: string;
   readonly deviceId: number;
-  readonly lock: AsyncLock;
+  readonly lock: KeyedLock;
   readonly storage: SignalProtocolLocalStore;
   readonly sesameManager: SesameManager;
   readonly signalProtocolRelay?: SignalProtocolRelayServer;

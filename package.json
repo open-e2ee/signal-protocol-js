@@ -1,6 +1,6 @@
 {
   "name": "@open-e2ee/signal-protocol-sdk",
-  "version": "15.3.1",
+  "version": "15.4.0",
   "description": "Pure TypeScript Signal Protocol SDK for encrypted chat in Expo, React Native, browsers, and Node. Post-quantum by default.",
   "keywords": [
     "open-e2ee",
@@ -419,8 +419,7 @@
     "@noble/ciphers": "^2.3.0",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "2.4.0",
-    "@noble/post-quantum": "^0.7.0",
-    "async-lock": "^1.4.0"
+    "@noble/post-quantum": "^0.7.0"
   },
   "overrides": {
     "xcode": {
@@ -444,7 +443,6 @@
   "devDependencies": {
     "@op-engineering/op-sqlite": "^18.2.5",
     "@swc/core": "^1.15.43",
-    "@types/async-lock": "^1.4.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",
     "better-sqlite3-multiple-ciphers": "^13.0.3",

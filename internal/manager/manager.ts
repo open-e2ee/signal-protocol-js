@@ -1624,8 +1624,8 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
    * @param plaintext - Message to encrypt
    * @see Signal Protocol Specification Section 3.4 - The Double Ratchet - RatchetEncrypt
    */
-  async encrypt(remoteAddress: ProtocolAddress, plaintext: string): Promise<Ciphertext> {
-    return this.getSessionCipher().encrypt(remoteAddress, plaintext);
+  async encrypt(remoteAddress: ProtocolAddress, plaintext: string, metadataOut?: { ratchetKey?: string }): Promise<Ciphertext> {
+    return this.getSessionCipher().encrypt(remoteAddress, plaintext, metadataOut);
   }
 
   /**

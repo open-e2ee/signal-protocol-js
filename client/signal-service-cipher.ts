@@ -22,7 +22,7 @@
 import * as CipherReceiveOps from './cipher-receive';
 import * as CipherSyncOps from './cipher-sync-messages';
 import { utf8Decode } from '../internal/platform';
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../utils/keyed-lock';
 import type { SignalProtocolRelayServer, Envelope, SealedSenderAuth, GroupMemberDevice } from '../remote/signal-relay/types';
 
 import type { SignalProtocolRemoteObjectStore } from '../remote/object-store';
@@ -223,7 +223,7 @@ export {
  * ```
  */
 export class SignalProtocolServiceCipher {
-  private readonly lock = new AsyncLock();
+  private readonly lock = new KeyedLock();
   private readonly groupSenderKeys: GroupSenderKeyOperations;
   private readonly senderKeyHandoffs: SenderKeyHandoffLedger;
   private sessionCallbacks?: SendSessionCallbacks;

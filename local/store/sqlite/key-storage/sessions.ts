@@ -17,10 +17,12 @@ import {
   getAllSessionIds as modelGetAllSessionIds,
   getSessionById,
   getSessionIdsByUserId,
+  getSessionRecordsByUserId,
   getSessionsByIds,
   sessionExists,
 } from '../models';
 import { keyStorageError, type KeyStorageContext } from './context';
+import { resolveSqliteSessionBinaryEncoding } from '../schema-version';
 
 /**
  * Version 4: composite identities and explicit identity types are part of the
@@ -46,12 +48,13 @@ export async function storeSession(
   session: SessionState | SessionRecord
 ): Promise<void> {
   try {
+    const binaryEncoding = await resolveSqliteSessionBinaryEncoding(ctx.db);
     // If already a SessionRecord (has currentSession property), use createSessionFromRecord
     // Otherwise wrap the SessionState using createSession
     const sessionModel =
       'currentSession' in session
-        ? createSessionFromRecord(sessionId, session)
-        : createSession(sessionId, session as SessionState);
+        ? createSessionFromRecord(sessionId, session, 'aci', binaryEncoding)
+        : createSession(sessionId, session as SessionState, 'aci', binaryEncoding);
 
     await sessionModel.save(ctx.db);
   } catch (error) {
@@ -187,7 +190,8 @@ export async function storeSessionRecord(
   record: SessionRecord
 ): Promise<void> {
   assertCurrentSessionRecord(record);
-  await createSessionFromRecord(sessionIdOf(address), record).save(ctx.db);
+  const binaryEncoding = await resolveSqliteSessionBinaryEncoding(ctx.db);
+  await createSessionFromRecord(sessionIdOf(address), record, 'aci', binaryEncoding).save(ctx.db);
 }
 
 export async function getSessionRecord(
@@ -253,7 +257,8 @@ export async function archiveCurrentSession(
     if (existing) {
       SessionRecord.archiveCurrent(record, newSession);
     }
-    await createSessionFromRecord(sessionId, record).save(ctx.db);
+    const binaryEncoding = await resolveSqliteSessionBinaryEncoding(ctx.db);
+    await createSessionFromRecord(sessionId, record, 'aci', binaryEncoding).save(ctx.db);
   } else {
     await deleteSession(ctx, sessionId);
   }
@@ -264,19 +269,7 @@ export async function getSessionsForUser(
   userId: string
 ): Promise<SessionRecord[]> {
   try {
-    const sessionIds = await getSessionIdsForUser(ctx, userId);
-    if (sessionIds.length === 0) return [];
-
-    const records: SessionRecord[] = [];
-
-    for (const sessionId of sessionIds) {
-      const session = await getSessionById(ctx.db, sessionId);
-      if (!session || session.version !== SESSION_VERSION) continue;
-
-      records.push(session.record);
-    }
-
-    return records;
+    return await getSessionRecordsByUserId(ctx.db, userId);
   } catch (error) {
     throw keyStorageError(`Failed to get sessions for user ${userId}`, error);
   }

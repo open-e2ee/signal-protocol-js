@@ -18,6 +18,7 @@
  */
 
 import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
+import type { IdbEncryptedRecord } from '../record-cipher';
 
 import type {
   NewSendLogPayload,
@@ -46,7 +47,7 @@ interface StoredSendLogPayload {
   createdAt: number;
   sendComplete: boolean;
   /** The encrypted `SendLogPayloadContent`. */
-  data: Uint8Array;
+  data: IdbEncryptedRecord;
 }
 
 /** The encrypted part of a payload. */
@@ -77,8 +78,8 @@ export interface SendLogDBSchema extends DBSchema {
 
 /** The value cipher of the owning store. */
 export interface IndexedDbSendLogCipher {
-  encrypt(plaintext: string): Promise<Uint8Array>;
-  decrypt(encrypted: Uint8Array): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<IdbEncryptedRecord>;
+  decrypt(encrypted: IdbEncryptedRecord, key: string): Promise<string>;
 }
 
 /** Create the send log object stores that the database does not have. */
@@ -131,7 +132,7 @@ export class IndexedDbSendLog implements SendLogStore {
       contentHint: payload.contentHint,
       plaintext: bytesToBase64(payload.plaintext),
     };
-    const data = await this.cipher.encrypt(JSON.stringify(content));
+    const data = await this.cipher.encrypt(JSON.stringify(content), payload.clientMessageId);
     const tx = this.database().transaction(['sendLogPayloads', 'sendLogRecipients'], 'readwrite');
     const rows = tx.objectStore('sendLogRecipients');
     await rows.delete(rowsOf(payload.clientMessageId));
@@ -358,7 +359,9 @@ export class IndexedDbSendLog implements SendLogStore {
   }
 
   private async openPayload(stored: StoredSendLogPayload): Promise<SendLogPayload> {
-    const content = JSON.parse(await this.cipher.decrypt(stored.data)) as SendLogPayloadContent;
+    const content = JSON.parse(
+      await this.cipher.decrypt(stored.data, stored.clientMessageId)
+    ) as SendLogPayloadContent;
     return {
       clientMessageId: stored.clientMessageId,
       groupId: content.groupId,

@@ -18,6 +18,7 @@ export type {
   ManagedSignalRelayProfileName,
   MemberIdentityStatementFields,
   MemberStatementVerificationFailureReason,
+  RelayIdentityProfileName,
   ResolveMembersOptions,
   SignedMemberIdentityStatement,
   VerifiedMemberIdentityStatement,

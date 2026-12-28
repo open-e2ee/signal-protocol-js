@@ -53,7 +53,7 @@ import { runWipe } from '../internal/session/wipe-epoch';
 import type { RetainedIdentities } from '../internal/manager/retained-identity';
 import { ClientStartupCleanupError } from './startup-cleanup';
 
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../utils/keyed-lock';
 import type { GroupAuthority } from './group-authority';
 import type {
   SignalProtocolRelayServer,
@@ -73,7 +73,7 @@ import { EncryptionError, EncryptionErrorCode } from '../types';
 import { ContentHint } from '../types/messages';
 import { base64ToBytes, generateUuidV4 } from '../internal/crypto';
 
-import { deriveGroupSecretParams, getGroupPublicParams } from '../internal/protocol/zk/groups';
+import { deriveGroupId, deriveGroupSecretParams, getGroupPublicParams } from '../internal/protocol/zk/groups';
 import { SERVICE_ID_ACI } from '../internal/protocol/zk/groups/uid-struct';
 import {
   deserializeEndorsementsResponse,
@@ -243,8 +243,8 @@ export {};
  * Prevents multiple concurrent DefaultSignalProtocolClient.create() calls from creating
  * duplicate storage adapters that compete for database locks.
  */
-const storageLock = new AsyncLock({
-  timeout: 30000, // 30 second timeout for storage initialization
+const storageLock = new KeyedLock({
+  timeoutMs: 30000, // 30 second timeout for storage initialization
   maxPending: 100, // Limit pending operations
 });
 
@@ -925,7 +925,7 @@ export class DefaultSignalProtocolClient implements SignalProtocolClient {
         void keySync.devicesFirstSeen(deviceIds);
       });
       this.cipher.setGroupKeySyncReceiver(async ({ masterKey, revision }, sender) => {
-        const groupId = bytesToHex(deriveGroupSecretParams(masterKey).groupId);
+        const groupId = bytesToHex(deriveGroupId(masterKey));
         await fetcher.admitSync(groupId, masterKey, revision);
         // The sender has the key, so this device does not send it back.
         await keySync.receivedFrom(groupId, sender);

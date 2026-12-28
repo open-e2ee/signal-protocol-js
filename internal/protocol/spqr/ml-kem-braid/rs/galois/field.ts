@@ -4,9 +4,10 @@
  * Provides GF(2^16) arithmetic for interleaved Reed-Solomon encoding.
  * Used by PolyEncoder/PolyDecoder in ML-KEM Braid.
  *
- * Tables (384KB) load eagerly on module import via dynamic import.
+ * Tables (384 KB) are generated lazily on first use with no module-load side
+ * effects.
  *
- * @remarks Bounds checking is enabled in development mode (__DEV__) only.
+ * @remarks Bounds checking is enabled in development mode (`__DEV__`) only.
  *
  * @module rs/galois/field
  * @see https://signal.org/docs/specifications/mlkembraid/ (Section 4)
@@ -15,13 +16,13 @@
  *
  * - Elements: 65,536
  * - Max shards: 65,535
- * - Table size: 384 KB
+ * - Table size: 384 KB (computed lazily in <1 ms on first use)
  * - Blocking resistance: >99.9% packet blocking required for attack
  */
 
 // React Native development mode flag (tree-shaken in production)
 export {};
-declare const __DEV__: boolean;
+declare const __DEV__: boolean | undefined;
 
 /**
  * Galois Field interface for finite field arithmetic
@@ -105,8 +106,8 @@ export const GF16_SIZE = 65536;
 /**
  * GF(2^16) Implementation
  *
- * Uses pre-computed exp/log tables for O(1) multiplication and division.
- * Tables are ~384KB and loaded eagerly via dynamic import.
+ * Uses lazily generated exp/log tables for O(1) multiplication and division.
+ * Tables (~384 KB in memory) are computed synchronously on first use.
  */
 class GaloisField16 implements GaloisField {
   readonly size = GF16_SIZE;
@@ -122,14 +123,14 @@ class GaloisField16 implements GaloisField {
   }
 
   exp(i: number): number {
-    if (__DEV__ && (i < 0 || i >= this.expTable.length)) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__ && (i < 0 || i >= this.expTable.length)) {
       throw new Error(`GF(2^16) exp index out of bounds: ${i}`);
     }
     return this.expTable[i];
   }
 
   log(x: number): number {
-    if (__DEV__ && (x <= 0 || x >= this.size)) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__ && (x <= 0 || x >= this.size)) {
       throw new Error(`GF(2^16) log argument out of bounds: ${x} (must be 1-65535)`);
     }
     return this.logTable[x];
@@ -159,46 +160,63 @@ class GaloisField16 implements GaloisField {
 }
 
 // ============================================================================
-// Factory Functions
+// Lazy Synchronous Table Generation & Factory Functions
 // ============================================================================
 
-// Singleton instance (set when loading completes)
+const GF16_PRIMITIVE_POLY = 0x10000 | GF16_GENERATOR; // 0x1100b
+
+// Singleton instance (computed lazily on first use; no top-level side effects)
 let gf16Instance: GaloisField | null = null;
 
-// Start loading immediately when module is imported.
-// Dynamic import keeps tables out of the main bundle while still loading eagerly.
-const gf16LoadingPromise: Promise<GaloisField> = (async () => {
-  const { EXP_TABLE, LOG_TABLE } = await import('./tables-16');
-  gf16Instance = new GaloisField16(EXP_TABLE, LOG_TABLE);
+function buildGF16Tables(): { expTable: Uint16Array; logTable: Uint16Array } {
+  const expTable = new Uint16Array(GF16_SIZE * 2);
+  const logTable = new Uint16Array(GF16_SIZE);
+  let x = 1;
+  for (let i = 0; i < GF16_SIZE - 1; i++) {
+    expTable[i] = x;
+    expTable[i + GF16_SIZE - 1] = x;
+    logTable[x] = i;
+    x <<= 1;
+    if (x & GF16_SIZE) {
+      x ^= GF16_PRIMITIVE_POLY;
+    }
+  }
+  expTable[GF16_SIZE * 2 - 2] = expTable[0];
+  expTable[GF16_SIZE * 2 - 1] = expTable[1];
+  return { expTable, logTable };
+}
+
+/**
+ * Get GF(2^16) field instance synchronously, lazily generating tables on first call.
+ *
+ * @returns GF(2^16) field instance
+ */
+export function getGF16Sync(): GaloisField {
+  if (gf16Instance === null) {
+    const { expTable, logTable } = buildGF16Tables();
+    gf16Instance = new GaloisField16(expTable, logTable);
+  }
   return gf16Instance;
-})();
+}
 
 /**
  * Get GF(2^16) field instance
  *
- * Tables load eagerly when the module is imported. This function returns
- * the loading promise, which resolves immediately if tables are already loaded.
+ * Tables are generated synchronously on first use with zero module-load side
+ * effects. Preserves the async signature for existing callers.
  *
  * @returns Promise resolving to GF(2^16) field instance
  */
 export async function createGF16(): Promise<GaloisField> {
-  return gf16LoadingPromise;
+  return getGF16Sync();
 }
 
 /**
- * Check if GF(2^16) tables are loaded
+ * Check if GF(2^16) tables are available for synchronous use.
  *
- * Useful for determining if encode/decode will be sync or async.
+ * Tables are generated synchronously on first access, so GF(2^16) is always
+ * ready without a prior async preload step.
  */
 export function isGF16Loaded(): boolean {
-  return gf16Instance !== null;
-}
-
-/**
- * Get GF(2^16) field synchronously (if already loaded)
- *
- * @returns GF(2^16) field instance or null if not yet loaded
- */
-export function getGF16Sync(): GaloisField | null {
-  return gf16Instance;
+  return true;
 }

@@ -66,6 +66,8 @@ export {
   ED25519_KEY_BYTES,
   generateSigningKeyPair,
   sign,
+  signBytes,
+  signWithRawKey,
   verify,
   // X25519 Validation
   isCanonicalX25519Point,

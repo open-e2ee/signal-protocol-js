@@ -4,6 +4,7 @@
  */
 
 import { EncryptionError, EncryptionErrorCode } from '../../../types/errors';
+import type { SignalProtocolLocalSecretVault } from '../../../types/api';
 import { isQuotaExceededError } from '../quota-error';
 import type { KeyValueOperation, KeyValueStorage } from './storage';
 
@@ -12,20 +13,28 @@ export {};
 /** Key holding the KV store format version written by newer SDK releases. */
 export const KV_FORMAT_VERSION_KEY = '@signal:format_version';
 
+/**
+ * OS secret-vault flag set by 15.5.0+ once every record in a KV store has been
+ * rewrapped into RecordCipher v2 with key-bound AAD. Stored outside the
+ * attacker-writable KV backend so deleting rows cannot downgrade authentication.
+ */
+export const KV_CIPHER_V2_SEALED_SECRET_NAME = 'signal_kv_cipher_v2_sealed';
+
 /** Maximum KV store format version supported by this SDK release. */
-export const MAX_SUPPORTED_KV_FORMAT_VERSION = 1;
+export const MAX_SUPPORTED_KV_FORMAT_VERSION = 2;
 
 const MAX_KV_CAS_ATTEMPTS = 32;
 
 /**
  * Refuse to open a key-value store written by a newer SDK format version.
  * Runs before any write or migration so zero rows are modified or deleted.
+ * Returns the observed format version (`1` when unset, or `1..MAX_SUPPORTED_KV_FORMAT_VERSION`).
  */
 export async function assertSupportedKvFormatVersion(
   storage: KeyValueStorage
-): Promise<void> {
+): Promise<number> {
   const raw = await storage.getItem(KV_FORMAT_VERSION_KEY);
-  if (raw === null) return;
+  if (raw === null) return 1;
   const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
     throw new EncryptionError(
@@ -41,6 +50,27 @@ export async function assertSupportedKvFormatVersion(
       { operation: 'initialize' }
     );
   }
+  return parsed;
+}
+
+/**
+ * Read whether the OS secret vault carries the v2 cipher seal flag.
+ * Never creates or clears the secret.
+ */
+export async function readKvVaultSealState(
+  vault: SignalProtocolLocalSecretVault
+): Promise<boolean> {
+  let flag: Uint8Array | null;
+  try {
+    flag = await vault.getSecret(KV_CIPHER_V2_SEALED_SECRET_NAME);
+  } catch (error) {
+    throw new EncryptionError(
+      'Failed to read the KV cipher seal flag from the secret vault',
+      EncryptionErrorCode.KEY_STORAGE_ERROR,
+      { originalError: error as Error }
+    );
+  }
+  return flag !== null && flag.byteLength > 0;
 }
 
 export interface KeyValueCasMutation<T> {

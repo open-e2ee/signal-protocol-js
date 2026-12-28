@@ -19,6 +19,7 @@ import {
   serializeSessionRecord,
 } from '../models';
 import type { KeyStorageContext } from './context';
+import { resolveSqliteSessionBinaryEncoding } from '../schema-version';
 import { writeReceiveWork } from './receive-work';
 
 export async function commitSessionTrust(
@@ -27,7 +28,8 @@ export async function commitSessionTrust(
 ): Promise<void> {
   assertCurrentSessionRecord(commit.record);
   const sessionId = ProtocolAddress.toString(commit.address);
-  const serialized = serializeSessionRecord(commit.record);
+  const binaryEncoding = await resolveSqliteSessionBinaryEncoding(ctx.db);
+  const serialized = serializeSessionRecord(commit.record, { binaryEncoding });
   const now = Date.now();
   await ctx.db.transaction(async (tx) => {
     const existingContact = await getContactIdentity(
