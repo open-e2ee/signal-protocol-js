@@ -29,8 +29,8 @@ export const SENDER_KEY_HANDOFF_PREFIX = '@signal:sk-handoff:';
 
 /** The record cipher and the database key of the owning store. */
 export interface KeyValueSenderKeyHandoffCipher {
-  encrypt(plaintext: string): Promise<string>;
-  decrypt(encrypted: string): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<string>;
+  decrypt(encrypted: string, key: string): Promise<string>;
   databaseKey(): Promise<Uint8Array>;
 }
 
@@ -128,8 +128,9 @@ export class KeyValueSenderKeyHandoffs {
 
   async record(record: SenderKeyHandoffRecord): Promise<void> {
     const hashes = (await this.index()).hashes(record);
-    const value = await this.cipher.encrypt(encodeSenderKeyHandoff(record));
-    await this.backend.setItem(handoffKey(hashes, record.generation), value);
+    const key = handoffKey(hashes, record.generation);
+    const value = await this.cipher.encrypt(encodeSenderKeyHandoff(record), key);
+    await this.backend.setItem(key, value);
   }
 
   async list(groupId: string, generation: number): Promise<SenderKeyHandoffRecord[]> {
@@ -223,7 +224,7 @@ export class KeyValueSenderKeyHandoffs {
     if (value === null) return null;
     let json: string;
     try {
-      json = await this.cipher.decrypt(value);
+      json = await this.cipher.decrypt(value, key);
     } catch {
       return null;
     }

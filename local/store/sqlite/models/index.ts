@@ -14,6 +14,8 @@ export {
   getSessionById,
   getSessionsByIds,
   getSessionIdsByUserId,
+  getSessionRecordsByIds,
+  getSessionRecordsByUserId,
   getAllSessionIds,
   sessionUserId,
   sessionExists,

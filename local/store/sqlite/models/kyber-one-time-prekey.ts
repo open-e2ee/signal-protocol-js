@@ -97,31 +97,12 @@ export async function deleteKyberOneTimePreKeyByKeyId(
   keyId: number,
   identityType: IdentityType = 'aci'
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Fetch the prekey to overwrite decoded private-key bytes where possible.
-    const prekey = await getKyberOneTimePreKeyByKeyId(tx, keyId, identityType);
-    if (prekey) {
-      secureZero(prekey.privateKey);
-    }
-
-    await tx.run('DELETE FROM kyber_one_time_prekeys WHERE identity_type = ? AND prekey_id = ?', [
-      identityType,
-      keyId,
-    ]);
-  });
+  await db.run('DELETE FROM kyber_one_time_prekeys WHERE identity_type = ? AND prekey_id = ?', [
+    identityType,
+    keyId,
+  ]);
 }
 
-/**
- * Delete multiple Kyber one-time prekeys by key IDs.
- * Best-effort overwrites decoded private-key bytes before deletion.
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- *
- * @param keyIds - Array of key IDs to delete
- */
 export async function deleteKyberOneTimePreKeysByKeyIds(
   db: SqliteExecutor,
   keyIds: number[],
@@ -129,45 +110,17 @@ export async function deleteKyberOneTimePreKeysByKeyIds(
 ): Promise<void> {
   if (keyIds.length === 0) return;
 
-  const where = `WHERE identity_type = ? AND prekey_id IN (${placeholders(keyIds.length)})`;
-  const params = [identityType, ...keyIds];
-
-  await db.transaction(async (tx) => {
-    // Fetch prekeys to overwrite decoded private-key bytes where possible.
-    const rows = await tx.all<{ privateKey: string }>(
-      `SELECT private_key AS privateKey FROM kyber_one_time_prekeys ${where}`,
-      params
-    );
-    for (const row of rows) {
-      secureZero(row.privateKey);
-    }
-
-    await tx.run(`DELETE FROM kyber_one_time_prekeys ${where}`, params);
-  });
+  await db.run(
+    `DELETE FROM kyber_one_time_prekeys WHERE identity_type = ? AND prekey_id IN (${placeholders(keyIds.length)})`,
+    [identityType, ...keyIds]
+  );
 }
 
-/**
- * Delete all Kyber one-time prekeys.
- * Best-effort overwrites decoded private-key bytes before deletion.
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- */
 export async function deleteAllKyberOneTimePreKeys(
   db: SqliteExecutor,
   identityType: IdentityType = 'aci'
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Fetch prekeys to overwrite decoded private-key bytes where possible.
-    const all = await getAllKyberOneTimePreKeys(tx, identityType);
-    for (const prekey of all) {
-      secureZero(prekey.privateKey);
-    }
-
-    await tx.run('DELETE FROM kyber_one_time_prekeys WHERE identity_type = ?', [identityType]);
-  });
+  await db.run('DELETE FROM kyber_one_time_prekeys WHERE identity_type = ?', [identityType]);
 }
 
 /**

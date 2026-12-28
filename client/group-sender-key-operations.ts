@@ -1,10 +1,10 @@
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../utils/keyed-lock';
 import type { SignalProtocolLocalStore } from '../types';
 import { extractGroupId } from '../internal/groups/group-id';
 import { originLockScope, withOriginLock } from '../utils/origin-lock';
 import { acquireUntilStopped, SignalProtocolRelayWorkStopped } from './signal-relay-work';
 
-const storageLocks = new WeakMap<SignalProtocolLocalStore, AsyncLock>();
+const storageLocks = new WeakMap<SignalProtocolLocalStore, KeyedLock>();
 
 /**
  * Serialize a client's Sender Key operations under the canonical group ID.
@@ -18,7 +18,7 @@ const storageLocks = new WeakMap<SignalProtocolLocalStore, AsyncLock>();
  * access from the application.
  */
 export class GroupSenderKeyOperations {
-  private readonly lock: AsyncLock;
+  private readonly lock: KeyedLock;
 
   constructor(
     private readonly storage: SignalProtocolLocalStore,
@@ -27,7 +27,7 @@ export class GroupSenderKeyOperations {
   ) {
     let lock = storageLocks.get(storage);
     if (!lock) {
-      lock = new AsyncLock();
+      lock = new KeyedLock();
       storageLocks.set(storage, lock);
     }
     this.lock = lock;

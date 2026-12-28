@@ -6,7 +6,7 @@
  * and content verification have one cohesive owner.
  */
 
-import type AsyncLock from 'async-lock';
+import type { KeyedLock } from '../utils/keyed-lock';
 import * as CryptoUtils from '../internal/crypto';
 import { base64ToBytes } from '../internal/crypto';
 import { extractGroupId } from '../internal/groups';
@@ -56,7 +56,7 @@ import type {
 export interface CipherReceiveHost {
   readonly userId: string;
   readonly deviceId: number;
-  readonly lock: AsyncLock;
+  readonly lock: KeyedLock;
   readonly storage: SignalProtocolLocalStore;
   readonly sesameManager: SesameManager;
   readonly senderKeyManager: SenderKeyManager;

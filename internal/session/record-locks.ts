@@ -26,11 +26,9 @@
  * one store, and a session lock refuses a request when 1,000 wait.
  */
 
-import AsyncLock from 'async-lock';
-
 import { ProtocolAddress } from '../../types/address';
 import type { SignalProtocolLocalStore } from '../../types/api';
-import { createKeyedLocks, withKeyedLock } from '../../utils/keyed-lock';
+import { createKeyedLocks, KeyedLock, withKeyedLock } from '../../utils/keyed-lock';
 import { originLockScope, withOriginLock } from '../../utils/origin-lock';
 
 export {};
@@ -52,16 +50,16 @@ export interface RecordLock {
   acquire<T>(key: string, operation: () => Promise<T>): Promise<T>;
 }
 
-const sessionLocks = new WeakMap<object, AsyncLock>();
+const sessionLocks = new WeakMap<object, KeyedLock>();
 const sessionRecordLocks = new WeakMap<object, RecordLock>();
 const userRecordLocks = createKeyedLocks();
-const deviceListSyncLocks = new WeakMap<object, AsyncLock>();
+const deviceListSyncLocks = new WeakMap<object, KeyedLock>();
 
-function asyncLockFor(locks: WeakMap<object, AsyncLock>, store: object): AsyncLock {
+function keyedLockFor(locks: WeakMap<object, KeyedLock>, store: object): KeyedLock {
   let lock = locks.get(store);
   if (!lock) {
-    lock = new AsyncLock({
-      timeout: recordLockTimeoutMs, // prevents deadlocks
+    lock = new KeyedLock({
+      timeoutMs: recordLockTimeoutMs, // prevents deadlocks
       maxPending: 1000, // Max 1000 queued operations per key
     });
     locks.set(store, lock);
@@ -85,7 +83,11 @@ export function sessionLockFor(store: object): RecordLock {
     lock = {
       acquire: <T>(key: string, operation: () => Promise<T>): Promise<T> => {
         const name = originLockName(store, key);
-        if (name === null) return asyncLockFor(sessionLocks, store).acquire(key, operation);
+        if (name === null) {
+          return keyedLockFor(sessionLocks, store).acquire(key, operation, {
+            timeoutMs: recordLockTimeoutMs,
+          });
+        }
         return withOriginLock(name, operation, { timeoutMs: recordLockTimeoutMs });
       },
     };
@@ -233,5 +235,7 @@ export function withDeviceListSyncLock<T>(
   const key = `device-list:${userId}`;
   const name = originLockName(store, key);
   if (name !== null) return withOriginLock(name, operation, { timeoutMs: recordLockTimeoutMs });
-  return asyncLockFor(deviceListSyncLocks, store).acquire(key, operation);
+  return keyedLockFor(deviceListSyncLocks, store).acquire(key, operation, {
+    timeoutMs: recordLockTimeoutMs,
+  });
 }

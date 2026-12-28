@@ -58,7 +58,7 @@ export function signalRelayProtocolHeaders(): Record<string, string> {
  * The labels of the device proofs that the SDK signs. Each label ends in a
  * NUL byte.
  */
-export interface SignalRelayProofLabels {
+export interface SignalProtocolRelayProofLabels {
   /** Prefixes each device challenge that the device key signs. */
   readonly deviceAuthentication: Uint8Array;
   /** Starts the challenge of a device link. */
@@ -74,7 +74,7 @@ export interface SignalRelayProofLabels {
 }
 
 /** The proof labels of `RELAY_PROTOCOL_VERSION`. */
-export const SIGNAL_RELAY_PROOF_LABELS: SignalRelayProofLabels = {
+export const SIGNAL_RELAY_PROOF_LABELS: SignalProtocolRelayProofLabels = {
   deviceAuthentication: stringToBytes("signal-relay-device-authentication-v2\0"),
   deviceLinkChallenge: stringToBytes("signal-relay-device-link-challenge-v2\0"),
   deviceTokenRefreshChallenge: stringToBytes(

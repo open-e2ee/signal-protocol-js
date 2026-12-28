@@ -6,7 +6,6 @@
  */
 
 import type { SqliteExecutor } from '../driver';
-import { secureZero } from '../../../../internal/crypto';
 import type { IdentityType } from '../../../../keys/types';
 
 export type PreKeyTable =
@@ -52,19 +51,5 @@ export async function cullReplacedPreKeys(
     : [pastCutoff, futureCutoff];
   const where = `WHERE replaced_at IS NOT NULL AND (replaced_at < ? OR replaced_at > ?)${identityClause}`;
 
-  return db.transaction(async (tx) => {
-    // Fetch keys to overwrite decoded bytes where possible.
-    const rows = await tx.all<{ privateKey: string }>(
-      `SELECT private_key AS privateKey FROM ${tableName} ${where}`,
-      params
-    );
-
-    for (const row of rows) {
-      secureZero(row.privateKey);
-    }
-
-    if (rows.length === 0) return 0;
-
-    return tx.run(`DELETE FROM ${tableName} ${where}`, params);
-  });
+  return db.run(`DELETE FROM ${tableName} ${where}`, params);
 }

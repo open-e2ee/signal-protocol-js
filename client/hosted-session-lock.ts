@@ -10,14 +10,14 @@
  * overwrite each other's committed fields.
  */
 
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../utils/keyed-lock';
 import type { SignalProtocolLocalStore } from '../types';
 
 export {};
 
 interface StorageLocks {
-  readonly publication: AsyncLock;
-  readonly sessionPersist: AsyncLock;
+  readonly publication: KeyedLock;
+  readonly sessionPersist: KeyedLock;
 }
 
 const locksByStorage = new WeakMap<SignalProtocolLocalStore, StorageLocks>();
@@ -26,8 +26,8 @@ function locksForStorage(storage: SignalProtocolLocalStore): StorageLocks {
   let entry = locksByStorage.get(storage);
   if (!entry) {
     entry = {
-      publication: new AsyncLock({ maxPending: 100 }),
-      sessionPersist: new AsyncLock({ maxPending: 100 }),
+      publication: new KeyedLock({ maxPending: 100 }),
+      sessionPersist: new KeyedLock({ maxPending: 100 }),
     };
     locksByStorage.set(storage, entry);
   }

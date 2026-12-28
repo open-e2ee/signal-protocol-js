@@ -76,6 +76,24 @@ export interface GroupSecretParams {
 }
 
 /**
+ * Derive only the 32-byte group identifier from a GroupMasterKey.
+ *
+ * Performs one SHO HMAC-SHA256 absorb/squeeze with zero Ristretto255 scalar
+ * multiplications (matches `deriveGroupSecretParams(masterKey).groupId`
+ * byte-for-byte).
+ */
+export function deriveGroupId(masterKey: GroupMasterKey): Uint8Array {
+  if (masterKey.length !== GROUP_MASTER_KEY_LEN) {
+    throw new Error(`GroupMasterKey must be ${GROUP_MASTER_KEY_LEN} bytes, got ${masterKey.length}`);
+  }
+  const sho = new ShoHmacSha256(
+    enc.encode('Signal_ZKGroup_20200424_GroupMasterKey_GroupSecretParams_DeriveFromMasterKey')
+  );
+  sho.absorbAndRatchet(masterKey);
+  return sho.squeezeAndRatchet(GROUP_IDENTIFIER_LEN);
+}
+
+/**
  * Derive all group secrets from a GroupMasterKey.
  */
 export function deriveGroupSecretParams(masterKey: GroupMasterKey): GroupSecretParams {

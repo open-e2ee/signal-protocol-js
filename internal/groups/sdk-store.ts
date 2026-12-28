@@ -2,7 +2,7 @@
  * Group-state persistence backed by the SDK's configured local store.
  */
 
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../../utils/keyed-lock';
 import type { SignalProtocolLocalStore } from '../../types/api';
 import { base64ToBytes, bytesToBase64 } from '../../encoding/base64';
 import { asBase64 } from '../../types/utils';
@@ -141,7 +141,7 @@ function isEmptyDefaultRecord(record: StoredGroupRecord): boolean {
  * whose state the device already holds.
  */
 export class SignalProtocolGroupStateStore implements GroupStateStore {
-  private readonly lock = new AsyncLock();
+  private readonly lock = new KeyedLock();
   /** Groups whose v1 record this process has confirmed deleted. */
   private readonly migrated = new Set<string>();
   /** Groups that this process has confirmed in the index. */

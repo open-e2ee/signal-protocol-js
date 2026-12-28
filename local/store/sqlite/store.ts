@@ -72,6 +72,7 @@ import {
   findGroupBySenderKeyId,
   getSenderKey,
   getSenderKeysByGroup,
+  getSessionRecordsByIds,
   getSesameUserIds,
   getSesameUserRecord,
   getSkippedSenderKey,
@@ -460,8 +461,11 @@ export class SqliteSignalProtocolStore implements SignalProtocolLocalStore {
   async getUserRecord(userId: string): Promise<UserRecord | null> {
     const record = await getSesameUserRecord(this.db, userId);
     if (!record) return null;
+    if (record.devices.size === 0) return record;
+    const sessionIds = Array.from(record.devices.keys(), (deviceId) => `${userId}:${deviceId}`);
+    const sessions = await getSessionRecordsByIds(this.db, sessionIds);
     for (const [deviceId, device] of record.devices) {
-      const session = await this.getSessionRecord({ userId, deviceId });
+      const session = sessions.get(`${userId}:${deviceId}`) ?? null;
       record.devices.set(deviceId, withSession(userId, deviceId, device, session)!);
     }
     return record;
@@ -660,16 +664,13 @@ export class SqliteSignalProtocolStore implements SignalProtocolLocalStore {
     await this.db.transaction(async (tx) => {
       await createSenderKey({ groupId, senderId: userId, deviceId, states }).save(tx);
       if (receive) {
-        if (receive.skippedKeys) {
+        if (receive.skippedKeys && receive.skippedKeys.keys.length > 0) {
           for (const skipped of receive.skippedKeys.keys) {
             const count = await countSkippedSenderKeys(tx, groupId, userId, deviceId);
-            await deleteOldestSkippedSenderKeys(
-              tx,
-              groupId,
-              userId,
-              deviceId,
-              count - Math.max(0, receive.skippedKeys.maxSkippedKeys - 1)
-            );
+            const excess = count - Math.max(0, receive.skippedKeys.maxSkippedKeys - 1);
+            if (excess > 0) {
+              await deleteOldestSkippedSenderKeys(tx, groupId, userId, deviceId, excess);
+            }
             await storeSkippedSenderKey(
               tx,
               groupId,

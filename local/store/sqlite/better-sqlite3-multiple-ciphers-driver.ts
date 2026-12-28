@@ -63,6 +63,9 @@ function toRow(row: unknown): SqliteRow {
   return values;
 }
 
+const MAX_CACHED_STATEMENTS = 256;
+const RETURNING_CLAUSE_RE = /\bRETURNING\b/i;
+
 class BetterSqlite3MultipleCiphersConnection implements SqliteConnection {
   /**
    * The strong reference keeps the connection alive. The binding closes a
@@ -70,25 +73,43 @@ class BetterSqlite3MultipleCiphersConnection implements SqliteConnection {
    * which also drops the owner lock.
    */
   readonly #database: Database;
+  readonly #statements = new Map<string, Statement>();
+  #changesStatement: Statement | null = null;
 
   constructor(database: Database) {
     this.#database = database;
+  }
+
+  #prepare(sql: string): Statement {
+    let statement = this.#statements.get(sql);
+    if (statement !== undefined) {
+      return statement;
+    }
+    statement = this.#database.prepare(sql);
+    if (this.#statements.size >= MAX_CACHED_STATEMENTS) {
+      const oldestKey = this.#statements.keys().next().value;
+      if (oldestKey !== undefined) this.#statements.delete(oldestKey);
+    }
+    this.#statements.set(sql, statement);
+    return statement;
   }
 
   async execute(
     sql: string,
     params: readonly SqliteValue[] = []
   ): Promise<SqliteStatementResult> {
-    const statement = this.#database.prepare(sql);
+    const statement = this.#prepare(sql);
     if (!statement.reader) {
       return { rows: [], changes: statement.run(...params).changes };
     }
     const rows = statement.all(...params).map(toRow);
-    // A statement with RETURNING is a reader too. sqlite3_changes() counts
-    // its rows once the statement has run to completion.
-    const { changes } = this.#database.prepare('SELECT changes() AS changes').get() as {
-      changes: number;
-    };
+    // Plain SELECT/PRAGMA statements modify zero rows; skip `SELECT changes()`.
+    // Only statements with a RETURNING clause need `sqlite3_changes()`.
+    if (!RETURNING_CLAUSE_RE.test(sql)) {
+      return { rows, changes: 0 };
+    }
+    this.#changesStatement ??= this.#database.prepare('SELECT changes() AS changes');
+    const { changes } = this.#changesStatement.get() as { changes: number };
     return { rows, changes };
   }
 
@@ -106,6 +127,8 @@ class BetterSqlite3MultipleCiphersConnection implements SqliteConnection {
   }
 
   async close(): Promise<void> {
+    this.#statements.clear();
+    this.#changesStatement = null;
     this.#database.close();
   }
 }

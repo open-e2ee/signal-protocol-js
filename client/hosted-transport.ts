@@ -517,7 +517,7 @@ const SIGNAL_RELAY_DEVICE_TOKEN_ISSUERS = [
   { issuer: 'signal-relay', audience: 'signal-relay-device' },
 ] as const;
 
-function isSignalRelayDeviceTokenIssuer(issuer: unknown, audience: unknown): boolean {
+function isSignalProtocolRelayDeviceTokenIssuer(issuer: unknown, audience: unknown): boolean {
   return SIGNAL_RELAY_DEVICE_TOKEN_ISSUERS.some(
     (pair) => pair.issuer === issuer && pair.audience === audience,
   );
@@ -552,7 +552,7 @@ function hasValidDeviceTokenStructure(
     typeof claims.jti !== "string" ||
     !claims.jti ||
     claims.jti.includes("\0") ||
-    !isSignalRelayDeviceTokenIssuer(claims.iss, claims.aud) ||
+    !isSignalProtocolRelayDeviceTokenIssuer(claims.iss, claims.aud) ||
     claims.token_use !== "device" ||
     typeof claims.account_state_id !== "string" ||
     !claims.account_state_id ||
@@ -1008,7 +1008,7 @@ export class HostedSignalProtocolRelayHttpTransport
    * @internal Post a device link call with the device token. On
    * TOKEN_INVALID, get a new token and post once more.
    */
-  public async postSignalRelayDeviceLink(
+  public async postSignalProtocolRelayDeviceLink(
     path: string,
     body: Readonly<Record<string, string | number>>,
   ): Promise<unknown> {

@@ -153,7 +153,10 @@ export function serializeMlKem1024PublicKey(rawPublicKey: Uint8Array): Uint8Arra
       `ML-KEM-1024 raw public key must be ${ML_KEM_1024_RAW_PUBLIC_KEY_BYTES} bytes`
     );
   }
-  return new Uint8Array([ML_KEM_1024_ALGORITHM_TAG, ...rawPublicKey]);
+  const out = new Uint8Array(ML_KEM_1024_PUBLIC_KEY_BYTES);
+  out[0] = ML_KEM_1024_ALGORITHM_TAG;
+  out.set(rawPublicKey, 1);
+  return out;
 }
 
 export function parseMlKem1024PublicKey(serialized: Uint8Array): Uint8Array {
@@ -174,7 +177,10 @@ export function serializeMlKem1024Ciphertext(rawCiphertext: Uint8Array): Uint8Ar
       `ML-KEM-1024 raw ciphertext must be ${ML_KEM_1024_RAW_CIPHERTEXT_BYTES} bytes`
     );
   }
-  return new Uint8Array([ML_KEM_1024_ALGORITHM_TAG, ...rawCiphertext]);
+  const out = new Uint8Array(ML_KEM_1024_CIPHERTEXT_BYTES);
+  out[0] = ML_KEM_1024_ALGORITHM_TAG;
+  out.set(rawCiphertext, 1);
+  return out;
 }
 
 export function parseMlKem1024Ciphertext(serialized: Uint8Array): Uint8Array {

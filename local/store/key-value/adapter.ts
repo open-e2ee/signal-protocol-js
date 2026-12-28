@@ -1,5 +1,19 @@
 import { isQuotaExceededError } from '../quota-error';
-import { assertSupportedKvFormatVersion, casUpdateJsonArray, casUpdateKeyValue } from './atomic-updates';
+import {
+  assertSupportedKvFormatVersion,
+  casUpdateJsonArray,
+  casUpdateKeyValue,
+  readKvVaultSealState,
+} from './atomic-updates';
+import {
+  collectKvOtkKeysToDelete,
+  countKvOneTimePreKeys,
+  prepareKvOtkConsumeOps,
+  readKvOneTimePreKeyById,
+  readKvOneTimePreKeys,
+  removeKvOneTimePreKey,
+  storeKvOneTimePreKeys,
+} from './otk-format';
 /**
  * Key-Value Storage Adapter (Bare Workflow)
  *
@@ -30,7 +44,7 @@ import { assertSupportedKvFormatVersion, casUpdateJsonArray, casUpdateKeyValue }
  * ```
  */
 
-import { utf8Decode } from '../../../internal/platform';
+
 import type { SenderKeyReceiveCommit } from '../../../types';
 import * as SignalProtocolCrypto from '../../../internal/crypto';
 import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS } from '../../../types/protocol-config';
@@ -94,6 +108,15 @@ import { deleteDataThenReplaceValueKey, openValueKey } from './value-key';
 import { KeyValueSendLog } from './send-log';
 import { KeyValueSenderKeyHandoffs } from './sender-key-handoff';
 import { deserializeSessionRecord, serializeSessionRecord } from '../session-codec';
+import {
+  clearRecordCipherForKey,
+  decryptKvMetadata,
+  decryptKvRecord,
+  encryptKvMetadataV2,
+  encryptKvRecordV2,
+  encryptV1RecordBase64,
+  isSealedKvMetadata,
+} from '../record-cipher';
 import { sweepLegacyReceivedContent } from '../receive-work';
 import { selectMetadataKeys } from '../metadata-keys';
 import { KeyValueReceiveWork } from './receive-work';
@@ -317,6 +340,8 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
   readonly protection: LocalStoreProtection;
   private databaseKey: Uint8Array | null = null;
   private initialized = false;
+  private useV2Format = false;
+  private vaultSealed = false;
   private readonly storageBackend: KeyValueStorage;
   private readonly vault: SignalProtocolLocalSecretVault;
   private readonly sendLog: KeyValueSendLog;
@@ -329,17 +354,17 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     this.storageBackend = options.storage;
     this.vault = requireSecretVault(options.vault, operation);
     this.sendLog = new KeyValueSendLog(this.storageBackend, {
-      encrypt: (plaintext) => this.encrypt(plaintext),
-      decrypt: (encrypted) => this.decrypt(encrypted),
+      encrypt: (plaintext, key) => this.encrypt(plaintext, key),
+      decrypt: (encrypted, key) => this.decrypt(encrypted, key),
     });
     this.receiveWork = new KeyValueReceiveWork(this.storageBackend, {
-      encrypt: (plaintext) => this.encrypt(plaintext),
-      decrypt: (encrypted) => this.decrypt(encrypted),
+      encrypt: (plaintext, key) => this.encrypt(plaintext, key),
+      decrypt: (encrypted, key) => this.decrypt(encrypted, key),
       databaseKey: () => this.getDatabaseKey(),
     });
     this.senderKeyHandoffs = new KeyValueSenderKeyHandoffs(this.storageBackend, {
-      encrypt: (plaintext) => this.encrypt(plaintext),
-      decrypt: (encrypted) => this.decrypt(encrypted),
+      encrypt: (plaintext, key) => this.encrypt(plaintext, key),
+      decrypt: (encrypted, key) => this.decrypt(encrypted, key),
       databaseKey: () => this.getDatabaseKey(),
     });
     this.protection = Object.freeze({
@@ -392,8 +417,10 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
   /** Load the value key, or create it for an empty backend. See `openValueKey`. */
   private async initialize(): Promise<void> {
     if (this.initialized) return;
-    await assertSupportedKvFormatVersion(this.storageBackend);
+    const formatVersion = await assertSupportedKvFormatVersion(this.storageBackend);
     this.databaseKey = await openValueKey(this.storageBackend, this.vault);
+    this.vaultSealed = await readKvVaultSealState(this.vault);
+    this.useV2Format = formatVersion >= 2 || this.vaultSealed;
     await this.encryptClearMetadata();
     this.initialized = true;
     await sweepLegacyReceivedContent(this, this.legacyReceivedContentRows(), this.logger);
@@ -402,8 +429,11 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
   /** Delete the store data, then replace the value key. See `deleteDataThenReplaceValueKey`. */
   private async resetData(): Promise<void> {
     const previousKey = this.databaseKey;
+    clearRecordCipherForKey(previousKey);
     try {
       this.databaseKey = await deleteDataThenReplaceValueKey(this.storageBackend, this.vault);
+      this.vaultSealed = await readKvVaultSealState(this.vault);
+      this.useV2Format = this.vaultSealed;
       this.initialized = true;
     } finally {
       if (previousKey) SignalProtocolCrypto.secureZeroBytes(previousKey);
@@ -415,6 +445,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
    */
   close(): void {
     if (this.databaseKey) {
+      clearRecordCipherForKey(this.databaseKey);
       SignalProtocolCrypto.secureZeroBytes(this.databaseKey);
       this.databaseKey = null;
     }
@@ -438,19 +469,16 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   async storeIdentityKey(keyPair: IdentityKeyPair, identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const encrypted = await this.encrypt(JSON.stringify(keyPair));
-    await this.storageBackend.setItem(this.getIdentityKeyStorageKey(identityType), encrypted);
+    const key = this.getIdentityKeyStorageKey(identityType);
+    await this.storageBackend.setItem(key, await this.encrypt(JSON.stringify(keyPair), key));
   }
 
   async getIdentityKey(identityType?: IdentityType): Promise<IdentityKeyPair | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getIdentityKeyStorageKey(identityType)
-    );
+    const key = this.getIdentityKeyStorageKey(identityType);
+    const encrypted = await this.storageBackend.getItem(key);
     if (!encrypted) return null;
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    return JSON.parse(await this.decrypt(encrypted, key));
   }
 
   async hasIdentityKey(identityType?: IdentityType): Promise<boolean> {
@@ -532,13 +560,13 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.getContactStorageKey(address, identityType);
     const existingValue = await this.storageBackend.getItem(contactKey);
     if (!existingValue) throw new Error('Cannot rotate an unseen identity');
-    const existing = JSON.parse(await this.decrypt(existingValue)) as ContactIdentityRecord;
+    const existing = JSON.parse(await this.decrypt(existingValue, contactKey)) as ContactIdentityRecord;
     validateContactIdentityRecord(existing);
     const replacement = acceptRotation(existing, identity, Date.now(), suppliedCommitment);
     validateContactIdentityRecord(replacement);
     await this.storageBackend.atomicWrite([
       { type: 'check', key: contactKey, expectedValue: existingValue },
-      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(replacement)) },
+      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(replacement), contactKey) },
       {
         type: 'removeSessionsForUser',
         keyPrefix: STORAGE_KEYS.SESSION_PREFIX,
@@ -559,7 +587,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.getContactStorageKey(address, identityType);
     const existingValue = await this.storageBackend.getItem(contactKey);
     const existing = existingValue
-      ? (JSON.parse(await this.decrypt(existingValue)) as ContactIdentityRecord)
+      ? (JSON.parse(await this.decrypt(existingValue, contactKey)) as ContactIdentityRecord)
       : null;
     if (!existing) throw new Error('Cannot verify an unseen identity');
     validateContactIdentityRecord(existing);
@@ -571,7 +599,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     );
     await this.storageBackend.atomicWrite([
       { type: 'check', key: contactKey, expectedValue: existingValue },
-      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(verified)) },
+      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(verified), contactKey) },
     ]);
     return verified;
   }
@@ -585,7 +613,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const contactKey = this.getContactStorageKey(address, identityType);
     const existingValue = await this.storageBackend.getItem(contactKey);
     const existing = existingValue
-      ? (JSON.parse(await this.decrypt(existingValue)) as ContactIdentityRecord)
+      ? (JSON.parse(await this.decrypt(existingValue, contactKey)) as ContactIdentityRecord)
       : null;
     if (!existing) throw new Error('Cannot clear the verification of an unseen identity');
     validateContactIdentityRecord(existing);
@@ -593,7 +621,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     if (unverified === existing) return existing;
     await this.storageBackend.atomicWrite([
       { type: 'check', key: contactKey, expectedValue: existingValue },
-      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(unverified)) },
+      { type: 'set', key: contactKey, value: await this.encrypt(JSON.stringify(unverified), contactKey) },
     ]);
     return unverified;
   }
@@ -621,8 +649,9 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     identityType?: IdentityType
   ): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<EcSignedPreKey>(this.storageBackend, this.getSignedPreKeyStorageKey(identityType), cipher, (all) => {
+    const key = this.getSignedPreKeyStorageKey(identityType);
+    const cipher = { decrypt: (e: string) => this.decrypt(e, key), encrypt: (p: string) => this.encrypt(p, key) };
+    await casUpdateJsonArray<EcSignedPreKey>(this.storageBackend, key, cipher, (all) => {
       const next = all.slice();
       const idx = next.findIndex((k) => k.keyId === signedPreKey.keyId);
       if (idx >= 0) next[idx] = signedPreKey;
@@ -654,44 +683,47 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getAllEcSignedPreKeys(identityType?: IdentityType): Promise<EcSignedPreKey[]> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getSignedPreKeyStorageKey(identityType)
-    );
-    if (!encrypted) {
-      return [];
-    }
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const key = this.getSignedPreKeyStorageKey(identityType);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, key)) : [];
   }
 
   async removeEcSignedPreKey(keyId: number, identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<EcSignedPreKey>(this.storageBackend, this.getSignedPreKeyStorageKey(identityType), cipher, (all) =>
+    const key = this.getSignedPreKeyStorageKey(identityType);
+    const cipher = { decrypt: (e: string) => this.decrypt(e, key), encrypt: (p: string) => this.encrypt(p, key) };
+    await casUpdateJsonArray<EcSignedPreKey>(this.storageBackend, key, cipher, (all) =>
       all.filter((k) => k.keyId !== keyId)
     );
   }
 
   async storeEcOneTimePreKeys(prekeys: EcOneTimePreKey[], identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<EcOneTimePreKey>(this.storageBackend, this.getEcOneTimePreKeyStorageKey(identityType), cipher, (existing) => [
-      ...existing,
-      ...prekeys,
-    ]);
+    await storeKvOneTimePreKeys(
+      this.storageBackend,
+      this.getEcOneTimePreKeyStorageKey(identityType),
+      prekeys,
+      this.useV2Format,
+      this.keyedCipher()
+    );
   }
 
   async getEcOneTimePreKeys(identityType?: IdentityType): Promise<EcOneTimePreKey[]> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(this.getEcOneTimePreKeyStorageKey(identityType));
-    return encrypted ? JSON.parse(await this.decrypt(encrypted)) : [];
+    return readKvOneTimePreKeys<EcOneTimePreKey>(
+      this.storageBackend,
+      this.getEcOneTimePreKeyStorageKey(identityType),
+      this.keyedCipher()
+    );
   }
 
   async removeEcOneTimePreKey(preKeyId: number, identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<EcOneTimePreKey>(this.storageBackend, this.getEcOneTimePreKeyStorageKey(identityType), cipher, (existing) =>
-      existing.filter((pk) => pk.keyId !== preKeyId)
+    await removeKvOneTimePreKey<EcOneTimePreKey>(
+      this.storageBackend,
+      this.getEcOneTimePreKeyStorageKey(identityType),
+      preKeyId,
+      this.keyedCipher()
     );
   }
 
@@ -701,25 +733,21 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const storageKey = this.getKyberPreKeyStorageKey(it);
     const stored = await this.storageBackend.getItem(storageKey);
     const state = stored
-      ? (JSON.parse(await this.decrypt(stored)) as StoredKyberPreKeyState)
+      ? (JSON.parse(await this.decrypt(stored, storageKey)) as StoredKyberPreKeyState)
       : createKyberPreKeyState();
     const instanceId = await createKyberPreKeyInstanceId();
     if (!retainKyberPreKey(state, kyberPreKey, it, Date.now(), instanceId)) return;
     await this.storageBackend.atomicWrite([
       { type: 'check', key: storageKey, expectedValue: stored },
-      { type: 'set', key: storageKey, value: await this.encrypt(JSON.stringify(state)) },
+      { type: 'set', key: storageKey, value: await this.encrypt(JSON.stringify(state), storageKey) },
     ]);
   }
 
   async getKyberPreKey(identityType?: IdentityType): Promise<KyberPreKey | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getKyberPreKeyStorageKey(identityType)
-    );
-    if (!encrypted) return null;
-
-    const decrypted = await this.decrypt(encrypted);
-    return getCurrentKyberPreKey(JSON.parse(decrypted) as StoredKyberPreKeyState);
+    const key = this.getKyberPreKeyStorageKey(identityType);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? getCurrentKyberPreKey(JSON.parse(await this.decrypt(encrypted, key)) as StoredKyberPreKeyState) : null;
   }
 
   async getKyberPreKeyById(
@@ -727,14 +755,9 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     identityType?: IdentityType
   ): Promise<RetainedKyberPreKey | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getKyberPreKeyStorageKey(identityType)
-    );
-    if (!encrypted) return null;
-    return getRetainedKyberPreKey(
-      JSON.parse(await this.decrypt(encrypted)) as StoredKyberPreKeyState,
-      keyId
-    );
+    const key = this.getKyberPreKeyStorageKey(identityType);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? getRetainedKyberPreKey(JSON.parse(await this.decrypt(encrypted, key)) as StoredKyberPreKeyState, keyId) : null;
   }
 
   async markKyberPreKeyUsed(
@@ -748,12 +771,12 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const storageKey = this.getKyberPreKeyStorageKey(it);
     const stored = await this.storageBackend.getItem(storageKey);
     const state = stored
-      ? (JSON.parse(await this.decrypt(stored)) as StoredKyberPreKeyState)
+      ? (JSON.parse(await this.decrypt(stored, storageKey)) as StoredKyberPreKeyState)
       : null;
     recordKyberPreKeyUseById(state, it, { kyberPreKeyId, signedPreKeyId, baseKeyBytes });
     await this.storageBackend.atomicWrite([
       { type: 'check', key: storageKey, expectedValue: stored },
-      { type: 'set', key: storageKey, value: await this.encrypt(JSON.stringify(state)) },
+      { type: 'set', key: storageKey, value: await this.encrypt(JSON.stringify(state), storageKey) },
     ]);
   }
 
@@ -765,35 +788,51 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   async storeKemOneTimePreKeys(prekeys: KemOneTimePreKey[], identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<KemOneTimePreKey>(this.storageBackend, this.getKemOneTimePreKeyStorageKey(identityType), cipher, (existing) => [
-      ...existing,
-      ...prekeys,
-    ]);
+    await storeKvOneTimePreKeys(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType),
+      prekeys,
+      this.useV2Format,
+      this.keyedCipher()
+    );
   }
 
   async getKemOneTimePreKeys(identityType?: IdentityType): Promise<KemOneTimePreKey[]> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(this.getKemOneTimePreKeyStorageKey(identityType));
-    return encrypted ? JSON.parse(await this.decrypt(encrypted)) : [];
+    return readKvOneTimePreKeys<KemOneTimePreKey>(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType),
+      this.keyedCipher()
+    );
   }
 
   async getKemOneTimePreKey(keyId: number, identityType?: IdentityType): Promise<KemOneTimePreKey | null> {
-    const prekeys = await this.getKemOneTimePreKeys(identityType);
-    return prekeys.find((prekey) => prekey.keyId === keyId) ?? null;
+    this.ensureInitialized();
+    return readKvOneTimePreKeyById<KemOneTimePreKey>(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType),
+      keyId,
+      this.keyedCipher()
+    );
   }
 
   async removeKemOneTimePreKey(keyId: number, identityType?: IdentityType): Promise<void> {
     this.ensureInitialized();
-    const cipher = { decrypt: (e: string) => this.decrypt(e), encrypt: (p: string) => this.encrypt(p) };
-    await casUpdateJsonArray<KemOneTimePreKey>(this.storageBackend, this.getKemOneTimePreKeyStorageKey(identityType), cipher, (existing) =>
-      existing.filter((prekey) => prekey.keyId !== keyId)
+    await removeKvOneTimePreKey<KemOneTimePreKey>(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType),
+      keyId,
+      this.keyedCipher()
     );
   }
 
   async getKemOneTimePreKeyCount(identityType?: IdentityType): Promise<number> {
-    const prekeys = await this.getKemOneTimePreKeys(identityType);
-    return prekeys.length;
+    this.ensureInitialized();
+    return countKvOneTimePreKeys<KemOneTimePreKey>(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType),
+      this.keyedCipher()
+    );
   }
 
   // ============================================================================
@@ -814,7 +853,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     assertCurrentSessionRecord(record);
     const addressKey = this.serializeAddress(address);
     const storageKey = `${STORAGE_KEYS.SESSION_PREFIX}${addressKey}`;
-    const encrypted = await this.encrypt(serializeSessionRecord(record));
+    const encrypted = await this.encrypt(this.serializeSession(record), storageKey);
 
     const storedRecord: StoredSessionRecord = {
       userId: address.userId,
@@ -845,7 +884,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     let value: string | null = storedJson;
     for (let read = 0; value !== null && read < OBSOLETE_SESSION_ROW_READS; read++) {
       const stored = JSON.parse(value) as StoredSessionRecord;
-      const decrypted = await this.decrypt(stored.data);
+      const decrypted = await this.decrypt(stored.data, key);
       try {
         return deserializeSessionRecord(decrypted);
       } catch {
@@ -873,7 +912,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const contactStorageKey = this.getContactStorageKey(commit.address, commit.contactIdentityType);
     const existingContactValue = await this.storageBackend.getItem(contactStorageKey);
     const existingContact = existingContactValue
-      ? (JSON.parse(await this.decrypt(existingContactValue)) as ContactIdentityRecord)
+      ? (JSON.parse(await this.decrypt(existingContactValue, contactStorageKey)) as ContactIdentityRecord)
       : null;
     if (existingContact) validateContactIdentityRecord(existingContact);
     const contactStatus = evaluateContactIdentityCandidate(existingContact, commit.contactIdentity);
@@ -886,78 +925,54 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const sessionValue = JSON.stringify({
       userId: commit.address.userId,
       deviceId: commit.address.deviceId,
-      data: await this.encrypt(serializeSessionRecord(commit.record)),
+      data: await this.encrypt(this.serializeSession(commit.record), sessionStorageKey),
       updatedAt: Date.now(),
     } satisfies StoredSessionRecord);
 
-    const ecStorageKey = this.getEcOneTimePreKeyStorageKey(commit.localIdentityType);
-    const kemStorageKey = this.getKemOneTimePreKeyStorageKey(commit.localIdentityType);
-    const ecPrekeyValue =
-      commit.oneTimePreKeyId === undefined ? null : await this.storageBackend.getItem(ecStorageKey);
-    const kemPrekeyValue =
-      commit.kemOneTimePreKeyId === undefined
-        ? null
-        : await this.storageBackend.getItem(kemStorageKey);
     const kyberStorageKey = this.getKyberPreKeyStorageKey(commit.localIdentityType);
     const kyberStateValue = commit.kyberPreKeyUse
       ? await this.storageBackend.getItem(kyberStorageKey)
       : null;
-    const ecPrekeys = ecPrekeyValue
-      ? (JSON.parse(await this.decrypt(ecPrekeyValue)) as EcOneTimePreKey[])
-      : [];
-    const kemPrekeys = kemPrekeyValue
-      ? (JSON.parse(await this.decrypt(kemPrekeyValue)) as KemOneTimePreKey[])
-      : [];
-    if (
-      commit.oneTimePreKeyId !== undefined &&
-      !ecPrekeys.some((key) => key.keyId === commit.oneTimePreKeyId)
-    ) {
-      throw new Error('Atomic session/trust commit cannot consume a missing EC one-time prekey');
-    }
-    if (
-      commit.kemOneTimePreKeyId !== undefined &&
-      !kemPrekeys.some((key) => key.keyId === commit.kemOneTimePreKeyId)
-    ) {
-      throw new Error('Atomic session/trust commit cannot consume a missing KEM one-time prekey');
-    }
+    const ecOps =
+      commit.oneTimePreKeyId === undefined
+        ? []
+        : await prepareKvOtkConsumeOps<EcOneTimePreKey>(
+            this.storageBackend,
+            this.getEcOneTimePreKeyStorageKey(commit.localIdentityType),
+            commit.oneTimePreKeyId,
+            'EC',
+            this.keyedCipher()
+          );
+    const kemOps =
+      commit.kemOneTimePreKeyId === undefined
+        ? []
+        : await prepareKvOtkConsumeOps<KemOneTimePreKey>(
+            this.storageBackend,
+            this.getKemOneTimePreKeyStorageKey(commit.localIdentityType),
+            commit.kemOneTimePreKeyId,
+            'KEM',
+            this.keyedCipher()
+          );
     let updatedKyberStateValue: string | null = null;
     if (commit.kyberPreKeyUse) {
       const state = kyberStateValue
-        ? (JSON.parse(await this.decrypt(kyberStateValue)) as StoredKyberPreKeyState)
+        ? (JSON.parse(await this.decrypt(kyberStateValue, kyberStorageKey)) as StoredKyberPreKeyState)
         : null;
       recordKyberPreKeyUse(state, commit.localIdentityType, commit.kyberPreKeyUse);
-      updatedKyberStateValue = await this.encrypt(JSON.stringify(state));
+      updatedKyberStateValue = await this.encrypt(JSON.stringify(state), kyberStorageKey);
     }
     const operations: KeyValueOperation[] = [
       { type: 'check', key: contactStorageKey, expectedValue: existingContactValue },
       { type: 'set', key: sessionStorageKey, value: sessionValue },
+      ...ecOps,
+      ...kemOps,
     ];
     if (contactStatus === 'NEW') {
       const newContact = createUnverifiedContactIdentityRecord(commit.contactIdentity, Date.now());
       operations.push({
         type: 'set',
         key: contactStorageKey,
-        value: await this.encrypt(JSON.stringify(newContact)),
-      });
-    }
-    if (commit.oneTimePreKeyId !== undefined) {
-      operations.push({ type: 'check', key: ecStorageKey, expectedValue: ecPrekeyValue });
-      operations.push({
-        type: 'set',
-        key: ecStorageKey,
-        value: await this.encrypt(
-          JSON.stringify(ecPrekeys.filter((key) => key.keyId !== commit.oneTimePreKeyId))
-        ),
-      });
-    }
-    if (commit.kemOneTimePreKeyId !== undefined) {
-      operations.push({ type: 'check', key: kemStorageKey, expectedValue: kemPrekeyValue });
-      operations.push({
-        type: 'set',
-        key: kemStorageKey,
-        value: await this.encrypt(
-          JSON.stringify(kemPrekeys.filter((key) => key.keyId !== commit.kemOneTimePreKeyId))
-        ),
+        value: await this.encrypt(JSON.stringify(newContact), contactStorageKey),
       });
     }
     if (commit.kyberPreKeyUse && updatedKyberStateValue) {
@@ -1067,17 +1082,14 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   async getMetadata(key: string): Promise<string | null> {
     this.ensureInitialized();
-    return this.openMetadataValue(
-      await this.storageBackend.getItem(this.getMetadataStorageKey(key))
-    );
+    const storageKey = this.getMetadataStorageKey(key);
+    return this.openMetadataValue(storageKey, await this.storageBackend.getItem(storageKey));
   }
 
   async setMetadata(key: string, value: string): Promise<void> {
     this.ensureInitialized();
-    await this.storageBackend.setItem(
-      this.getMetadataStorageKey(key),
-      await this.sealMetadataValue(value)
-    );
+    const storageKey = this.getMetadataStorageKey(key);
+    await this.storageBackend.setItem(storageKey, await this.sealMetadataValue(value, storageKey));
   }
 
   async deleteMetadata(key: string): Promise<void> {
@@ -1105,13 +1117,13 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     // The cipher draws a new IV for each write, so a writer that changed the
     // value since the read fails the check, even when it wrote equal text.
     const observed = await this.storageBackend.getItem(storageKey);
-    if ((await this.openMetadataValue(observed)) !== expected) return false;
+    if ((await this.openMetadataValue(storageKey, observed)) !== expected) return false;
     try {
       await this.storageBackend.atomicWrite([
         { type: 'check', key: storageKey, expectedValue: observed },
         value === null
           ? { type: 'remove', key: storageKey }
-          : { type: 'set', key: storageKey, value: await this.sealMetadataValue(value) },
+          : { type: 'set', key: storageKey, value: await this.sealMetadataValue(value, storageKey) },
       ]);
       return true;
     } catch (error) {
@@ -1167,7 +1179,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
       writes.push(
         value === null
           ? { type: 'remove', key: storageKey }
-          : { type: 'set', key: storageKey, value: await this.sealMetadataValue(value) }
+          : { type: 'set', key: storageKey, value: await this.sealMetadataValue(value, storageKey) }
       );
     }
     return this.receiveWork.complete(workId, expectedRevision, writes);
@@ -1186,41 +1198,31 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
           .filter((key) => key.startsWith(backendKey(prefix)))
           .map((key) => key.slice(backendKey('').length)),
       read: async (key) => {
-        const value = await this.storageBackend.getItem(backendKey(key));
-        return value === null ? null : this.decrypt(value);
+        const storageKey = backendKey(key);
+        const value = await this.storageBackend.getItem(storageKey);
+        return value === null ? null : this.decrypt(value, storageKey);
       },
       delete: (key) => this.storageBackend.removeItem(backendKey(key)),
     };
   }
 
   /** Encrypt one metadata value with the record cipher, behind its version tag. */
-  private async sealMetadataValue(value: string): Promise<string> {
-    return `${METADATA_CIPHER_TAG}${await this.encrypt(value)}`;
+  private async sealMetadataValue(value: string, storageKey: string): Promise<string> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    if (this.useV2Format) return encryptKvMetadataV2(this.databaseKey, storageKey, value);
+    return `${METADATA_CIPHER_TAG}${await encryptV1RecordBase64(this.databaseKey, value)}`;
   }
 
   /** Read one stored metadata value, encrypted or clear. */
-  private async openMetadataValue(stored: string | null): Promise<string | null> {
-    if (stored === null || !stored.startsWith(METADATA_CIPHER_TAG)) return stored;
-    return this.decrypt(stored.slice(METADATA_CIPHER_TAG.length));
+  private async openMetadataValue(storageKey: string, stored: string | null): Promise<string | null> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    return decryptKvMetadata(this.databaseKey, storageKey, stored, { rejectV1: this.vaultSealed });
   }
 
-  /**
-   * Encrypt every clear metadata value, then set the marker. The marker is
-   * set last, so a crash partway leaves it unset and the next open runs the
-   * migration again. A value that carries the tag is never sealed again, so
-   * a corrupt encrypted value stays corrupt and its read fails in the cipher.
-   * Each value is replaced only while it still holds the clear value that was
-   * read, so a concurrent writer is never overwritten.
-   *
-   * A backend without metadata gets no marker, so opening an empty store
-   * writes nothing. A full backend stops the migration without the marker.
-   * The store still opens, because a reader accepts clear values, and the
-   * next open continues the migration.
-   */
   private async encryptClearMetadata(): Promise<void> {
     const backend = this.storageBackend;
     const marker = await backend.getItem(STORAGE_KEYS.METADATA_CIPHER_MARKER);
-    if (marker === METADATA_CIPHER_VERSION) return;
+    if (marker === METADATA_CIPHER_VERSION || this.vaultSealed) return;
     const keys = (await backend.getAllKeys()).filter((key) =>
       key.startsWith(STORAGE_KEYS.METADATA_PREFIX)
     );
@@ -1228,8 +1230,8 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     try {
       for (const key of keys) {
         const stored = await backend.getItem(key);
-        if (stored === null || stored.startsWith(METADATA_CIPHER_TAG)) continue;
-        const sealed = await this.sealMetadataValue(stored);
+        if (stored === null || isSealedKvMetadata(stored)) continue;
+        const sealed = await this.sealMetadataValue(stored, key);
         try {
           await backend.atomicWrite([
             { type: 'check', key, expectedValue: stored },
@@ -1276,16 +1278,13 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     address: ProtocolAddress,
     identityType?: IdentityType
   ): Promise<ContactIdentityRecord | null> {
-    const encrypted = await this.storageBackend.getItem(
-      this.getContactStorageKey(address, identityType)
-    );
+    const storageKey = this.getContactStorageKey(address, identityType);
+    const encrypted = await this.storageBackend.getItem(storageKey);
     if (!encrypted) {
-      // A miss here can still leave an obsolete single-publicKey row under the
-      // unsuffixed key, which no read path can interpret. Delete it.
       await this.storageBackend.removeItem(`${STORAGE_KEYS.CONTACT_PREFIX}${address.userId}`);
       return null;
     }
-    const record = JSON.parse(await this.decrypt(encrypted)) as ContactIdentityRecord;
+    const record = JSON.parse(await this.decrypt(encrypted, storageKey)) as ContactIdentityRecord;
     validateContactIdentityRecord(record);
     return record;
   }
@@ -1295,129 +1294,34 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     record: ContactIdentityRecord
   ): Promise<void> {
     validateContactIdentityRecord(record);
-    await this.storageBackend.setItem(storageKey, await this.encrypt(JSON.stringify(record)));
-  }
-
-  /**
-   * Encrypt data using AES-256-GCM
-   *
-   * Uses the Signal Protocol crypto module.
-   *
-   * @param plaintext - Data to encrypt
-   * @returns Base64-encoded: IV (12 bytes) + ciphertext + auth tag (16 bytes)
-   */
-  private async encrypt(plaintext: string): Promise<string> {
-    if (!this.databaseKey) {
-      throw new Error('Database key not available');
-    }
-
-    // Generate random IV (12 bytes for GCM)
-    const iv = await SignalProtocolCrypto.generateRandomBytes(12);
-
-    // Encode plaintext
-    const data = new TextEncoder().encode(plaintext);
-
-    // Encrypt using proper AES-256-GCM via Signal Protocol crypto module
-    const encrypted = await this.aesGcmEncrypt(data, this.databaseKey, iv);
-
-    // Combine IV + ciphertext and encode as base64
-    const combined = new Uint8Array(12 + encrypted.length);
-    combined.set(iv, 0);
-    combined.set(encrypted, 12);
-
-    return this.uint8ArrayToBase64(combined);
-  }
-
-  /**
-   * Decrypt data using AES-256-GCM
-   *
-   * @param encrypted - Base64-encoded: IV (12 bytes) + ciphertext + auth tag (16 bytes)
-   * @returns Decrypted plaintext
-   */
-  private async decrypt(encrypted: string): Promise<string> {
-    if (!this.databaseKey) {
-      throw new Error('Database key not available');
-    }
-
-    // Decode from base64
-    const combined = this.base64ToUint8Array(encrypted);
-
-    // Extract IV and ciphertext
-    const iv = combined.slice(0, 12);
-    const ciphertext = combined.slice(12);
-
-    // Decrypt
-    const plaintext = await this.aesGcmDecrypt(ciphertext, this.databaseKey, iv);
-
-    // Decode plaintext
-    return utf8Decode(plaintext);
-  }
-
-  /**
-   * AES-256-GCM encryption
-   *
-   * Uses the Signal Protocol crypto module, which uses Web Crypto when
-   * `crypto.subtle` exists and the bundled Noble AES otherwise.
-   *
-   * @param data - Plaintext to encrypt
-   * @param key - 32-byte AES-256 key
-   * @param iv - 12-byte initialization vector (already generated in encrypt())
-   * @returns Ciphertext with appended 16-byte auth tag
-   */
-  private async aesGcmEncrypt(
-    data: Uint8Array,
-    key: Uint8Array,
-    iv: Uint8Array
-  ): Promise<Uint8Array> {
-    // Use the Signal Protocol crypto module's AES-GCM implementation
-    const result = await SignalProtocolCrypto.aesGcmEncryptWithIV(key, data, iv);
-
-    // Combine ciphertext + authTag into single buffer
-    const ciphertextBytes = SignalProtocolCrypto.base64ToBytes(result.ciphertext);
-    const authTagBytes = SignalProtocolCrypto.base64ToBytes(result.authTag);
-
-    const combined = new Uint8Array(ciphertextBytes.length + authTagBytes.length);
-    combined.set(ciphertextBytes, 0);
-    combined.set(authTagBytes, ciphertextBytes.length);
-
-    return combined;
-  }
-
-  /**
-   * AES-256-GCM decryption
-   *
-   * Uses the Signal Protocol crypto module, which uses Web Crypto when
-   * `crypto.subtle` exists and the bundled Noble AES otherwise.
-   *
-   * @param ciphertext - Encrypted data with appended 16-byte auth tag
-   * @param key - 32-byte AES-256 key
-   * @param iv - 12-byte initialization vector
-   * @returns Decrypted plaintext
-   */
-  private async aesGcmDecrypt(
-    ciphertext: Uint8Array,
-    key: Uint8Array,
-    iv: Uint8Array
-  ): Promise<Uint8Array> {
-    // Validate minimum ciphertext length (must be at least 16 bytes for auth tag)
-    const AES_GCM_TAG_BYTES = 16;
-    if (ciphertext.length < AES_GCM_TAG_BYTES) {
-      throw new Error(
-        `Ciphertext too short: ${ciphertext.length} bytes (minimum ${AES_GCM_TAG_BYTES} for auth tag)`
-      );
-    }
-
-    // Split ciphertext and auth tag (last 16 bytes)
-    const ciphertextOnly = ciphertext.slice(0, -AES_GCM_TAG_BYTES);
-    const authTag = ciphertext.slice(-AES_GCM_TAG_BYTES);
-
-    // Use the Signal Protocol crypto module's AES-GCM implementation
-    return await SignalProtocolCrypto.aesGcmDecrypt(
-      key,
-      SignalProtocolCrypto.bytesToBase64(ciphertextOnly),
-      SignalProtocolCrypto.bytesToBase64(iv),
-      SignalProtocolCrypto.bytesToBase64(authTag)
+    await this.storageBackend.setItem(
+      storageKey,
+      await this.encrypt(JSON.stringify(record), storageKey)
     );
+  }
+
+  private serializeSession(record: SessionRecord): string {
+    return this.useV2Format
+      ? serializeSessionRecord(record, { binaryEncoding: 'uint8array_b64' })
+      : serializeSessionRecord(record);
+  }
+
+  private keyedCipher() {
+    return {
+      encrypt: (plaintext: string, key: string) => this.encrypt(plaintext, key),
+      decrypt: (encrypted: string, key: string) => this.decrypt(encrypted, key),
+    };
+  }
+
+  private async encrypt(plaintext: string, key: string): Promise<string> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    if (this.useV2Format) return encryptKvRecordV2(this.databaseKey, 'kv', key, plaintext);
+    return encryptV1RecordBase64(this.databaseKey, plaintext);
+  }
+
+  private async decrypt(encrypted: string, key: string): Promise<string> {
+    if (!this.databaseKey) throw new Error('Database key not available');
+    return decryptKvRecord(this.databaseKey, 'kv', key, encrypted, { rejectV1: this.vaultSealed });
   }
 
   /**
@@ -1542,8 +1446,8 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   async setUserRecord(userId: string, record: UserRecord): Promise<void> {
     this.ensureInitialized();
-    const encrypted = await this.encrypt(JSON.stringify(encodeUserRecord(record)));
-    await this.storageBackend.setItem(this.getSesameUserStorageKey(userId), encrypted);
+    const key = this.getSesameUserStorageKey(userId);
+    await this.storageBackend.setItem(key, await this.encrypt(JSON.stringify(encodeUserRecord(record)), key));
   }
 
   async getDeviceRecord(userId: string, deviceId: number): Promise<DeviceRecord | null> {
@@ -1562,13 +1466,14 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const now = Date.now();
     const extraOperations: KeyValueOperation[] = [];
     if (record.session) {
+      const sessionKey = `${STORAGE_KEYS.SESSION_PREFIX}${this.serializeAddress(ProtocolAddress.create(userId, deviceId))}`;
       extraOperations.push({
         type: 'set',
-        key: `${STORAGE_KEYS.SESSION_PREFIX}${this.serializeAddress(ProtocolAddress.create(userId, deviceId))}`,
+        key: sessionKey,
         value: JSON.stringify({
           userId,
           deviceId,
-          data: await this.encrypt(serializeSessionRecord(record.session)),
+          data: await this.encrypt(this.serializeSession(record.session), sessionKey),
           updatedAt: now,
         } satisfies StoredSessionRecord),
       });
@@ -1576,11 +1481,12 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     if (options?.senderKeyHandoffInvalidation) {
       extraOperations.push(await this.senderKeyHandoffs.removeDevice(options.senderKeyHandoffInvalidation));
     }
+    const userKey = this.getSesameUserStorageKey(userId);
     await casUpdateKeyValue<UserRecord | null>({
       backend: this.storageBackend,
-      key: this.getSesameUserStorageKey(userId),
-      decrypt: (e) => this.decrypt(e),
-      encrypt: (p) => this.encrypt(p),
+      key: userKey,
+      decrypt: (e) => this.decrypt(e, userKey),
+      encrypt: (p) => this.encrypt(p, userKey),
       parse: (d) => (d === null ? null : decodeUserRecord(JSON.parse(d))),
       apply: (existing) => {
         const next: UserRecord = existing ?? { userId, devices: new Map(), createdAt: now, updatedAt: now };
@@ -1596,11 +1502,12 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const removeHandoffs = await this.senderKeyHandoffs.removeDevice({ userId, deviceId });
     const sessionKey = `${STORAGE_KEYS.SESSION_PREFIX}${this.serializeAddress(ProtocolAddress.create(userId, deviceId))}`;
+    const userKey = this.getSesameUserStorageKey(userId);
     await casUpdateKeyValue<UserRecord | null>({
       backend: this.storageBackend,
-      key: this.getSesameUserStorageKey(userId),
-      decrypt: (e) => this.decrypt(e),
-      encrypt: (p) => this.encrypt(p),
+      key: userKey,
+      decrypt: (e) => this.decrypt(e, userKey),
+      encrypt: (p) => this.encrypt(p, userKey),
       parse: (d) => (d === null ? null : decodeUserRecord(JSON.parse(d))),
       apply: (existing) => {
         if (!existing) return { next: null, extraOperations: [removeHandoffs] };
@@ -1617,9 +1524,10 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
 
   private async getStoredUserRecord(userId: string): Promise<UserRecord | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(this.getSesameUserStorageKey(userId));
+    const key = this.getSesameUserStorageKey(userId);
+    const encrypted = await this.storageBackend.getItem(key);
     if (!encrypted) return null;
-    return decodeUserRecord(JSON.parse(await this.decrypt(encrypted)));
+    return decodeUserRecord(JSON.parse(await this.decrypt(encrypted, key)));
   }
 
   async deleteStaleRecords(maxLatency: number): Promise<number> {
@@ -1863,7 +1771,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     for (const key of senderKeys) {
       const encrypted = await this.storageBackend.getItem(key);
       if (!encrypted) continue;
-      const decrypted = await this.decrypt(encrypted);
+      const decrypted = await this.decrypt(encrypted, key);
       const record = JSON.parse(decrypted) as SenderKeyState[];
       if (record[0]) {
         states.push(record[0]);
@@ -1935,7 +1843,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     operations.push({
       type: 'set',
       key: recordKey,
-      value: await this.encrypt(JSON.stringify(states)),
+      value: await this.encrypt(JSON.stringify(states), recordKey),
     });
 
     for (const senderKeyId of retained) {
@@ -1949,6 +1857,13 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     if (receive) {
       if (receive.skippedKeys) {
         for (const skipped of receive.skippedKeys.keys) {
+          const skippedKey = this.getSkippedSenderKeyStorageKey(
+            groupId,
+            userId,
+            deviceId,
+            skipped.senderKeyId,
+            skipped.chainIndex
+          );
           operations.push(
             {
               type: 'pruneSkippedSenderKeys',
@@ -1957,14 +1872,8 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
             },
             {
               type: 'set',
-              key: this.getSkippedSenderKeyStorageKey(
-                groupId,
-                userId,
-                deviceId,
-                skipped.senderKeyId,
-                skipped.chainIndex
-              ),
-              value: await this.encrypt(JSON.stringify(skipped.messageKey)),
+              key: skippedKey,
+              value: await this.encrypt(JSON.stringify(skipped.messageKey), skippedKey),
             }
           );
         }
@@ -2034,15 +1943,9 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     deviceId: number
   ): Promise<SenderKeyState[] | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getSenderKeyRecordStorageKey(groupId, userId, deviceId)
-    );
-    if (!encrypted) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const key = this.getSenderKeyRecordStorageKey(groupId, userId, deviceId);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, key)) : null;
   }
 
   // ============================================================================
@@ -2058,16 +1961,14 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     messageKey: SkippedSenderMessageKey
   ): Promise<void> {
     this.ensureInitialized();
-    await this.storageBackend.setItem(
-      this.getSkippedSenderKeyStorageKey(
-        groupId,
-        senderId,
-        senderDeviceId,
-        senderKeyId,
-        chainIndex
-      ),
-      await this.encrypt(JSON.stringify(messageKey))
+    const key = this.getSkippedSenderKeyStorageKey(
+      groupId,
+      senderId,
+      senderDeviceId,
+      senderKeyId,
+      chainIndex
     );
+    await this.storageBackend.setItem(key, await this.encrypt(JSON.stringify(messageKey), key));
   }
 
   async getSkippedSenderKey(
@@ -2078,15 +1979,15 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     chainIndex: number
   ): Promise<SkippedSenderMessageKey | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getSkippedSenderKeyStorageKey(groupId, senderId, senderDeviceId, senderKeyId, chainIndex)
+    const key = this.getSkippedSenderKeyStorageKey(
+      groupId,
+      senderId,
+      senderDeviceId,
+      senderKeyId,
+      chainIndex
     );
-    if (!encrypted) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, key)) : null;
   }
 
   async deleteSkippedSenderKey(
@@ -2253,25 +2154,19 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     const key = this.getMessageRecordStorageKey(record.sessionId, record.timestamp);
     const stored = await this.storageBackend.getItem(key);
     const createdAt = stored
-      ? (JSON.parse(await this.decrypt(stored)) as MessageRecord).createdAt
+      ? (JSON.parse(await this.decrypt(stored, key)) as MessageRecord).createdAt
       : Date.now();
     await this.storageBackend.setItem(
       key,
-      await this.encrypt(JSON.stringify({ ...record, createdAt }))
+      await this.encrypt(JSON.stringify({ ...record, createdAt }), key)
     );
   }
 
   async getMessageRecord(sessionId: string, timestamp: number): Promise<MessageRecord | null> {
     this.ensureInitialized();
-    const encrypted = await this.storageBackend.getItem(
-      this.getMessageRecordStorageKey(sessionId, timestamp)
-    );
-    if (!encrypted) {
-      return null;
-    }
-
-    const decrypted = await this.decrypt(encrypted);
-    return JSON.parse(decrypted);
+    const key = this.getMessageRecordStorageKey(sessionId, timestamp);
+    const encrypted = await this.storageBackend.getItem(key);
+    return encrypted ? JSON.parse(await this.decrypt(encrypted, key)) : null;
   }
 
   async deleteMessageRecord(sessionId: string, timestamp: number): Promise<void> {
@@ -2289,7 +2184,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     for (const key of messageKeys) {
       const encrypted = await this.storageBackend.getItem(key);
       if (!encrypted) continue;
-      const decrypted = await this.decrypt(encrypted);
+      const decrypted = await this.decrypt(encrypted, key);
       const record = JSON.parse(decrypted) as MessageRecord;
       if (record.createdAt < cutoff) {
         toDelete.push(key);
@@ -2338,7 +2233,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     for (const key of messageKeys) {
       const encrypted = await this.storageBackend.getItem(key);
       if (!encrypted) continue;
-      const record = JSON.parse(await this.decrypt(encrypted)) as MessageRecord;
+      const record = JSON.parse(await this.decrypt(encrypted, key)) as MessageRecord;
       const plaintext = rewrite(record);
       if (plaintext === record.plaintext) continue;
       const write =
@@ -2347,7 +2242,7 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
           : ({
               type: 'set',
               key,
-              value: await this.encrypt(JSON.stringify({ ...record, plaintext })),
+              value: await this.encrypt(JSON.stringify({ ...record, plaintext }), key),
             } as const);
       try {
         await this.storageBackend.atomicWrite([
@@ -2372,9 +2267,10 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
   }
 
   async getKyberPreKeyMaxId(identityType?: IdentityType): Promise<number> {
-    const stored = await this.storageBackend.getItem(this.getKyberPreKeyStorageKey(identityType));
+    const key = this.getKyberPreKeyStorageKey(identityType);
+    const stored = await this.storageBackend.getItem(key);
     if (!stored) return 0;
-    const state = JSON.parse(await this.decrypt(stored)) as StoredKyberPreKeyState;
+    const state = JSON.parse(await this.decrypt(stored, key)) as StoredKyberPreKeyState;
     return Object.keys(state.instances).reduce((max, id) => Math.max(max, Number(id)), 0);
   }
 
@@ -2389,22 +2285,29 @@ export class KeyValueSignalProtocolStore implements SignalProtocolLocalStore {
     this.ensureInitialized();
     const signedPreKeys = await this.getAllEcSignedPreKeys(identityType);
     const ecOneTimePreKeys = await this.getEcOneTimePreKeys(identityType);
-    const kyberStateValue = await this.storageBackend.getItem(
-      this.getKyberPreKeyStorageKey(identityType)
-    );
+    const kyberKey = this.getKyberPreKeyStorageKey(identityType);
+    const kyberStateValue = await this.storageBackend.getItem(kyberKey);
     const kyberPreKeyCount = kyberStateValue
       ? Object.keys(
-          (JSON.parse(await this.decrypt(kyberStateValue)) as StoredKyberPreKeyState).instances
+          (JSON.parse(await this.decrypt(kyberStateValue, kyberKey)) as StoredKyberPreKeyState).instances
         ).length
       : 0;
     const kemOneTimePreKeys = await this.getKemOneTimePreKeys(identityType);
     const it = identityType ?? 'aci';
+    const ecKeys = await collectKvOtkKeysToDelete(
+      this.storageBackend,
+      this.getEcOneTimePreKeyStorageKey(identityType)
+    );
+    const kemKeys = await collectKvOtkKeysToDelete(
+      this.storageBackend,
+      this.getKemOneTimePreKeyStorageKey(identityType)
+    );
 
     await this.storageBackend.removeMany([
       this.getSignedPreKeyStorageKey(identityType),
-      this.getEcOneTimePreKeyStorageKey(identityType),
-      this.getKyberPreKeyStorageKey(identityType),
-      this.getKemOneTimePreKeyStorageKey(identityType),
+      kyberKey,
+      ...ecKeys,
+      ...kemKeys,
     ]);
 
     const allKeys = await this.storageBackend.getAllKeys();

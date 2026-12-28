@@ -28,6 +28,7 @@ import {
   HostedSignalProtocolRelayDeviceRevokedError,
   HostedSignalProtocolRelayDeviceUnknownError,
 } from "./hosted-device-standing";
+import { runConversationLanes } from "./receive-queue-lanes";
 
 /** The stop reason for each Relay refusal that every retry would repeat. */
 type SignalProtocolRelayRefusalReason = Extract<
@@ -482,10 +483,11 @@ export function subscribeHostedMailbox(
   ) => {
     request.then(
       ({ receipted }) => {
+        const receiptedSet = new Set(receipted);
         for (const messageId of messageIds)
           options.onAcknowledgmentReply(
             messageId,
-            receipted.includes(messageId),
+            receiptedSet.has(messageId),
           );
       },
       () => {
@@ -585,9 +587,10 @@ export function subscribeHostedMailbox(
       value.every((messageId) => typeof messageId === "string");
     if (!ids(messageIds) || !ids(receipted))
       throw new Error("Invalid mailbox frame.");
+    const receiptedSet = new Set(receipted);
     for (const messageId of messageIds)
       if (awaitingReply.delete(messageId))
-        options.onAcknowledgmentReply(messageId, receipted.includes(messageId));
+        options.onAcknowledgmentReply(messageId, receiptedSet.has(messageId));
   };
 
   /** Sets the one retry timer for the sooner of the two pending times. */
@@ -707,34 +710,39 @@ export function subscribeHostedMailbox(
     if (!active || batch.length === 0) return { failed: false };
     let failed = false;
     options.onBatchStart?.();
-    try {
-      for (const work of batch) {
-        if (!active) break;
-        if ("receipt" in work) {
-          try {
-            await options.receiveReceipt(work.receipt);
-            // A hand-off that settles after a refusal stop is not
-            // acknowledged, because the Relay refuses the acknowledgment. The
-            // Relay keeps the receipt.
-            if (!refused)
-              (pageAcknowledgment?.receiptIds ?? receiptAcknowledgments).push(
-                work.receipt.receiptId,
-              );
-          } catch {
-            failed = true;
-          }
-          continue;
-        }
-        const { message } = work;
+    const laneOf = (work: DurableWork): string | null => {
+      if ("receipt" in work) return null;
+      const { senderUserId } = work.message;
+      if (senderUserId && senderUserId !== "unidentified")
+        return `sender:${senderUserId}`;
+      return null;
+    };
+    const handleWork = async (work: DurableWork) => {
+      if (!active) return;
+      if ("receipt" in work) {
         try {
-          await options.receive(message);
-          if (message.id !== undefined) failedMessages.delete(message.id);
+          await options.receiveReceipt(work.receipt);
+          if (!refused)
+            (pageAcknowledgment?.receiptIds ?? receiptAcknowledgments).push(
+              work.receipt.receiptId,
+            );
         } catch {
           failed = true;
-          if (message.id !== undefined && !failedMessages.has(message.id))
-            failedMessages.set(message.id, Date.now());
         }
+        return;
       }
+      const { message } = work;
+      try {
+        await options.receive(message);
+        if (message.id !== undefined) failedMessages.delete(message.id);
+      } catch {
+        failed = true;
+        if (message.id !== undefined && !failedMessages.has(message.id))
+          failedMessages.set(message.id, Date.now());
+      }
+    };
+    try {
+      await runConversationLanes(batch, laneOf, handleWork);
     } finally {
       options.onBatchEnd?.();
     }
@@ -790,10 +798,11 @@ export function subscribeHostedMailbox(
         throw error;
       }
       answered = true;
+      const receiptedSet = new Set(answer.receipted);
       for (const messageId of messageIds)
         options.onAcknowledgmentReply(
           messageId,
-          answer.receipted.includes(messageId),
+          receiptedSet.has(messageId),
         );
       removed += answer.acknowledged + answer.receiptsAcknowledged;
     }

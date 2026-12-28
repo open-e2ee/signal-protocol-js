@@ -19,6 +19,7 @@ import {
   classifySqliteError,
 } from './errors';
 import type { SqliteRootExecutor } from './executor';
+import { recordSqliteSchemaVersion, SQLITE_B64_SESSION_SCHEMA_VERSION } from './schema-version';
 
 export const SQLITE_STORE_MIGRATIONS: readonly SqliteMigration[] = [
   {
@@ -313,6 +314,17 @@ export const SQLITE_STORE_MIGRATIONS: readonly SqliteMigration[] = [
 ];
 
 /**
+ * Highest SQLite `user_version` that 15.4.0 accepts without refusing to open.
+ *
+ * Fresh and v7 databases stay at v7 (writing legacy `uint8array` session rows
+ * for 15.3.1 rollback safety). An existing v8 database written by 15.5.0+ is
+ * opened as-is without downgrading `user_version`, and session writes preserve
+ * v8 `uint8array_b64` encoding so `15.5.0 -> 15.4.0 -> 15.5.0` round-trips are
+ * lossless. Versions > 8 (such as v9 in v16.0.0) fail closed.
+ */
+export const SQLITE_MAX_READABLE_SCHEMA_VERSION = SQLITE_B64_SESSION_SCHEMA_VERSION;
+
+/**
  * Turn on foreign keys, then bring the schema to the last step.
  *
  * `PRAGMA foreign_keys` runs first and outside the transaction, because
@@ -326,21 +338,34 @@ export async function applySqliteMigrations(
 ): Promise<void> {
   await db.run('PRAGMA foreign_keys = ON');
   const last = migrations.at(-1)?.version ?? 0;
+  const maxReadable =
+    migrations === SQLITE_STORE_MIGRATIONS
+      ? Math.max(last, SQLITE_MAX_READABLE_SCHEMA_VERSION)
+      : last;
   const current = await readUserVersion(db);
-  if (current > last) throw new SqliteSchemaTooNewError(current, last);
-  if (current === last) return;
+  if (current > maxReadable) throw new SqliteSchemaTooNewError(current, maxReadable);
+  if (current >= last) {
+    recordSqliteSchemaVersion(db, current);
+    return;
+  }
 
+  let appliedVersion = last;
   await db.transaction(async (tx) => {
     // Another connection can migrate the file between the read above and the
     // write lock that BEGIN IMMEDIATE takes, so read the version again.
     const from = await readUserVersion(tx);
-    if (from > last) throw new SqliteSchemaTooNewError(from, last);
+    if (from > maxReadable) throw new SqliteSchemaTooNewError(from, maxReadable);
+    if (from >= last) {
+      appliedVersion = from;
+      return;
+    }
     for (const migration of migrations) {
       if (migration.version <= from) continue;
       for (const statement of migration.statements) await tx.run(statement);
     }
     await tx.run(`PRAGMA user_version = ${last}`);
   });
+  recordSqliteSchemaVersion(db, appliedVersion);
 }
 
 async function readUserVersion(db: SqliteExecutor): Promise<number> {

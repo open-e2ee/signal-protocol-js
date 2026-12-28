@@ -95,8 +95,33 @@ export function decodeCompositeIdentityV1(encoded: Uint8Array): CompositeIdentit
   };
 }
 
+interface CachedIdentityCommitment {
+  readonly version: number;
+  readonly x25519: string;
+  readonly ed25519: string;
+  readonly commitment: Uint8Array;
+}
+
+const identityCommitmentCache = new WeakMap<CompositeIdentityV1, CachedIdentityCommitment>();
+
 export function deriveIdentityCommitment(identity: CompositeIdentityV1): Uint8Array {
-  return sha256(concatBytes(DOMAIN_BYTES, encodeCompositeIdentityV1(identity)));
+  const cached = identityCommitmentCache.get(identity);
+  if (
+    cached !== undefined &&
+    cached.version === identity.version &&
+    cached.x25519 === identity.x25519PublicKey &&
+    cached.ed25519 === identity.ed25519PublicKey
+  ) {
+    return cached.commitment.slice();
+  }
+  const commitment = sha256(concatBytes(DOMAIN_BYTES, encodeCompositeIdentityV1(identity)));
+  identityCommitmentCache.set(identity, {
+    version: identity.version,
+    x25519: identity.x25519PublicKey,
+    ed25519: identity.ed25519PublicKey,
+    commitment,
+  });
+  return commitment.slice();
 }
 
 /** Reject a redundant relay/cache assertion that disagrees with the tuple. */

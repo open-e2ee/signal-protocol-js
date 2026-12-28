@@ -80,16 +80,26 @@ export async function generateSigningKeyPair(): Promise<{
  * @see https://www.rfc-editor.org/rfc/rfc8032
  */
 export async function sign(privateKeyB64: PrivateKey, data: Uint8Array): Promise<Signature> {
+  return bytesToBase64(signBytes(privateKeyB64, data)) as Signature;
+}
+
+/**
+ * Sign data with an Ed25519 private key and return raw 64-byte signature bytes.
+ */
+export function signBytes(privateKeyB64: PrivateKey, data: Uint8Array): Uint8Array {
   const privateKeyBytes = base64ToBytes(privateKeyB64);
-
   try {
-    // Sign data with Ed25519 (deterministic, no randomness needed)
-    const signature = ed25519.sign(data, privateKeyBytes);
-
-    return bytesToBase64(signature) as Signature;
+    return ed25519.sign(data, privateKeyBytes);
   } finally {
     secureZeroBytes(privateKeyBytes);
   }
+}
+
+/**
+ * Sign data with pre-decoded 32-byte Ed25519 private key bytes (for batch signing).
+ */
+export function signWithRawKey(privateKeyBytes: Uint8Array, data: Uint8Array): Signature {
+  return bytesToBase64(ed25519.sign(data, privateKeyBytes)) as Signature;
 }
 
 /**

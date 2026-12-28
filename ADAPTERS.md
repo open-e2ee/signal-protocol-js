@@ -212,7 +212,7 @@ const signal = await createSignalProtocolClient({
   identity: { userId },
   adapters: {
     storage: customStorage,
-    relay: customSignalRelay,
+    relay: customSignalProtocolRelay,
     remoteObjectStore: customObjectStorage,
   },
 });

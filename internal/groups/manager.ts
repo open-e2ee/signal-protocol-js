@@ -89,7 +89,7 @@ import {
 import type { PresentationContext } from './encrypted-state';
 import { isUnauthorizedServerError, withGroupMutationLock } from './group-locks';
 import { SECONDS_PER_DAY } from '../protocol/zk/groups/group-params';
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../../utils/keyed-lock';
 import {
   assertEncryptedGroupChangeForm,
   assertValidEncryptedGroupChangeWire,
@@ -495,7 +495,7 @@ export class GroupManager {
     credential: ExpiringProfileKeyCredential;
   } | null = null;
   /** Serializes credential fetches to prevent duplicate network requests. */
-  private readonly credentialLock = new AsyncLock();
+  private readonly credentialLock = new KeyedLock();
 
   constructor(options: GroupManagerOptions) {
     this.store = options.store;

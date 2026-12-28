@@ -256,6 +256,7 @@ import { classifyGroupContent, groupOfContext } from './group-receive-authorizat
 import { ReceiptSendTerminalError } from './messages';
 import { isReceiveExpired, receiveExpiresAt } from './receive-expiry';
 import { ReceiveHookTimeout } from './receive-hook-bound';
+import { runConversationLanes } from './receive-queue-lanes';
 import { SIGNAL_RELAY_RECEIPT_REPLY_MS } from './signal-relay-receipt-join';
 import { raiseArrivalSeq } from './receive-work-seed';
 import {
@@ -1155,24 +1156,22 @@ export class ReceiveQueue {
       else if (record.stage !== 'awaiting-completion') remaining++;
       next = Math.min(next, step.next);
     };
+    const laneOf = (r: ReceiveWorkRecord): string | null =>
+      r.groupId !== undefined ? groupConversation(r.groupId) : (this.conversations.get(r.workId) ?? null);
     let finished = false;
     try {
       for (;;) {
-        const page = await storage.listReceiveWork({
-          ...(after !== undefined && { after }),
-          limit: RECEIVE_WORK_DEFAULT_LIMIT,
-        });
+        const page = await storage.listReceiveWork({ ...(after !== undefined && { after }), limit: RECEIVE_WORK_DEFAULT_LIMIT });
+        const ready: ReceiveWorkRecord[] = [];
         for (const record of page) {
           after = { arrivalSeq: record.arrivalSeq, workId: record.workId };
-          if (retriesCap(record, cappedRetry, this.offeredAtCap)) {
-            capped.push(record);
-            continue;
-          }
-          await visit(record);
+          if (retriesCap(record, cappedRetry, this.offeredAtCap)) capped.push(record);
+          else ready.push(record);
         }
+        await runConversationLanes(ready, laneOf, visit);
         if (page.length < RECEIVE_WORK_DEFAULT_LIMIT) break;
       }
-      for (const record of capped) await visit(record);
+      await runConversationLanes(capped, laneOf, visit);
       finished = true;
     } finally {
       // A capped-retry pass that ends early, such as at a failed page read,

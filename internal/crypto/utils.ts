@@ -122,10 +122,35 @@ function base64ToBytesPortable(base64: string): Uint8Array {
   return output;
 }
 
+const SHARED_TEXT_ENCODER = new TextEncoder();
+
+interface Uint8ArrayBase64Constructor {
+  fromBase64?(base64: string, options?: { lastChunkHandling?: 'loose' | 'strict' | 'stop-before-partial' }): Uint8Array;
+}
+
+interface Uint8ArrayWithToBase64 extends Uint8Array {
+  toBase64?(): string;
+}
+
+const nativeFromBase64 = (Uint8Array as unknown as Uint8ArrayBase64Constructor).fromBase64;
+const hasNativeToBase64 = typeof (Uint8Array.prototype as Uint8ArrayWithToBase64).toBase64 === 'function';
+const nodeBuffer = (
+  globalThis as unknown as {
+    Buffer?: { from(buf: ArrayBufferLike, byteOffset: number, length: number): { toString(enc: 'base64'): string } };
+  }
+).Buffer;
+
 /**
  * Convert Uint8Array to Base64 string
  */
 export function bytesToBase64(bytes: Uint8Array): Base64 {
+  if (bytes.length === 0) return asBase64('');
+  if (hasNativeToBase64) {
+    return asBase64((bytes as Uint8ArrayWithToBase64).toBase64!());
+  }
+  if (nodeBuffer) {
+    return asBase64(nodeBuffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'));
+  }
   return asBase64(bytesToBase64Portable(bytes));
 }
 
@@ -143,7 +168,7 @@ export function bytesToBase64(bytes: Uint8Array): Base64 {
  * @see RFC 4648 Section 5 - Base 64 Encoding with URL and Filename Safe Alphabet
  */
 export function bytesToUrlSafeBase64(bytes: Uint8Array): string {
-  return stripBase64Padding(bytesToBase64Portable(bytes).replace(/\+/g, '-').replace(/\//g, '_'));
+  return stripBase64Padding(bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_'));
 }
 
 /**
@@ -194,6 +219,20 @@ export function urlSafeToBase64(urlSafe: string): string {
  * Convert Base64 string to Uint8Array
  */
 export function base64ToBytes(base64: Base64): Uint8Array {
+  if (base64.length === 0) return new Uint8Array(0);
+  if (nativeFromBase64) {
+    try {
+      const normalized = /\s/.test(base64) ? base64.replace(/\s/g, '') : base64;
+      if (normalized.length === 0) return new Uint8Array(0);
+      if (normalized.length % 4 !== 0) {
+        throw new Error('Invalid base64 string length');
+      }
+      return nativeFromBase64(normalized, { lastChunkHandling: 'strict' });
+    } catch {
+      // Preserve exact portable error messages on malformed input.
+      return base64ToBytesPortable(base64);
+    }
+  }
   return base64ToBytesPortable(base64);
 }
 
@@ -201,8 +240,7 @@ export function base64ToBytes(base64: Base64): Uint8Array {
  * Convert string to Uint8Array (UTF-8)
  */
 export function stringToBytes(str: string): Uint8Array {
-  const encoder = new TextEncoder();
-  return encoder.encode(str);
+  return SHARED_TEXT_ENCODER.encode(str);
 }
 
 /**

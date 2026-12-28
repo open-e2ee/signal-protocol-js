@@ -55,7 +55,7 @@ import {
   encodeUint64Field,
 } from "../internal/encoding/proto/primitives";
 import { utf8Decode } from "../internal/platform";
-import { deriveGroupSecretParams } from "../internal/protocol/zk/groups";
+import { deriveGroupId } from "../internal/protocol/zk/groups";
 import type { Base64 } from "../types";
 import { HostedSignalProtocolRelayDeviceProvisioningError } from "./hosted-device-provisioning-error";
 import {
@@ -597,7 +597,7 @@ export async function openDeviceLinkEnvelope(
     message = unpadDeviceLinkMessage(padded);
     const plaintext = decodeDeviceLinkPlaintext(message);
     for (const group of plaintext.groups) {
-      if (bytesToHex(deriveGroupSecretParams(group.masterKey).groupId) !== group.groupId) {
+      if (bytesToHex(deriveGroupId(group.masterKey)) !== group.groupId) {
         for (const secret of plaintextSecrets(plaintext)) secureZeroBytes(secret);
         throw envelopeInvalid("A device link group ID does not match its master key");
       }

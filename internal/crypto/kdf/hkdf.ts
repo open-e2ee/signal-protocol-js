@@ -60,34 +60,36 @@ export function asDerivedKey(bytes: Uint8Array): DerivedKey {
  * @param length Desired output length in bytes
  * @returns Derived key material
  */
-export async function hkdf(
+const ZERO_SALT_32 = new Uint8Array(32);
+const WHISPER_RATCHET_INFO = stringToBytes('WhisperRatchet');
+const CHAIN_MESSAGE_KEY_INPUT = new Uint8Array([0x01]);
+const CHAIN_NEXT_KEY_INPUT = new Uint8Array([0x02]);
+
+/**
+ * Synchronous HKDF (HMAC-based Key Derivation Function, RFC 5869).
+ */
+export function hkdfSync(
   ikm: Uint8Array,
   salt: Uint8Array,
   info: Uint8Array,
   length: number
-): Promise<Uint8Array> {
-  // HKDF-Extract: derive pseudorandom key (PRK)
-  const prk = hmac(salt.length > 0 ? salt : new Uint8Array(32), ikm);
-
+): Uint8Array {
+  const prk = hmac(salt.length > 0 ? salt : ZERO_SALT_32, ikm);
   try {
-    // HKDF-Expand: expand PRK to desired length. The returned bytes are a
-    // separate allocation. This function owns and clears the PRK.
-    return await hkdfExpand(prk, info, length);
+    return hkdfExpandSync(prk, info, length);
   } finally {
     secureZeroBytes(prk);
   }
 }
 
 /**
- * HKDF-Expand step
- *
- * Expands the PRK to the desired length using HMAC iterations.
+ * Synchronous HKDF-Expand step.
  */
-export async function hkdfExpand(
+export function hkdfExpandSync(
   prk: Uint8Array,
   info: Uint8Array,
   length: number
-): Promise<Uint8Array> {
+): Uint8Array {
   const hashLength = 32; // SHA-256 output
   const n = Math.ceil(length / hashLength);
 
@@ -103,7 +105,7 @@ export async function hkdfExpand(
       try {
         data.set(t, 0);
         data.set(info, t.length);
-        data.set([i + 1], t.length + info.length);
+        data[t.length + info.length] = i + 1;
 
         const previousT = t;
         t = hmac(prk, data);
@@ -119,6 +121,28 @@ export async function hkdfExpand(
     secureZeroBytes(t);
     secureZeroBytes(result);
   }
+}
+
+export async function hkdf(
+  ikm: Uint8Array,
+  salt: Uint8Array,
+  info: Uint8Array,
+  length: number
+): Promise<Uint8Array> {
+  return hkdfSync(ikm, salt, info, length);
+}
+
+/**
+ * HKDF-Expand step
+ *
+ * Expands the PRK to the desired length using HMAC iterations.
+ */
+export async function hkdfExpand(
+  prk: Uint8Array,
+  info: Uint8Array,
+  length: number
+): Promise<Uint8Array> {
+  return hkdfExpandSync(prk, info, length);
 }
 
 // ============================================================================
@@ -142,13 +166,7 @@ export async function kdfRootKey(
   rootKey: Uint8Array,
   dhOutput: Uint8Array
 ): Promise<{ rootKey: Uint8Array; chainKey: Uint8Array }> {
-  // Use HKDF with DH output as input key material
-  const salt = rootKey; // Current root key is used as salt
-  // Domain-separate root-key derivation.
-  const info = stringToBytes('WhisperRatchet');
-
-  // Derive 64 bytes: 32 for new root key, 32 for chain key
-  const derived = await hkdf(dhOutput, salt, info, 64);
+  const derived = hkdfSync(dhOutput, rootKey, WHISPER_RATCHET_INFO, 64);
 
   try {
     return {
@@ -185,8 +203,8 @@ export function kdfChainKey(chainKey: Uint8Array): {
   messageKey: Uint8Array;
 } {
   // Signal Protocol spec (Section 3): Use HMAC-SHA256 with constants 0x01 and 0x02
-  const messageKey = hmac(chainKey, new Uint8Array([0x01]));
-  const nextChainKey = hmac(chainKey, new Uint8Array([0x02]));
+  const messageKey = hmac(chainKey, CHAIN_MESSAGE_KEY_INPUT);
+  const nextChainKey = hmac(chainKey, CHAIN_NEXT_KEY_INPUT);
 
   return {
     chainKey: nextChainKey, // 32 bytes

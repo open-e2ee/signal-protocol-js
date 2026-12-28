@@ -13,6 +13,7 @@
  */
 
 import type { DBSchema, IDBPDatabase, IDBPObjectStore } from 'idb';
+import type { IdbEncryptedRecord } from '../record-cipher';
 
 import { bytesToHex } from '../../../encoding/hex';
 import { sha256 } from '../../../internal/crypto/hash';
@@ -36,7 +37,7 @@ export interface StoredSenderKeyHandoff {
   /** A keyed hash of the recipient device. */
   recipientHash: string;
   /** The encrypted row JSON. */
-  data: Uint8Array;
+  data: IdbEncryptedRecord;
 }
 
 export interface SenderKeyHandoffDBSchema extends DBSchema {
@@ -61,8 +62,8 @@ export function upgradeSenderKeyHandoffStore(db: IDBPDatabase<SenderKeyHandoffDB
 
 /** The record cipher and the database key of the owning store. */
 export interface IndexedDbSenderKeyHandoffCipher {
-  encrypt(plaintext: string): Promise<Uint8Array>;
-  decrypt(encrypted: Uint8Array): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<IdbEncryptedRecord>;
+  decrypt(encrypted: IdbEncryptedRecord, key: string): Promise<string>;
   databaseKey(): Promise<Uint8Array>;
 }
 
@@ -112,7 +113,8 @@ export class IndexedDbSenderKeyHandoffs {
 
   async record(record: SenderKeyHandoffRecord): Promise<void> {
     const hashes = (await this.index()).hashes(record);
-    const data = await this.cipher.encrypt(encodeSenderKeyHandoff(record));
+    const key = JSON.stringify([hashes.groupHash, record.generation, hashes.entryHash]);
+    const data = await this.cipher.encrypt(encodeSenderKeyHandoff(record), key);
     await this.database().put('senderKeyHandoff', {
       ...hashes,
       generation: record.generation,
@@ -227,7 +229,8 @@ export class IndexedDbSenderKeyHandoffs {
   ): Promise<SenderKeyHandoffRecord | null> {
     let json: string;
     try {
-      json = await this.cipher.decrypt(row.data);
+      const key = JSON.stringify([row.groupHash, row.generation, row.entryHash]);
+      json = await this.cipher.decrypt(row.data, key);
     } catch {
       return null;
     }

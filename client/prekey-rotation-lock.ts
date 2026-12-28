@@ -7,19 +7,19 @@
  * device identity are serialized.
  */
 
-import AsyncLock from 'async-lock';
+import { KeyedLock } from '../utils/keyed-lock';
 import type { IdentityType } from '../keys/types';
 import type { SignalProtocolLocalStore } from '../types';
 
 export {};
 
-const locksByStorage = new WeakMap<SignalProtocolLocalStore, AsyncLock>();
+const locksByStorage = new WeakMap<SignalProtocolLocalStore, KeyedLock>();
 
-function lockForStorage(storage: SignalProtocolLocalStore): AsyncLock {
+function lockForStorage(storage: SignalProtocolLocalStore): KeyedLock {
   let lock = locksByStorage.get(storage);
   if (!lock) {
-    lock = new AsyncLock({
-      timeout: 60000,
+    lock = new KeyedLock({
+      timeoutMs: 60000,
       maxPending: 10,
     });
     locksByStorage.set(storage, lock);

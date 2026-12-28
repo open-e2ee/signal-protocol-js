@@ -26,6 +26,30 @@ import { generateEcOneTimePreKeys, generateKemOneTimePreKeys } from '../keys';
 import type { PreKeyMaintenanceStore } from './config';
 
 /**
+ * Internal test-harness override for the one-time prekey batch size.
+ * Production builds never set this symbol, so production always uses
+ * `ONE_TIME_PREKEY_BATCH_SIZE` (100).
+ */
+const TEST_ONE_TIME_PREKEY_BATCH_SIZE_SYMBOL = Symbol.for(
+  '@open-e2ee/signal-protocol-sdk/test-one-time-prekey-batch-size'
+);
+
+function effectiveOneTimePreKeyBatchSize(): number {
+  const override = (globalThis as Record<PropertyKey, unknown>)[
+    TEST_ONE_TIME_PREKEY_BATCH_SIZE_SYMBOL
+  ];
+  if (
+    typeof override === 'number' &&
+    Number.isInteger(override) &&
+    override >= 1 &&
+    override <= ONE_TIME_PREKEY_BATCH_SIZE
+  ) {
+    return override;
+  }
+  return ONE_TIME_PREKEY_BATCH_SIZE;
+}
+
+/**
  * Minimum one-time prekeys before a refill starts.
  * When a server count drops below this threshold, the client generates and
  * uploads a new batch of that type.
@@ -103,12 +127,14 @@ export async function refillOneTimePreKeys(
   let ecGenerated = 0;
   let kemGenerated = 0;
 
+  const batchSize = effectiveOneTimePreKeyBatchSize();
+
   if (serverEcCount < threshold) {
     await preKeyMaintenance?.markEcOneTimePreKeysReplaced(identityType);
     const retainedStart = nextOneTimePreKeyId(await storage.getEcOneTimePreKeys(identityType));
     const hwm = await readOtkHighWater(storage, identityType, 'ec');
     const startId = Math.max(retainedStart, hwm + 1);
-    const batch = await generateEcOneTimePreKeys(ONE_TIME_PREKEY_BATCH_SIZE, startId);
+    const batch = await generateEcOneTimePreKeys(batchSize, startId);
     await storage.storeEcOneTimePreKeys(batch, identityType);
     if (batch.length > 0) {
       await writeOtkHighWater(storage, identityType, 'ec', batch[batch.length - 1]!.keyId);
@@ -136,7 +162,7 @@ export async function refillOneTimePreKeys(
     const retainedStart = nextOneTimePreKeyId(await storage.getKemOneTimePreKeys(identityType));
     const hwm = await readOtkHighWater(storage, identityType, 'kem');
     const startId = Math.max(retainedStart, hwm + 1);
-    const batch = await generateKemOneTimePreKeys(identityKey, ONE_TIME_PREKEY_BATCH_SIZE, startId);
+    const batch = await generateKemOneTimePreKeys(identityKey, batchSize, startId);
     await storage.storeKemOneTimePreKeys(batch, identityType);
     if (batch.length > 0) {
       await writeOtkHighWater(storage, identityType, 'kem', batch[batch.length - 1]!.keyId);

@@ -69,8 +69,8 @@ interface RowKey extends SendLogDevice {
 
 /** The value cipher of the owning store. */
 export interface KeyValueSendLogCipher {
-  encrypt(plaintext: string): Promise<string>;
-  decrypt(encrypted: string): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<string>;
+  decrypt(encrypted: string, key: string): Promise<string>;
 }
 
 function component(value: string): string {
@@ -385,7 +385,7 @@ export class KeyValueSendLog implements SendLogStore {
         if (!key.startsWith(JOB_PREFIX)) continue;
         const raw = await this.backend.getItem(key);
         if (raw === null) continue;
-        if ((await this.decodeJob(raw)).createdAt < cutoff) {
+        if ((await this.decodeJob(key, raw)).createdAt < cutoff) {
           batch.check(key, raw);
           batch.remove(key);
         }
@@ -409,17 +409,18 @@ export class KeyValueSendLog implements SendLogStore {
     await this.write(async () => {
       const key = jobKey(job.jobId);
       const raw = await this.backend.getItem(key);
-      const createdAt = raw === null ? Date.now() : (await this.decodeJob(raw)).createdAt;
+      const createdAt = raw === null ? Date.now() : (await this.decodeJob(key, raw)).createdAt;
       const batch = new WriteBatch();
       batch.check(key, raw);
-      batch.set(key, await this.cipher.encrypt(JSON.stringify({ ...job, createdAt })));
+      batch.set(key, await this.cipher.encrypt(JSON.stringify({ ...job, createdAt }), key));
       await batch.commit(this.backend);
     });
   }
 
   async getResendJob(jobId: string): Promise<SendLogResendJob | null> {
-    const raw = await this.backend.getItem(jobKey(jobId));
-    return raw === null ? null : this.decodeJob(raw);
+    const key = jobKey(jobId);
+    const raw = await this.backend.getItem(key);
+    return raw === null ? null : this.decodeJob(key, raw);
   }
 
   async getPendingResendJobs(): Promise<SendLogResendJob[]> {
@@ -428,7 +429,7 @@ export class KeyValueSendLog implements SendLogStore {
       if (!key.startsWith(JOB_PREFIX)) continue;
       const raw = await this.backend.getItem(key);
       if (raw === null) continue;
-      const job = await this.decodeJob(raw);
+      const job = await this.decodeJob(key, raw);
       if (job.state === 'pending') jobs.push(job);
     }
     return jobs.sort(compareResendJobs);
@@ -444,8 +445,8 @@ export class KeyValueSendLog implements SendLogStore {
       if (raw === null) return;
       const batch = new WriteBatch();
       batch.check(key, raw);
-      const job = await this.decodeJob(raw);
-      batch.set(key, await this.cipher.encrypt(JSON.stringify({ ...job, state })));
+      const job = await this.decodeJob(key, raw);
+      batch.set(key, await this.cipher.encrypt(JSON.stringify({ ...job, state }), key));
       await batch.commit(this.backend);
     });
   }
@@ -457,9 +458,10 @@ export class KeyValueSendLog implements SendLogStore {
   private async readPayload(
     clientMessageId: string
   ): Promise<{ raw: string; payload: SendLogPayload } | null> {
-    const raw = await this.backend.getItem(payloadKey(clientMessageId));
+    const key = payloadKey(clientMessageId);
+    const raw = await this.backend.getItem(key);
     if (raw === null) return null;
-    const stored = JSON.parse(await this.cipher.decrypt(raw)) as StoredPayload;
+    const stored = JSON.parse(await this.cipher.decrypt(raw, key)) as StoredPayload;
     return { raw, payload: { ...stored, plaintext: base64ToBytes(asBase64(stored.plaintext)) } };
   }
 
@@ -473,14 +475,12 @@ export class KeyValueSendLog implements SendLogStore {
       createdAt: payload.createdAt,
       sendComplete: payload.sendComplete,
     };
-    batch.set(
-      payloadKey(payload.clientMessageId),
-      await this.cipher.encrypt(JSON.stringify(stored))
-    );
+    const key = payloadKey(payload.clientMessageId);
+    batch.set(key, await this.cipher.encrypt(JSON.stringify(stored), key));
   }
 
-  private async decodeJob(raw: string): Promise<SendLogResendJob> {
-    return JSON.parse(await this.cipher.decrypt(raw)) as SendLogResendJob;
+  private async decodeJob(key: string, raw: string): Promise<SendLogResendJob> {
+    return JSON.parse(await this.cipher.decrypt(raw, key)) as SendLogResendJob;
   }
 
   private deviceRows(

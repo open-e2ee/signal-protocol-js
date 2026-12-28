@@ -54,7 +54,10 @@ const RESERVED_ASSERTION_CLAIMS = new Set([
   'token_use',
 ]);
 
-export type ManagedSignalRelayProfileName = keyof typeof MANAGED_SIGNAL_RELAY_PROFILES;
+export type RelayIdentityProfileName = keyof typeof MANAGED_SIGNAL_RELAY_PROFILES;
+
+/** @deprecated Use {@link RelayIdentityProfileName}. Removed in v16.0.0. */
+export type ManagedSignalRelayProfileName = RelayIdentityProfileName;
 
 export type IdentityAssertionPurpose = 'register' | 'recover' | 'refresh';
 export type IdentityAssertionAssurance = 'normal' | 'recent' | 'step-up';
@@ -123,7 +126,7 @@ export class MemberStatementVerificationError extends Error {
 export type VerifyMemberStatementPolicy = (
   | {
       /** Built-in managed Signal Protocol Relay profile whose pinned trust roots verify the statement. */
-      readonly profile: ManagedSignalRelayProfileName;
+      readonly profile: RelayIdentityProfileName;
       readonly relayUrl?: never;
       readonly trustRoots?: never;
       readonly revokedIssuerKeyIds?: never;
@@ -227,7 +230,7 @@ export interface IssueIdentityAssertionOptions {
 export type ResolveMembersOptions = (
   | {
       /** Built-in managed Signal Protocol Relay profile. */
-      readonly profile: ManagedSignalRelayProfileName;
+      readonly profile: RelayIdentityProfileName;
       /** Project environment publishable key (`pk_sandbox_...` or `pk_prod_...`). */
       readonly publishableKey: string;
       readonly origin?: never;
@@ -385,7 +388,7 @@ function parseHttpsOrigin(origin: string): string {
 
 const CONNECTION_LOCATOR_PATH = /^\/signal\/v1\/connection\/([A-Za-z0-9_-]{1,255})$/u;
 
-function parseSignalRelayConnectionUrl(relayUrl: string): {
+function parseSignalProtocolRelayConnectionUrl(relayUrl: string): {
   readonly origin: string;
   readonly publishableKey: string;
 } {
@@ -622,7 +625,7 @@ export async function resolveMembers(
   let rawOrigin: string | undefined;
   let publishableKey: string;
   if (options.relayUrl !== undefined) {
-    const parsedConnection = parseSignalRelayConnectionUrl(options.relayUrl);
+    const parsedConnection = parseSignalProtocolRelayConnectionUrl(options.relayUrl);
     if (
       options.publishableKey !== undefined &&
       options.publishableKey !== parsedConnection.publishableKey

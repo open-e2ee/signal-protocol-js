@@ -14,6 +14,7 @@
  */
 
 import type { DBSchema, IDBPDatabase } from 'idb';
+import type { IdbEncryptedRecord } from '../record-cipher';
 
 import type { ReceiveWorkQuery, ReceiveWorkRecord, ReceiveWorkUsage } from '../../../types/api';
 import {
@@ -30,7 +31,7 @@ import {
 export interface StoredReceiveWork extends ReceiveWorkIndex {
   workId: string;
   /** The encrypted record JSON. */
-  data: Uint8Array;
+  data: IdbEncryptedRecord;
 }
 
 export interface ReceiveWorkDBSchema extends DBSchema {
@@ -43,8 +44,8 @@ export interface ReceiveWorkDBSchema extends DBSchema {
 
 /** The record cipher and the database key of the owning store. */
 export interface IndexedDbReceiveWorkCipher {
-  encrypt(plaintext: string): Promise<Uint8Array>;
-  decrypt(encrypted: Uint8Array): Promise<string>;
+  encrypt(plaintext: string, key: string): Promise<IdbEncryptedRecord>;
+  decrypt(encrypted: IdbEncryptedRecord, key: string): Promise<string>;
   databaseKey(): Promise<Uint8Array>;
 }
 
@@ -70,7 +71,7 @@ export class IndexedDbReceiveWork {
     return {
       workId: record.workId,
       ...index,
-      data: await this.cipher.encrypt(JSON.stringify(record)),
+      data: await this.cipher.encrypt(JSON.stringify(record), record.workId),
     };
   }
 
@@ -133,7 +134,10 @@ export class IndexedDbReceiveWork {
 
   /** Decrypt one row. The clear revision must match the encrypted record. */
   private async open(row: StoredReceiveWork): Promise<ReceiveWorkRecord> {
-    const record = parseReceiveWork(await this.cipher.decrypt(row.data), row.workId);
+    const record = parseReceiveWork(
+      await this.cipher.decrypt(row.data, row.workId),
+      row.workId
+    );
     if (record.revision !== row.revision) {
       throw new Error('Receive record revision does not match its encrypted record');
     }

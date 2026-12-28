@@ -1,7 +1,8 @@
 import {
   base64ToBytes,
-  concatBytes,
+  secureZeroBytes,
   sign,
+  signWithRawKey,
   stringToBytes,
   verify,
 } from '../internal/crypto';
@@ -10,24 +11,16 @@ import type { CompositeIdentityV1, IdentityKeyPair } from './types';
 import type { PublicKey, Signature } from './branded';
 
 export const PREKEY_SIGNATURE_V1_DOMAIN = 'signal-protocol-js prekey signature v1';
+const PREKEY_SIGNATURE_V1_DOMAIN_BYTES = stringToBytes(PREKEY_SIGNATURE_V1_DOMAIN);
 export const PREKEY_ALGORITHM_X25519 = 0x01;
 export const PREKEY_ALGORITHM_ML_KEM_1024 = 0x0a;
 
-function uint32be(value: number): Uint8Array {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
-    throw new Error('Prekey ID must be an unsigned 32-bit integer');
-  }
-  return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]);
-}
-
-export function createPreKeySignatureContext(
-  identity: CompositeIdentityV1,
-  algorithmTag: number,
-  keyId: number,
-  serializedPublicKey: Uint8Array
-): Uint8Array {
+function validatePreKeyInputs(algorithmTag: number, keyId: number, serializedPublicKey: Uint8Array): void {
   if (algorithmTag !== PREKEY_ALGORITHM_X25519 && algorithmTag !== PREKEY_ALGORITHM_ML_KEM_1024) {
     throw new Error(`Unsupported prekey algorithm tag: ${String(algorithmTag)}`);
+  }
+  if (!Number.isSafeInteger(keyId) || keyId < 0 || keyId > 0xffff_ffff) {
+    throw new Error('Prekey ID must be an unsigned 32-bit integer');
   }
   if (serializedPublicKey.length === 0) throw new Error('Prekey public key cannot be empty');
   if (
@@ -36,13 +29,75 @@ export function createPreKeySignatureContext(
   ) {
     throw new Error('ML-KEM-1024 prekey signature requires the complete 0x0A-tagged public key');
   }
-  return concatBytes(
-    stringToBytes(PREKEY_SIGNATURE_V1_DOMAIN),
+}
+
+function buildPreKeyContextWithCommitment(
+  commitment: Uint8Array,
+  algorithmTag: number,
+  keyId: number,
+  serializedPublicKey: Uint8Array
+): Uint8Array {
+  validatePreKeyInputs(algorithmTag, keyId, serializedPublicKey);
+  const out = new Uint8Array(
+    PREKEY_SIGNATURE_V1_DOMAIN_BYTES.length + commitment.length + 5 + serializedPublicKey.length
+  );
+  let offset = 0;
+  out.set(PREKEY_SIGNATURE_V1_DOMAIN_BYTES, offset);
+  offset += PREKEY_SIGNATURE_V1_DOMAIN_BYTES.length;
+  out.set(commitment, offset);
+  offset += commitment.length;
+  out[offset++] = algorithmTag;
+  out[offset++] = (keyId >>> 24) & 0xff;
+  out[offset++] = (keyId >>> 16) & 0xff;
+  out[offset++] = (keyId >>> 8) & 0xff;
+  out[offset++] = keyId & 0xff;
+  out.set(serializedPublicKey, offset);
+  return out;
+}
+
+export function createPreKeySignatureContext(
+  identity: CompositeIdentityV1,
+  algorithmTag: number,
+  keyId: number,
+  serializedPublicKey: Uint8Array
+): Uint8Array {
+  return buildPreKeyContextWithCommitment(
     deriveIdentityCommitment(identity),
-    new Uint8Array([algorithmTag]),
-    uint32be(keyId),
+    algorithmTag,
+    keyId,
     serializedPublicKey
   );
+}
+
+/**
+ * Reusable batch prekey signer that hoists identity-commitment derivation and
+ * Ed25519 private key decoding across a batch of prekeys. Always call
+ * `dispose()` in a `finally` block to zero the decoded private key bytes.
+ */
+export function createPreKeySigner(identityKeyPair: IdentityKeyPair): {
+  sign(algorithmTag: number, keyId: number, serializedPublicKey: Uint8Array): Signature;
+  dispose(): void;
+} {
+  const commitment = deriveIdentityCommitment({
+    version: 1,
+    x25519PublicKey: identityKeyPair.dhKey.publicKey,
+    ed25519PublicKey: identityKeyPair.signingKey.publicKey,
+  });
+  const privateKeyBytes = base64ToBytes(identityKeyPair.signingKey.privateKey);
+  return {
+    sign(algorithmTag: number, keyId: number, serializedPublicKey: Uint8Array): Signature {
+      const context = buildPreKeyContextWithCommitment(
+        commitment,
+        algorithmTag,
+        keyId,
+        serializedPublicKey
+      );
+      return signWithRawKey(privateKeyBytes, context);
+    },
+    dispose(): void {
+      secureZeroBytes(privateKeyBytes);
+    },
+  };
 }
 
 export async function signPreKey(

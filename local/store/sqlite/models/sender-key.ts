@@ -218,95 +218,33 @@ export async function deleteSenderKey(
   senderId: string,
   deviceId: number
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    const senderKey = await getSenderKey(tx, groupId, senderId, deviceId);
-    if (senderKey) {
-      zeroStates(senderKey.states);
-    }
-
-    await tx.run('DELETE FROM sender_keys WHERE group_id = ? AND sender_id = ? AND device_id = ?', [
-      groupId,
-      senderId,
-      deviceId,
-    ]);
-  });
+  await db.run('DELETE FROM sender_keys WHERE group_id = ? AND sender_id = ? AND device_id = ?', [
+    groupId,
+    senderId,
+    deviceId,
+  ]);
 }
 
-/**
- * Delete all sender key records for a group, and the group's skipped message
- * keys with them. A skipped key left behind would still decrypt its message
- * after the group is gone.
- * Securely zeros chain and signature keys before deletion (Section 8.1).
- * Called when leaving a group or when group is deleted.
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- *
- * @param groupId - Group identifier
- * @returns Number of records deleted
- */
 export async function deleteSenderKeysByGroup(
   db: SqliteExecutor,
   groupId: string
 ): Promise<number> {
   return db.transaction(async (tx) => {
-    const groupKeys = await getSenderKeysByGroup(tx, groupId);
-    for (const senderKey of groupKeys) {
-      zeroStates(senderKey.states);
-    }
-
-    await tx.run('DELETE FROM sender_keys WHERE group_id = ?', [groupId]);
+    const deleted = await tx.run('DELETE FROM sender_keys WHERE group_id = ?', [groupId]);
     await tx.run('DELETE FROM skipped_sender_keys WHERE group_id = ?', [groupId]);
-    return groupKeys.length;
+    return deleted;
   });
 }
 
-/**
- * Delete all sender key records for a sender.
- * Securely zeros chain and signature keys before deletion (Section 8.1).
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- *
- * @param senderId - Sender identifier
- */
 export async function deleteSenderKeysBySender(
   db: SqliteExecutor,
   senderId: string
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    const senderKeysList = await getSenderKeysBySender(tx, senderId);
-    for (const senderKey of senderKeysList) {
-      zeroStates(senderKey.states);
-    }
-
-    await tx.run('DELETE FROM sender_keys WHERE sender_id = ?', [senderId]);
-  });
+  await db.run('DELETE FROM sender_keys WHERE sender_id = ?', [senderId]);
 }
 
-/**
- * Delete all sender key records.
- * Securely zeros chain and signature keys before deletion (Section 8.1).
- *
- * NOTE: Due to JavaScript string immutability, secureZero() only zeros the
- * decoded bytes, not the original base64 string. The base64 string remains
- * in memory until garbage collected. This is a fundamental JS limitation.
- * Defense in depth: We zero decoded bytes + rely on timely GC + database deletion.
- */
 export async function deleteAllSenderKeys(db: SqliteExecutor): Promise<void> {
-  await db.transaction(async (tx) => {
-    const results = await tx.all<SenderKeyRow>(`SELECT ${SENDER_KEY_COLUMNS} FROM sender_keys`);
-
-    for (const row of results) {
-      zeroStates(new SenderKey(row).states);
-    }
-
-    await tx.run('DELETE FROM sender_keys');
-  });
+  await db.run('DELETE FROM sender_keys');
 }
 
 // ============================================================================

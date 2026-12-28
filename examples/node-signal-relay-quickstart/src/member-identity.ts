@@ -30,8 +30,8 @@ if (!signalRelayUrl || !issuer || !audience || !kid || !privateJwkPath) {
   );
 }
 
-const parsedSignalRelayUrl = new URL(signalRelayUrl);
-const publishableKey = parsedSignalRelayUrl.pathname.split('/').filter(Boolean).at(-1) ?? '';
+const parsedSignalProtocolRelayUrl = new URL(signalRelayUrl);
+const publishableKey = parsedSignalProtocolRelayUrl.pathname.split('/').filter(Boolean).at(-1) ?? '';
 if (!publishableKey) {
   throw new Error('OPEN_E2EE_SIGNAL_RELAY_URL must end with the environment publishable key.');
 }
@@ -79,7 +79,7 @@ try {
 
   // 1. Backend member resolution (works even when open lookup is disabled).
   const backendResults = await resolveMembers({
-    origin: parsedSignalRelayUrl.origin,
+    origin: parsedSignalProtocolRelayUrl.origin,
     publishableKey,
     privateKey,
     kid,

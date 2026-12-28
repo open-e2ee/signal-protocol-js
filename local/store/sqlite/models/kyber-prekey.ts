@@ -14,7 +14,8 @@
  */
 
 import type { SqliteExecutor } from '../driver';
-import { KYBER_PREKEY_COLUMNS, placeholders, type KyberPreKeyRow } from '../schema';
+import { KYBER_PREKEY_COLUMNS, type KyberPreKeyRow } from '../schema';
+
 import { secureZero } from '../../../../internal/crypto';
 import { base64ToBytes, bytesToBase64 } from '../../../../internal/crypto/utils';
 import { asBase64 } from '../../../../types/utils';
@@ -176,19 +177,13 @@ export async function cullReplacedKyberPreKeys(
   const futureCutoff = now + maxReplacedAgeMs;
 
   return db.transaction(async (tx) => {
-    const rows = await tx.all<{ id: number; privateKey: string }>(
-      `SELECT id, private_key AS privateKey FROM kyber_prekeys
-       WHERE replaced_at IS NOT NULL AND (replaced_at < ? OR replaced_at > ?)`,
-      [pastCutoff, futureCutoff]
-    );
-    if (rows.length === 0) return 0;
-    for (const row of rows) secureZero(row.privateKey);
-
-    // Delete by the immutable parent row ID. The schema FK also cascades this
-    // deletion when foreign-key enforcement is enabled by the host database.
     await tx.run(
-      `DELETE FROM kyber_prekey_used WHERE kyber_prekey_row_id IN (${placeholders(rows.length)})`,
-      rows.map((row) => row.id)
+      `DELETE FROM kyber_prekey_used
+       WHERE kyber_prekey_row_id IN (
+         SELECT id FROM kyber_prekeys
+         WHERE replaced_at IS NOT NULL AND (replaced_at < ? OR replaced_at > ?)
+       )`,
+      [pastCutoff, futureCutoff]
     );
     return tx.run(
       `DELETE FROM kyber_prekeys

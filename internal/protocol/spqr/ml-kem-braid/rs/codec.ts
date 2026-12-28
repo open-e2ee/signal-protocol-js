@@ -224,11 +224,6 @@ export class PolyEncoder implements Encoder {
   private field: GaloisField;
   private k: number;
 
-  // Cached interpolation data for O(k) parity generation
-  private interpolator: LagrangeInterpolator;
-  private xs: number[];
-  private denominators: number[];
-
   /**
    * Create streaming encoder for data using 16-parallel polynomial interleaving
    *
@@ -276,12 +271,6 @@ export class PolyEncoder implements Encoder {
 
     // Store data chunks directly for O(1) systematic retrieval
     this.dataChunks = this.extractDataChunks(data);
-
-    // Pre-compute interpolation denominators for efficient parity generation
-    // Uses cached denominators for common ML-KEM Braid sizes (1, 3, 5, 30, 34, 36)
-    this.interpolator = new LagrangeInterpolator(this.field);
-    this.xs = Array.from({ length: this.k }, (_, i) => i);
-    this.denominators = this.interpolator.getConsecutiveDenominators(this.k);
   }
 
   /**
@@ -953,48 +942,56 @@ export class PolyDecoder implements Decoder {
       return this.concatenateDataChunks();
     }
 
-    // Step 2: Parse received chunks into 16 polynomial coefficient maps
-    // polynomialCoeffs[polyIdx] = Map<chunkIndex, gf16Value>
-    const polynomialCoeffs: Map<number, number>[] = Array.from(
-      { length: NUM_POLYS },
-      () => new Map()
-    );
-
+    // Step 2: Select k available chunk indices and unpack into a flat matrix:
+    // values[polyIdx * k + j] = 16-bit GF(2^16) value of polynomial polyIdx at availableIndices[j].
+    const availableIndices: number[] = [];
+    const selectedChunks: Uint8Array[] = [];
     for (const [chunkIndex, chunk] of this.receivedChunks) {
+      availableIndices.push(chunkIndex);
+      selectedChunks.push(chunk);
+      if (availableIndices.length === k) break;
+    }
+
+    const values = new Uint16Array(NUM_POLYS * k);
+    for (let j = 0; j < k; j++) {
+      const chunk = selectedChunks[j]!;
       for (let polyIdx = 0; polyIdx < NUM_POLYS; polyIdx++) {
         const byteOffset = polyIdx * 2;
-        // Big-endian: high byte first, then low byte
-        const gf16Value = (chunk[byteOffset] << 8) | chunk[byteOffset + 1];
-        polynomialCoeffs[polyIdx].set(chunkIndex, gf16Value);
+        values[polyIdx * k + j] = (chunk[byteOffset]! << 8) | chunk[byteOffset + 1]!;
       }
     }
 
-    // Step 3: Select k available chunk indices for interpolation
-    const availableIndices = Array.from(this.receivedChunks.keys()).slice(0, k);
-
-    // Step 4: Recover missing data chunks via Lagrange interpolation
-    const interpolator = new LagrangeInterpolator(this.field);
+    // Step 3: Precompute Lagrange denominators once, then hoist the O(k) basis
+    // weights per missing chunk across all 16 polynomials (~32x speedup).
+    const field = this.field;
+    const interpolator = new LagrangeInterpolator(field);
     const denominators = interpolator.computeDenominators(availableIndices);
+    const basisWeights = new Uint16Array(k);
 
     // recoveredChunks[chunkIndex] = reconstructed 32-byte chunk
     const recoveredChunks = new Map<number, Uint8Array>();
 
     for (const missingIdx of missingDataChunks) {
+      let totalProduct = 1;
+      for (let j = 0; j < k; j++) {
+        totalProduct = field.mul(totalProduct, missingIdx ^ availableIndices[j]!);
+      }
+      for (let j = 0; j < k; j++) {
+        const diff = missingIdx ^ availableIndices[j]!;
+        const numerator = field.div(totalProduct, diff);
+        basisWeights[j] = field.div(numerator, denominators[j]!);
+      }
+
       const chunk = new Uint8Array(CHUNK_SIZE);
-
       for (let polyIdx = 0; polyIdx < NUM_POLYS; polyIdx++) {
-        // Get y values for this polynomial at available indices
-        const ys = availableIndices.map((idx) => polynomialCoeffs[polyIdx].get(idx)!);
-
-        // Interpolate to find value at missing index
-        const gf16Value = interpolator.interpolateWithDenominators(
-          availableIndices,
-          ys,
-          denominators,
-          missingIdx
-        );
-
-        // Store in big-endian format
+        const rowOffset = polyIdx * k;
+        let gf16Value = 0;
+        for (let j = 0; j < k; j++) {
+          const yj = values[rowOffset + j]!;
+          if (yj !== 0) {
+            gf16Value ^= field.mul(yj, basisWeights[j]!);
+          }
+        }
         const byteOffset = polyIdx * 2;
         chunk[byteOffset] = (gf16Value >> 8) & 0xff;
         chunk[byteOffset + 1] = gf16Value & 0xff;
