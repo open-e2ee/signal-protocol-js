@@ -1,5 +1,23 @@
 # Changelog
 
+## 16.0.0
+
+### Breaking Changes
+
+- **Pruned the public root entry point (`477 -> 213` exports) and removed 21 deprecated subpaths (`61 -> 40` public subpaths / `42` `exports` entries).**
+  - Removed all 264 deprecated root re-exports (`Hosted*`, `DefaultSignalProtocolClient`, `bindSignalProtocolRelayLifecycle`, `SignalProtocolRelayLifecycle*`, `SignalProtocolRelayProtocol*`, `media`, `MediaAttachment*`, `SignalProtocolClientMedia*`, `blocking`, `SignalProtocolBlocking*`, internal-sourced group/SESAME/ZK/KT/sender-key re-exports, 7 internal protocol constants/types, and 4 legacy version helpers `X3DH_SPEC`, `parseVersion`, `isCompatible`, `formatVersion`).
+  - Removed all 21 deprecated subpaths (`./client/compose`, `./client/config`, `./client/constants`, `./client/endorsement-manager`, `./client/headless`, `./client/types`, `./device/constants`, `./device/device-id`, `./device/lifecycle`, `./encoding/hex`, `./files`, `./keys/generation`, `./keys/types`, `./media`, `./remote/signal-relay/types`, `./server-clock`, `./types/address`, `./types/messages`, `./types/utils`, `./username/link`, `./utils/retry`), dissolved `utils/` (`withRetry`, `isRetryableError`, and `SignalProtocolRetryConfig` live on `./client`), and registered all 21 paths in `REMOVED_SUBPATHS`.
+  - Isolated React Native hooks (`useKeyRotation`, `useKeyRotationWithControls`, `UseKeyRotationOptions`, `useRelayLifecycle`, `UseRelayLifecycleOptions`) exclusively onto `./hooks/react-native` and Convex profile operations (`rotateOwnProfileKey`, `verifyUnidentifiedAccessMode`, `updateEncryptedProfile`, and related types/errors) exclusively onto `./profile/convex`.
+  - Removed deprecated subpath aliases and dead types: `ManagedSignalRelayProfileName` and `HostedSignalProtocolRelayHttpError` on `./identity/server` (use `RelayIdentityProfileName` and `RelayHttpError`), `DefaultSignalProtocolClient` and legacy `Hosted*` / `SignalProtocolRelayLifecycle*` / `SignalProtocolRelayProtocolError*` on `./client` (use `createSignalProtocolClient()` and `./relay`), and `DEFAULT_TRUST_OPTIONS`, `validateProtocolStrategy`, `SessionExpiredError`, `SesameSessionNotFoundError`, and `SesameDecryptionError` on `./types`.
+- **Flipped `error.name` on all 14 renamed error classes to their canonical class names.** `RelayHttpError`, `UpgradeRequiredError`, `DeviceRevokedError`, `DeviceUnknownError`, `DeviceLinkError`, `DeviceLinkRequiredError`, `DeviceProvisioningError`, `RelayResumeError`, `PresenceError`, `AccountDeletionError`, `RelayProtocolError`, `RelaySendUnacceptedError`, `RelayNameConflictError`, and `AttachmentError` now report their canonical names instead of `15.x` legacy strings.
+- **Made Device Transfer v2-only (`TRANSFER_PROTOCOL_VERSION = 2`).** Removed `allowInsecureLegacyV1`, `TransferProtocolOptions`, and `LEGACY_TRANSFER_PROTOCOL_VERSION`; legacy v1 QR payloads, key derivation, unauthenticated transfer packets, and v1 backups now fail closed with an explicit upgrade-required error.
+- **Removed redundant `redemptionTime` parameter from `receiveProfileKeyCredential` and `receiveBlindedProfileKeyCredential`.** Both functions now take four arguments `(publicKey, response, requestContext, currentTime)` and verify directly against `response.redemptionTime`.
+- **Applied forward-only SQLite migration v9 dropping four unused legacy tables.** Migration `9` drops `idx_profile_keys_version`, `profile_keys`, `group_master_keys`, `group_state_cache`, and `auth_credential_cache` (`SQLITE_MAX_READABLE_SCHEMA_VERSION = 9`), updates `SQLITE_STORE_TABLES` / `SQLITE_LEGACY_STORE_TABLES` for post-v9 wipes and pre-v9 plaintext conversion, retains v1 readers for direct `15.3.x -> 16.0.0` upgrades, and causes `16.0.0 -> 15.5.0` SQLite rollbacks to fail closed with zero data loss.
+
+### Added
+
+- **Added [docs/MIGRATING_V16.md](./docs/MIGRATING_V16.md)** documenting every removed root export, all 21 removed subpaths and replacement homes, removed internal/version/server-clock symbols, peer isolations, canonical `error.name` changes, Device Transfer v2-only enforcement, `receiveProfileKeyCredential` 4-argument signature, and SQLite v9 rollback behavior.
+
 ## 15.5.0
 
 ### Added

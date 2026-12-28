@@ -17,7 +17,7 @@ import { callHook } from '../contracts/event-hooks';
 import type { SignalProtocolClientContext } from '../contracts/types';
 import { generateEcSignedPreKey, generateKyberLastResortPreKey } from '../../keys';
 import type { IdentityType } from '../../keys/types';
-import { withRetry } from '../../utils/retry';
+import { withRetry } from '../../internal/retry';
 import {
   KEY_REFRESH_INTERVAL_MS_DEFAULT,
   MAX_UNACKNOWLEDGED_SESSION_AGE_MS,

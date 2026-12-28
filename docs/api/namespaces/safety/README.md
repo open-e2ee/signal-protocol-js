@@ -13,12 +13,6 @@ Import directly from sub-path for cleaner imports:
 import { generateCompositeSafetyNumber, compareSafetyNumbers } from '@open-e2ee/signal-protocol-sdk/safety';
 ```
 
-Or use namespace import:
-```typescript
-import { safety } from '@open-e2ee/signal-protocol-sdk';
-safety.generateCompositeSafetyNumber(...);
-```
-
 ## Classes
 
 - [DisplayableFingerprint](classes/DisplayableFingerprint.md)

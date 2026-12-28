@@ -92,7 +92,7 @@ export class HostedSignalProtocolRelayUpgradeRequiredError extends Error {
     super(
       `The Relay no longer accepts Relay protocol version ${version ?? FIRST_RELAY_PROTOCOL_VERSION}. Update the SDK.`,
     );
-    this.name = "HostedSignalProtocolRelayUpgradeRequiredError";
+    this.name = 'UpgradeRequiredError';
     this.status = status;
   }
 }
@@ -203,7 +203,7 @@ export type SignalProtocolRelayProtocolErrorCode = "DEVICE_SET_UNCHECKED";
  * `clientMessageId`.
  */
 export class SignalProtocolRelayProtocolError extends Error {
-  override readonly name = "SignalProtocolRelayProtocolError";
+  override readonly name = 'RelayProtocolError';
 
   constructor(
     readonly code: SignalProtocolRelayProtocolErrorCode,

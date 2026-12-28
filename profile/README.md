@@ -25,8 +25,10 @@ const encryptedName = await encryptProfileName(profileKey, "Alice");
 const { name } = await decryptProfileName(profileKey, encryptedName);
 ```
 
-Use `updateEncryptedProfile()` to stage and upload an encrypted profile through
-an application-owned API. Profile-key rotation is a coordinated operation.
+Use `updateEncryptedProfile()` and `rotateOwnProfileKey()` from
+`@open-e2ee/signal-protocol-sdk/profile/convex` to stage and upload an encrypted
+profile through an application-owned Convex API. Profile-key rotation is a
+coordinated operation.
 Persist the new encrypted snapshot, distribute the new key through encrypted
 messages, and retain enough local state to recover from interruption.
 

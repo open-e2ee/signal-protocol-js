@@ -177,7 +177,7 @@ export class HostedSignalProtocolRelayPresenceError extends Error {
     retryable: boolean,
   ) {
     super(message);
-    this.name = "HostedSignalProtocolRelayPresenceError";
+    this.name = 'PresenceError';
     this.code = code;
     this.retryable = retryable;
   }

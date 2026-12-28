@@ -64,7 +64,6 @@ export {
   resolveSPQRLimits,
   SENDER_KEYS_DEFAULTS,
   SPQR_LIMITS_DEFAULTS,
-  validateProtocolStrategy,
 } from '../types/protocol-config';
 
 /**

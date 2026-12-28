@@ -111,7 +111,7 @@ import { SessionCipher } from '../session';
 import { sessionLockFor, sessionLockKey, type RecordLock } from '../session/record-locks';
 import { SessionTrust, type DeferredOwnCommit } from '../session/session-trust';
 import { commitUnlessWiped, isSessionWiped, wipeEpoch } from '../session/wipe-epoch';
-import { isRetryableError } from '../../utils/retry';
+import { isRetryableError } from '../retry';
 import { type UntrustedIdentityObserver } from '../session/untrusted-identity';
 
 

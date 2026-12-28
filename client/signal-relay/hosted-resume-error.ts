@@ -36,7 +36,7 @@ export class HostedSignalProtocolRelayResumeError extends Error {
     options?: ErrorOptions,
   ) {
     super('The existing hosted device could not be resumed.', options);
-    this.name = 'HostedSignalProtocolRelayResumeError';
+    this.name = 'RelayResumeError';
     copySignalProtocolRelayResponseReference(this, options?.cause);
   }
   /** True while this error still owns a client whose stop has not completed. */

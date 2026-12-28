@@ -37,7 +37,7 @@ next ordinary message starts the new session.
 
 ### senderKey
 
-> **senderKey**: `"skipped"` \| `"applied"`
+> **senderKey**: `"applied"` \| `"skipped"`
 
 `applied`: the failed message is a group message, and the requester has
 a sender key for that group. The reset does not rotate the key. A key

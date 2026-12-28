@@ -30,6 +30,13 @@ export const SQLITE_STORE_TABLES = [
   'receive_work',
   'sender_key_handoff',
   'metadata',
+] as const;
+
+/**
+ * Unused v1 tables dropped by SQLite migration v9 in v16.0.0.
+ * Kept for legacy pre-v9 plaintext database conversion ownership checks.
+ */
+export const SQLITE_LEGACY_STORE_TABLES = [
   'profile_keys',
   'group_master_keys',
   'group_state_cache',

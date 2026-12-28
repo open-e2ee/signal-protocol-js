@@ -187,7 +187,7 @@ The SDK does not retry an HTTP request that `UPGRADE_REQUIRED` refuses. Each
 Relay route that answers with a JSON body throws
 `HostedSignalProtocolRelayUpgradeRequiredError`. An attachment download does not read the
 response body, so it reports the 426 as a
-[`MediaAttachmentError`](./api/classes/MediaAttachmentError.md)
+`AttachmentError` (from `@open-e2ee/signal-protocol-sdk/attachments`)
 with the code `download-failed` and the `status` 426.
 
 The mailbox subscription stops for the same refusal on its socket, with the
@@ -212,16 +212,14 @@ A client call can wrap the error in an `EncryptionError`. It is then the
 
 <!-- doc-snippet:skip requires-existing-client -->
 ```typescript
-import {
-  EncryptionError,
-  HostedSignalProtocolRelayUpgradeRequiredError,
-} from '@open-e2ee/signal-protocol-sdk';
+import { EncryptionError } from '@open-e2ee/signal-protocol-sdk';
+import { UpgradeRequiredError } from '@open-e2ee/signal-protocol-sdk/relay';
 
 function upgradeRequired(error: unknown): boolean {
   return (
-    error instanceof HostedSignalProtocolRelayUpgradeRequiredError ||
+    error instanceof UpgradeRequiredError ||
     (error instanceof EncryptionError &&
-      error.originalError instanceof HostedSignalProtocolRelayUpgradeRequiredError)
+      error.originalError instanceof UpgradeRequiredError)
   );
 }
 
@@ -436,7 +434,7 @@ device, the replay completes the send and returns the result without
 The Relay marks each accepted declared post with `deviceSetChecked`. When an
 accepted post has no mark, the Relay did not compare its device set. The send
 is delivered and its result does not change. The client reports a
-[`SignalProtocolRelayProtocolError`](./api/classes/SignalProtocolRelayProtocolError.md) with the code
+`RelayProtocolError` (from `@open-e2ee/signal-protocol-sdk/relay`) with the code
 `DEVICE_SET_UNCHECKED` once for the send through the `onRelayProtocolError`
 hook. Its `route` names the post route. A sync copy to another own device is
 an `identified-direct` post. A sync payload of a method such as
@@ -457,11 +455,11 @@ and the SDK retries none of them.
 
 | Error | Cause | Application response |
 |---|---|---|
-| [`HostedSignalProtocolRelayDeviceRevokedError`](./api/classes/HostedSignalProtocolRelayDeviceRevokedError.md) | An account recovery or a device removal revoked this device. `code` is `DEVICE_REVOKED`, `status` is 403, and `retryable` is false. | Sign the user out of this device. The Relay refuses a registration with the revoked key, so a re-registration fails too. To join the account again with the same store, stop each client, call `resetRemovedHostedSignalProtocolRelayDevice`, and then call `joinHostedSignalProtocolRelayAccount`. |
-| [`HostedSignalProtocolRelayDeviceUnknownError`](./api/classes/HostedSignalProtocolRelayDeviceUnknownError.md) | The Relay has no device for the stored session. `code` is `NOT_FOUND`, `status` is 404, and `retryable` is false. The message is the Relay's own message. | Ask the user to confirm a re-registration of this device. Do not re-register without that confirmation. |
-| [`HostedSignalProtocolRelayDeviceLinkRequiredError`](./api/classes/HostedSignalProtocolRelayDeviceLinkRequiredError.md) | The Relay refused a registration, because the account already has a device and no device of the account holds this device key. `code` is `DEVICE_LINK_REQUIRED`, `status` is 409, and `retryable` is false. The Relay registered no device. The error is a `HostedSignalProtocolRelayHttpError`. | Link this device from the primary device with `joinHostedSignalProtocolRelayAccount` and `approveHostedSignalProtocolRelayDeviceLink`. On a Relay without the device link routes, link it with `linkHostedSignalProtocolRelayDevice` from the primary device. Without the primary device, recover the account. The same registration is refused again. |
-| [`HostedSignalProtocolRelayDeviceLinkError`](./api/classes/HostedSignalProtocolRelayDeviceLinkError.md) | `linkHostedSignalProtocolRelayDevice` found state in the linked store that the link did not write: a group in the linked group store, or a device-authentication key for this Relay connection with no registration of this link. `code` is `DEVICE_LINK_STORE_NOT_EMPTY`, and `retryable` is false. The link wrote nothing. | Link the device again with a new, empty store. The same store is refused again. |
-| [`HostedSignalProtocolRelayDeviceProvisioningError`](./api/classes/HostedSignalProtocolRelayDeviceProvisioningError.md) with the code `NOT_PRIMARY` | `linkHostedSignalProtocolRelayDevice` ran with the store of a device that is not device 1, or the Relay refused the link because the device that authorized it is not device 1. Only the primary device can link a device. `retryable` is false. | Call `linkHostedSignalProtocolRelayDevice` with the store of the primary device as `activeDeviceStorage`. The call removes the link state and keeps the identity records and the registration, so the next call sends the same registration ID. |
+| `DeviceRevokedError` | An account recovery or a device removal revoked this device. `code` is `DEVICE_REVOKED`, `status` is 403, and `retryable` is false. | Sign the user out of this device. The Relay refuses a registration with the revoked key, so a re-registration fails too. To join the account again with the same store, stop each client, call `resetRemovedDevice`, and then call `joinAccount`. |
+| `DeviceUnknownError` | The Relay has no device for the stored session. `code` is `NOT_FOUND`, `status` is 404, and `retryable` is false. The message is the Relay's own message. | Ask the user to confirm a re-registration of this device. Do not re-register without that confirmation. |
+| `DeviceLinkRequiredError` | The Relay refused a registration, because the account already has a device and no device of the account holds this device key. `code` is `DEVICE_LINK_REQUIRED`, `status` is 409, and `retryable` is false. The Relay registered no device. The error is a `RelayHttpError`. | Link this device from the primary device with `joinAccount` and `client.devices.approveLink`. On a Relay without the device link routes, link it with `linkDevice` from the primary device. Without the primary device, recover the account. The same registration is refused again. |
+| `DeviceLinkError` | `linkDevice` found state in the linked store that the link did not write: a group in the linked group store, or a device-authentication key for this Relay connection with no registration of this link. `code` is `DEVICE_LINK_STORE_NOT_EMPTY`, and `retryable` is false. The link wrote nothing. | Link the device again with a new, empty store. The same store is refused again. |
+| `DeviceProvisioningError` with the code `NOT_PRIMARY` | `linkDevice` ran with the store of a device that is not device 1, or the Relay refused the link because the device that authorized it is not device 1. Only the primary device can link a device. `retryable` is false. | Call `linkDevice` with the store of the primary device as `activeDeviceStorage`. The call removes the link state and keeps the identity records and the registration, so the next call sends the same registration ID. |
 
 `createHostedSignalProtocolClient` throws `HostedSignalProtocolRelayDeviceRevokedError`
 and `HostedSignalProtocolRelayDeviceUnknownError` when the stored session
@@ -527,28 +525,28 @@ A re-registration has these effects:
   the deletion. A new registration needs a cleared store and a different
   subject that has no account. To register the person again with a new
   account, see
-  [`deleteHostedSignalProtocolRelayAccount`](./api/functions/deleteHostedSignalProtocolRelayAccount.md).
+  `deleteAccount` (from `@open-e2ee/signal-protocol-sdk/relay`).
 
 <!-- doc-snippet:skip requires-existing-client -->
 ```typescript
 import {
-  HostedSignalProtocolRelayDeviceRevokedError,
-  HostedSignalProtocolRelayDeviceUnknownError,
-  createHostedSignalProtocolClient,
-} from '@open-e2ee/signal-protocol-sdk';
+  DeviceRevokedError,
+  DeviceUnknownError,
+  createRelayClient,
+} from '@open-e2ee/signal-protocol-sdk/relay';
 
 try {
-  signal = await createHostedSignalProtocolClient(options);
+  signal = await createRelayClient(options);
 } catch (error) {
-  if (error instanceof HostedSignalProtocolRelayDeviceRevokedError) {
+  if (error instanceof DeviceRevokedError) {
     signOutThisDevice();
   } else if (
-    error instanceof HostedSignalProtocolRelayDeviceUnknownError &&
+    error instanceof DeviceUnknownError &&
     (await confirmReregistration())
   ) {
-    signal = await createHostedSignalProtocolClient({
+    signal = await createRelayClient({
       ...options,
-      hosted: { ...options.hosted, assertionPurpose: 'reregister' },
+      relay: { ...options.relay, assertionPurpose: 'reregister' },
     });
   } else {
     throw error;
@@ -628,7 +626,7 @@ if (outcome.kind === 'refused') {
 
 A hosted client checks identities against the identity log of the Relay when
 the build pins the log keys of the Relay profile. A failed check gives a
-[`KeyTransparencyVerificationError`](./api/classes/KeyTransparencyVerificationError.md).
+`KeyTransparencyVerificationError` (from `@open-e2ee/signal-protocol-sdk/key-transparency`).
 It is not an `EncryptionError`, and no client method throws it. A background
 check gives it to the `onKeyTransparencyFailure` hook, in `event.error`.
 `checkContactKeyTransparency()` returns it in a `failure` result, in
@@ -742,7 +740,7 @@ The library provides a built-in retry utility:
 
 <!-- doc-snippet:skip requires-existing-client -->
 ```typescript
-import { withRetry } from '@open-e2ee/signal-protocol-sdk/utils/retry';
+import { withRetry } from '@open-e2ee/signal-protocol-sdk/client';
 
 await withRetry(
   async () => {
@@ -814,11 +812,11 @@ The library includes structured logging for errors:
 
 <!-- doc-snippet:skip requires-platform-adapters -->
 ```typescript
-import { DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 
-const signal = await DefaultSignalProtocolClient.create(userId, {
-  storage,
-  relay,
+const signal = await createSignalProtocolClient({
+  identity: { userId },
+  adapters: { storage, relay },
   logger: {
     debug: console.debug,
     info: console.info,

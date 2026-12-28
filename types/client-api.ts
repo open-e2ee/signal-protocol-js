@@ -223,7 +223,7 @@ export interface SignalProtocolClient {
    *
    * @example
    * ```typescript
-   * import { createGroupId } from '@open-e2ee/signal-protocol-sdk';
+   * import { createGroupId } from '@open-e2ee/signal-protocol-sdk/groups';
    *
    * // Send to group (use createGroupId helper)
    * await signal.send(createGroupId(groupId), content);
@@ -335,7 +335,7 @@ export interface SignalProtocolClient {
    * and only returns plaintext after streaming AEAD authentication succeeds.
    */
   downloadAttachment(
-    attachment: import('../media').MediaAttachmentPointer,
+    attachment: import('../attachments/types').MediaAttachmentPointer,
     options?: import('../client/contracts/types').AttachmentTransferOptions
   ): Promise<import('../client/contracts/types').DownloadedAttachment>;
 
@@ -346,7 +346,7 @@ export interface SignalProtocolClient {
    * app-owned local message rows and local media caches.
    */
   deleteRemoteAttachment(
-    attachment: import('../media').MediaAttachmentPointer,
+    attachment: import('../attachments/types').MediaAttachmentPointer,
     options?: Pick<import('../client/contracts/types').AttachmentTransferOptions, 'signal' | 'onProgress'>
   ): Promise<void>;
 

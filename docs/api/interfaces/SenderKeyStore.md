@@ -195,7 +195,7 @@ The message index to delete
 
 ### getAllSenderKeysForGroup()
 
-> **getAllSenderKeysForGroup**(`groupId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md)[]\>
+> **getAllSenderKeysForGroup**(`groupId`): `Promise`\<`SenderKeyState`[]\>
 
 Get all sender keys for a group (for admin operations).
 
@@ -207,13 +207,13 @@ Get all sender keys for a group (for admin operations).
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md)[]\>
+`Promise`\<`SenderKeyState`[]\>
 
 ***
 
 ### getSenderKey()
 
-> **getSenderKey**(`groupId`, `userId`, `deviceId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md) \| `null`\>
+> **getSenderKey**(`groupId`, `userId`, `deviceId`): `Promise`\<`SenderKeyState` \| `null`\>
 
 Retrieve sender key state for a group member device.
 
@@ -233,13 +233,13 @@ Retrieve sender key state for a group member device.
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md) \| `null`\>
+`Promise`\<`SenderKeyState` \| `null`\>
 
 ***
 
 ### getSenderKeyRecord()
 
-> **getSenderKeyRecord**(`groupId`, `userId`, `deviceId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md)[] \| `null`\>
+> **getSenderKeyRecord**(`groupId`, `userId`, `deviceId`): `Promise`\<`SenderKeyState`[] \| `null`\>
 
 Retrieve all sender key states (current + previous) for a group member device.
 
@@ -267,7 +267,7 @@ Device identifier
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md)[] \| `null`\>
+`Promise`\<`SenderKeyState`[] \| `null`\>
 
 Array of states, or null if none exist
 
@@ -387,7 +387,7 @@ Store sender key state for a group member device.
 
 ##### state
 
-[`SenderKeyState`](SenderKeyState.md)
+`SenderKeyState`
 
 #### Returns
 
@@ -431,7 +431,7 @@ Device identifier
 
 ##### states
 
-[`SenderKeyState`](SenderKeyState.md)[]
+`SenderKeyState`[]
 
 Array of states (current first, then previous, capped at MAX_SENDER_KEY_STATES)
 

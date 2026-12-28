@@ -9,16 +9,22 @@ import { bytesToBase64, sha256 } from '../../internal/crypto';
 import {
   createMediaAttachmentId,
   createMediaAttachmentPointer,
-  executeMediaAttachmentJob,
-  prepareMediaAttachmentUploadData,
   validateMediaAttachmentPolicy,
-  MediaAttachmentError,
-  MediaAttachmentErrorCode,
-  MediaAttachmentJobExecutionStatus,
-  MediaAttachmentJobOperation,
+} from '../../attachments/pointer';
+import {
+  executeMediaAttachmentJob,
   planMediaAttachmentCleanupJobs,
   planMediaAttachmentDownloadJob,
   planMediaAttachmentUploadJob,
+} from '../../attachments/jobs';
+import { prepareMediaAttachmentUploadData } from '../../attachments/lifecycle';
+import {
+  MediaAttachmentError,
+  MediaAttachmentErrorCode,
+} from '../../attachments/errors';
+import {
+  MediaAttachmentJobExecutionStatus,
+  MediaAttachmentJobOperation,
   type ExecuteMediaAttachmentJobOptions,
   type MediaAttachmentBackgroundJob,
   type MediaAttachmentJobExecutionResult,
@@ -26,9 +32,9 @@ import {
   type PlanMediaAttachmentCleanupJobsInput,
   type PlanMediaAttachmentDownloadJobInput,
   type PlanMediaAttachmentUploadJobInput,
-} from '../../media';
+} from '../../attachments/types';
 import { generateMediaAttachmentUploadRequestId } from '../../attachments/pointer';
-import { preparedUploadFingerprint, samePreparedUploadIntent } from '../../media/prepared-upload';
+import { preparedUploadFingerprint, samePreparedUploadIntent } from '../../attachments/prepared-upload';
 import { SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_METADATA_KEY, SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_JOBS_DEFAULT, SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_MAX_ATTEMPTS_DEFAULT, isRecord, normalizePointer, normalizeJobs, nextRetryTimestamp, normalizeLoadedLocalAttachment, uploadOptionsFromStoredUpload, preparedUploadMatchesQueue, localOnlyObjectStore, isStoredUpload, type StoredSignalProtocolClientMediaQueue, type SignalProtocolClientMediaQueueState, type StoredSignalProtocolClientMediaUpload, type StorageBackedSignalProtocolClientMediaOptions, type SignalProtocolClientLoadLocalAttachmentInput, type SignalProtocolClientLoadedLocalAttachment, type SignalProtocolClientSaveUploadedAttachmentInput, type SignalProtocolClientSaveDownloadedAttachmentInput, type SignalProtocolClientDeleteLocalAttachmentInput, type SignalProtocolClientSyncDeleteInput, type SignalProtocolClientMediaConfig, type SignalProtocolClientMediaOperationOptions, type SignalProtocolClientProcessPendingMediaOptions, type SignalProtocolClientMediaProcessResult, type SignalProtocolClientMediaUploadInput, type SignalProtocolClientMediaDownloadInput, type SignalProtocolClientMediaCleanupInput, type SignalProtocolClientMediaCompletedResult, type SignalProtocolClientMediaPendingResult, type SignalProtocolClientMediaSkippedResult, type SignalProtocolClientMediaFailedResult, type SignalProtocolClientMediaOperationResult, type SignalProtocolClientMediaUploadCompletedResult, type SignalProtocolClientMediaUploadResult, type SignalProtocolClientMediaDownloadNotNeededResult, type SignalProtocolClientMediaDownloadCompletedResult, type SignalProtocolClientMediaDownloadResult, type SignalProtocolClientMediaCleanupResult, type SignalProtocolClientMedia, type SignalProtocolClientMediaAbandonmentResult } from './media-jobs';
 
 

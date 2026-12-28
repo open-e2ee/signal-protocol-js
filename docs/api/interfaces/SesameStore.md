@@ -99,7 +99,7 @@ Get all user IDs with SESAME records.
 
 ### getDeviceRecord()
 
-> **getDeviceRecord**(`userId`, `deviceId`): `Promise`\<[`DeviceRecord`](DeviceRecord.md) \| `null`\>
+> **getDeviceRecord**(`userId`, `deviceId`): `Promise`\<`DeviceRecord` \| `null`\>
 
 Get device record for a specific user's device.
 
@@ -115,7 +115,7 @@ Get device record for a specific user's device.
 
 #### Returns
 
-`Promise`\<[`DeviceRecord`](DeviceRecord.md) \| `null`\>
+`Promise`\<`DeviceRecord` \| `null`\>
 
 ***
 
@@ -165,7 +165,7 @@ them with `isRemovedDevice`.
 
 ### getUserRecord()
 
-> **getUserRecord**(`userId`): `Promise`\<[`UserRecord`](UserRecord.md) \| `null`\>
+> **getUserRecord**(`userId`): `Promise`\<`UserRecord` \| `null`\>
 
 Get user record containing all devices for a user.
 
@@ -177,7 +177,7 @@ Get user record containing all devices for a user.
 
 #### Returns
 
-`Promise`\<[`UserRecord`](UserRecord.md) \| `null`\>
+`Promise`\<`UserRecord` \| `null`\>
 
 ***
 
@@ -199,7 +199,7 @@ Store device record.
 
 ##### record
 
-[`DeviceRecord`](DeviceRecord.md)
+`DeviceRecord`
 
 ##### options?
 
@@ -255,7 +255,7 @@ Store user record.
 
 ##### record
 
-[`UserRecord`](UserRecord.md)
+`UserRecord`
 
 #### Returns
 

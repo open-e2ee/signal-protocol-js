@@ -650,34 +650,6 @@ export interface ProtocolStrategyValidation {
 }
 
 /**
- * Validate protocol strategy configuration.
- *
- * @deprecated Removed in v16.0.0.
- */
-export function validateProtocolStrategy(
-  config?: ProtocolStrategyConfig
-): ProtocolStrategyValidation {
-  const warnings: string[] = [];
-  const errors: string[] = [];
-
-  if (!config) {
-    return { valid: true, warnings, errors };
-  }
-
-  if (config.sckaMode === 'direct') {
-    warnings.push(
-      'Direct SPQR SCKA is non-canonical; use it only for protocol tests or product-reviewed constraints.'
-    );
-  }
-
-  return {
-    valid: errors.length === 0,
-    warnings,
-    errors,
-  };
-}
-
-/**
  * Apply default values to protocol strategy configuration.
  */
 export function applyProtocolStrategyDefaults(

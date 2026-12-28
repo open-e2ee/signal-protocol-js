@@ -120,7 +120,7 @@ Serialized EncryptedGroup (opaque to server)
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 ZK auth credential for anonymous group access
 
@@ -308,7 +308,7 @@ Fetch changes with version > fromVersion
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 ZK auth credential for anonymous group access
 
@@ -339,7 +339,7 @@ verification. This response never includes member lists.
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 #### Returns
 
@@ -363,7 +363,7 @@ Get encrypted group state.
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 ZK auth credential for anonymous group access
 
@@ -640,7 +640,7 @@ Returns serialized endorsement response and expiration.
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 ZK auth presentation + group public params
 
@@ -877,7 +877,7 @@ Required independently for link-join submissions
 
 ##### authorization
 
-[`GroupAuthorization`](GroupAuthorization.md)
+`GroupAuthorization`
 
 ZK auth credential for anonymous group access
 

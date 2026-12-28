@@ -17,7 +17,7 @@ export const DEVICE_LINK_REQUIRED_CODE = 'DEVICE_LINK_REQUIRED';
 export class HostedSignalProtocolRelayDeviceLinkRequiredError extends HostedSignalProtocolRelayHttpError {
   public constructor(status: number, message: string) {
     super(status, DEVICE_LINK_REQUIRED_CODE, message, { retryable: false });
-    this.name = 'HostedSignalProtocolRelayDeviceLinkRequiredError';
+    this.name = 'DeviceLinkRequiredError';
   }
 }
 

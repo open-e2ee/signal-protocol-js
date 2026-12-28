@@ -12,9 +12,10 @@ subscribe to SDK state without duplicating effect cleanup.
 
 ## Setup
 
-Install the peers `react` 19.0.0 or later and `react-native` 0.83.6 or later.
-The entry loads both, also in a web app: the relay lifecycle and key rotation
-hooks read `AppState` from `react-native`.
+`@open-e2ee/signal-protocol-sdk/hooks` requires `react` 19.0.0 or later.
+`@open-e2ee/signal-protocol-sdk/hooks/react-native` additionally requires
+`react-native` 0.83.6 or later because `useRelayLifecycle` and `useKeyRotation`
+read `AppState` and `Platform` from `react-native`.
 
 ```sh
 npm install react react-native
@@ -22,22 +23,27 @@ npm install react react-native
 
 ## Usage
 
+<!-- doc-snippet:skip requires-external-context -->
 ```tsx
 import {
-  useSignalProtocolRelayConnectionState,
-  useSignalProtocolRelayLifecycle,
+  useRelayConnectionState,
   useSessionHealth,
-  type UseSignalProtocolRelayLifecycleOptions,
-  type UseSignalProtocolRelayConnectionStateOptions,
+  type UseRelayConnectionStateOptions,
   type UseSessionHealthOptions,
 } from "@open-e2ee/signal-protocol-sdk/hooks";
+import {
+  useKeyRotation,
+  useRelayLifecycle,
+  type UseRelayLifecycleOptions,
+} from "@open-e2ee/signal-protocol-sdk/hooks/react-native";
 
-function SignalLifecycle({ signal }: Pick<UseSignalProtocolRelayLifecycleOptions, "signal">) {
-  useSignalProtocolRelayLifecycle({ signal });
+function SignalLifecycle({ signal }: Pick<UseRelayLifecycleOptions, "signal">) {
+  useRelayLifecycle({ signal });
+  useKeyRotation({ signal });
   return null;
 }
 
-function OwnConnectionDot({ signal }: Pick<UseSignalProtocolRelayConnectionStateOptions, "signal">) {
+function OwnConnectionDot({ signal }: Pick<UseRelayConnectionStateOptions, "signal">) {
   const { state } = useSignalProtocolRelayConnectionState({ signal });
   return <Dot online={state === "connected"} />;
 }

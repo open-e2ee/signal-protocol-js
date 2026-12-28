@@ -56,9 +56,6 @@ const RESERVED_ASSERTION_CLAIMS = new Set([
 
 export type RelayIdentityProfileName = keyof typeof MANAGED_SIGNAL_RELAY_PROFILES;
 
-/** @deprecated Use {@link RelayIdentityProfileName}. Removed in v16.0.0. */
-export type ManagedSignalRelayProfileName = RelayIdentityProfileName;
-
 export type IdentityAssertionPurpose = 'register' | 'recover' | 'refresh';
 export type IdentityAssertionAssurance = 'normal' | 'recent' | 'step-up';
 

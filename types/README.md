@@ -14,13 +14,13 @@ contracts they validate.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import type {
-  SignalProtocolLocalStore,
-  SignalProtocolClient,
-  SignalProtocolConfig,
+import {
+  ProtocolAddress,
+  asBase64,
+  type SignalProtocolLocalStore,
+  type SignalProtocolClient,
+  type SignalProtocolConfig,
 } from "@open-e2ee/signal-protocol-sdk/types";
-import { ProtocolAddress } from "@open-e2ee/signal-protocol-sdk/types/address";
-import { asBase64 } from "@open-e2ee/signal-protocol-sdk/types/utils";
 
 const address = ProtocolAddress.create("bob", 1);
 const encodedKey = asBase64(valueFromValidatedStorage);

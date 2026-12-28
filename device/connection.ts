@@ -16,7 +16,7 @@ import type {
   RetryConfig,
   SignalProtocolRelayConfig,
 } from './types';
-import { DEFAULT_RETRY_CONFIG, LEGACY_TRANSFER_PROTOCOL_VERSION, TRANSFER_PROTOCOL_VERSION } from './types';
+import { DEFAULT_RETRY_CONFIG, TRANSFER_PROTOCOL_VERSION } from './types';
 import {
   bytesToHex,
   constantTimeEqual,
@@ -249,32 +249,22 @@ export class SignalProtocolRelayConnection implements LocalConnection {
           // (binding senderPublicKey and encryptedBackup) before completing the channel.
           if (this.config.transferKeyPair) {
             const packetVersion = packet.protocolVersion;
-            const useLegacy =
-              (packetVersion === undefined ||
-                packetVersion === LEGACY_TRANSFER_PROTOCOL_VERSION) &&
-              this.config.allowInsecureLegacyV1 === true;
             const keys = await deriveTransferKeys(
               this.config.transferKeyPair.privateKey,
               packet.senderPublicKey,
-              useLegacy
-                ? {
-                    protocolVersion: LEGACY_TRANSFER_PROTOCOL_VERSION,
-                    allowInsecureLegacyV1: true,
-                  }
-                : {
-                    secret: this.config.transferKeyPair.secret,
-                    senderPublicKey: packet.senderPublicKey,
-                    receiverPublicKey: this.config.transferKeyPair.publicKey,
-                    protocolVersion: packetVersion ?? TRANSFER_PROTOCOL_VERSION,
-                  },
+              {
+                secret: this.config.transferKeyPair.secret,
+                senderPublicKey: packet.senderPublicKey,
+                receiverPublicKey: this.config.transferKeyPair.publicKey,
+                protocolVersion: packetVersion ?? TRANSFER_PROTOCOL_VERSION,
+              },
               this.logger
             );
             try {
               verifyTransferPacket(
                 packet,
                 this.config.transferKeyPair.publicKey,
-                keys.authenticationKey,
-                { allowInsecureLegacyV1: this.config.allowInsecureLegacyV1 }
+                keys.authenticationKey
               );
             } finally {
               secureZeroBytes(keys.encryptionKey);

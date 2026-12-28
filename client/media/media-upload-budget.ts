@@ -1,4 +1,4 @@
-import { preparedUploadCiphertextSize } from "../../media/prepared-upload";
+import { preparedUploadCiphertextSize } from "../../attachments/prepared-upload";
 
 /** @internal The queue reserves ciphertext bytes before loading a draft or contacting a broker. */
 export function queuedUploadBytes(uploads: Record<string, unknown>): number {

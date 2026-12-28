@@ -279,7 +279,6 @@ export class GroupManager {
         this.profileKeyCredentialPublicKey,
         response,
         requestContext,
-        response.redemptionTime,
         Math.floor(Date.now() / 1000)
       );
       this.cachedProfileKeyCredential = { redemptionTime: response.redemptionTime, credential: next };

@@ -44,7 +44,7 @@ const advancedSignalProtocol = await DefaultSignalProtocolClient.create(userId, 
 
 ### aci?
 
-> `optional` **aci?**: [`ServiceId`](ServiceId.md)
+> `optional` **aci?**: `ServiceId`
 
 This account's ACI for Group System credential presentation.
 
@@ -224,7 +224,7 @@ throws there counts as blocked.
 
 ###### groupId
 
-[`GroupId`](../type-aliases/GroupId.md)
+`GroupId`
 
 ##### Returns
 
@@ -306,13 +306,13 @@ Resolve a verified immutable authority before each group operation.
 
 #### server?
 
-> `optional` **server?**: [`GroupServer`](GroupServer.md)
+> `optional` **server?**: `GroupServer`
 
 Override `relay.groupServer.server` for a custom deployment.
 
 #### store?
 
-> `optional` **store?**: [`GroupStateStore`](GroupStateStore.md)
+> `optional` **store?**: `GroupStateStore`
 
 Override the SDK local storage adapter for group state.
 
@@ -530,7 +530,7 @@ https://signal.org/docs/specifications/pqxdh/#publishing-keys
 
 ### media?
 
-> `optional` **media?**: [`SignalProtocolClientMediaConfig`](SignalProtocolClientMediaConfig.md)
+> `optional` **media?**: `SignalProtocolClientMediaConfig`
 
 App-owned media lifecycle callbacks for the SignalProtocolClient media queue.
 
@@ -663,7 +663,7 @@ const signal = await createSignalProtocolClient({
 
 ### pni?
 
-> `optional` **pni?**: [`ServiceId`](ServiceId.md)
+> `optional` **pni?**: `ServiceId`
 
 This account's optional PNI for Group System credential presentation.
 

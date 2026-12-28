@@ -59,7 +59,7 @@ export class HostedSignalProtocolRelayDeviceProvisioningError extends Error {
   ) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.code = code;
-    this.name = "HostedSignalProtocolRelayDeviceProvisioningError";
+    this.name = 'DeviceProvisioningError';
     copySignalProtocolRelayResponseReference(this, options?.cause);
   }
 }

@@ -30,7 +30,7 @@ import {
 import type { Base64 } from '../../types/utils';
 import * as CryptoUtils from '../../internal/crypto';
 import { generateCompositeSafetyNumber } from '../../safety';
-import { withRetry } from '../../utils/retry';
+import { withRetry } from '../../internal/retry';
 import { withSessionLock, withSessionLocksOfUser } from '../../internal/session/record-locks';
 
 /**

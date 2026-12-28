@@ -38,8 +38,8 @@ For the current package version and release notes, see
 | Protocol algorithms     | [internal/protocol/](./internal/protocol/)                                                                                                                             | PQXDH, Double Ratchet, SPQR, sender keys, sealed sender, ZK helpers                                        |
 | Crypto foundation       | [internal/crypto/](./internal/crypto/)                                                                                                                                 | X25519, Ed25519, ML-KEM, AES, HKDF, padding                                                                                |
 | Key model               | [keys/](./keys/)                                                                                                                                                       | Key generation, branded key types, identity type helpers                                                                   |
-| Public feature surfaces | [blocking/](./blocking/), [groups/](./groups/), [media/](./media/), [profile/](./profile/), [sealed-sender/](./sealed-sender/), [username/](./username/), [zk/](./zk/) | App-facing helpers that compose protocol, media, or account-state behavior without joining the inward dependency hierarchy |
-| Public utility surfaces | [encoding/](./encoding/), [files/](./files/), [hooks/](./hooks/), [utils/](./utils/), `logger.ts`, `server-clock.ts`, `versions.ts`                                    | Stable helpers, React hooks, logging, clock estimation, version metadata, and file/encoding utilities                      |
+| Public feature surfaces | [attachments/](./attachments/), [blocking/](./blocking/), [groups/](./groups/), [profile/](./profile/), [relay/](./relay/), [sealed-sender/](./sealed-sender/), [username/](./username/), [zk/](./zk/) | App-facing helpers that compose protocol, attachment, Relay, or account-state behavior without joining the inward dependency hierarchy |
+| Public utility surfaces | [encoding/](./encoding/), [hooks/](./hooks/), `logger.ts`, `versions.ts`                                    | Stable helpers, React hooks, logging, version metadata, and encoding utilities                      |
 | Local adapters          | [local/](./local/)                                                                                                                                                     | Local protocol stores and secret vault integrations                                                                        |
 | Remote adapters         | [remote/](./remote/)                                                                                                                                                   | Relay and object-store ports plus hosted, R2, and S3 client adapters                                                           |
 | Device features         | [device/](./device/)                                                                                                                                                   | Device IDs, linked-device lifecycle and transfer                                                                           |
@@ -77,7 +77,7 @@ Platform and backend integrations are explicit subpaths such as:
 - `@open-e2ee/signal-protocol-sdk/local/store/memory`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/convex-r2`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/s3`
-- `@open-e2ee/signal-protocol-sdk/client/compose`
+- `@open-e2ee/signal-protocol-sdk/client`
 - `@open-e2ee/signal-protocol-sdk/device`
 - `@open-e2ee/signal-protocol-sdk/types`
 

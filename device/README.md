@@ -27,9 +27,9 @@ separate operations do that work:
   The primary device scans the code and calls
   `approveHostedSignalProtocolRelayDeviceLink()`. Show a confirmation screen
   on the primary device before it approves. See
-  [`joinHostedSignalProtocolRelayAccount()`](../docs/api/functions/joinHostedSignalProtocolRelayAccount.md)
+  `joinAccount()` from `@open-e2ee/signal-protocol-sdk/relay`
   and
-  [`approveHostedSignalProtocolRelayDeviceLink()`](../docs/api/functions/approveHostedSignalProtocolRelayDeviceLink.md).
+  `client.devices.approveLink()`.
 
   Private keys can move between the devices of one user. They move only
   inside an end-to-end encrypted envelope. The envelope uses hybrid X25519 and
@@ -41,13 +41,13 @@ The primary device removes a linked device with
 Removal is a Relay revocation only. The removed device keeps the account
 identity key pair and the group master keys that it had. For a lost or stolen
 device, run an account recovery. See
-[`removeHostedSignalProtocolRelayDevice()`](../docs/api/functions/removeHostedSignalProtocolRelayDevice.md).
+`client.devices.remove()`.
 
 The new device names itself with `hosted.deviceName` at the join. The primary
 device renames any device with `renameHostedSignalProtocolRelayDevice()`, and a
 linked device renames only itself. The SDK encrypts each name to the account
 identity key. See
-[`renameHostedSignalProtocolRelayDevice()`](../docs/api/functions/renameHostedSignalProtocolRelayDevice.md).
+`client.devices.rename()`.
 
 The primary device uses ID `1`. The backend allocates linked device IDs from
 `2` through `5`. A client must not choose its own linked-device ID.
@@ -80,7 +80,7 @@ The lifecycle core is available from:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { DeviceLifecycleManager } from "@open-e2ee/signal-protocol-sdk/device/lifecycle";
+import { DeviceLifecycleManager } from "@open-e2ee/signal-protocol-sdk/device";
 import { getDeviceLifecyclePlatform } from "@open-e2ee/signal-protocol-sdk/device/expo";
 import { ExpoSecureStoreSignalProtocolSecretVault } from "@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store";
 
@@ -108,7 +108,7 @@ functions and for placing initialization in its own startup lifecycle.
 import {
   getDeviceId,
   preloadDeviceId,
-} from "@open-e2ee/signal-protocol-sdk/device/device-id";
+} from "@open-e2ee/signal-protocol-sdk/device";
 
 await preloadDeviceId(secretVault);
 const deviceId = await getDeviceId(secretVault);
@@ -129,10 +129,10 @@ Relay account:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { linkHostedSignalProtocolRelayDevice } from "@open-e2ee/signal-protocol-sdk";
+import { linkDevice } from "@open-e2ee/signal-protocol-sdk/relay";
 
 const signalRelayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL!;
-const client = await linkHostedSignalProtocolRelayDevice({
+const client = await linkDevice({
   adapters: { storage: linkedStorage },
   activeDeviceStorage,
   hosted: { relayUrl: signalRelayUrl },
@@ -223,15 +223,10 @@ pairing `secret`. Both devices bind `senderPublicKey || receiverPublicKey || sec
 into HKDF, authenticate the transfer packet with `authenticateTransferPacket()`
 / `verifyTransferPacket()`, and bind backup metadata with AES-256-GCM AAD.
 
-**Upgrade the old device first.** A device running `15.3.0` or earlier only
-speaks unauthenticated Transfer Protocol v1 and rejects v2 QR codes. Upgrade
-both devices to `15.3.1+` before transferring. When an old device cannot be
-upgraded first, an application may explicitly pass `{ allowInsecureLegacyV1: true }`
-to `generateTransferQRCode()` / `prepareNewDeviceTransfer()`,
-`verifyTransferQRCode()`, `deriveTransferKeys()`, `encryptBackup()`,
-`decryptBackup()`, and `verifyTransferPacket()`. There is never an automatic
-fallback to v1 after a v2 authentication failure, and `allowInsecureLegacyV1`
-is removed in `v16.0.0`.
+**Upgrade both devices to `15.3.1+` before transferring.** Legacy unauthenticated
+Transfer Protocol v1 (and the temporary `15.x` `allowInsecureLegacyV1` opt-in)
+were removed in `v16.0.0`. Devices running `15.3.0` or earlier receive a clear
+upgrade-required error and must upgrade before transferring.
 
 The application owns transport selection, peer confirmation, progress UI,
 interruption recovery, and wiping old-device state after a successful

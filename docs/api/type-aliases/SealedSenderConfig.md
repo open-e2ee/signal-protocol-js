@@ -6,6 +6,6 @@
 
 # Type Alias: SealedSenderConfig
 
-> **SealedSenderConfig** = [`SelfHostedSealedSenderConfig`](../interfaces/SelfHostedSealedSenderConfig.md) \| [`HostedSealedSenderConfig`](../interfaces/HostedSealedSenderConfig.md)
+> **SealedSenderConfig** = [`SelfHostedSealedSenderConfig`](../interfaces/SelfHostedSealedSenderConfig.md) \| `HostedSealedSenderConfig`
 
 Sealed-sender trust configuration. Hosted and self-hosted roots cannot mix.

@@ -21,11 +21,11 @@ Most recent full run on 2026-12-28:
 | | |
 |---|---|
 | Test modules | 677 |
-| Test cases | 13,776 |
-| Passed | 13,772 |
+| Test cases | 13,775 |
+| Passed | 13,771 |
 | Skipped | 4 |
 | Failed | 0 |
-| Wall time | 158 s |
+| Wall time | 180 s |
 
 The total counts test cases. One test case can contain several assertions. Separate commands run the longer performance and endurance checks.
 

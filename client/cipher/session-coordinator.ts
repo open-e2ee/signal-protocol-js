@@ -31,7 +31,7 @@ import {
 } from '../../internal/session/session-trust';
 import {
   withRetry,
-} from '../../utils/retry';
+} from '../../internal/retry';
 import {
   acquireUntilStopped,
   SignalProtocolRelayWorkStopped,

@@ -12,7 +12,7 @@ import {
   validateSenderCertificate,
 } from '../../internal/protocol/sealed-sender';
 import type { SignalProtocolRelayServer } from '../../remote/signal-relay/types';
-import { estimateServerTimestamp } from '../../server-clock';
+import { estimateServerTimestamp } from '../../internal/server-clock';
 import {
   EncryptionError,
   EncryptionErrorCode,

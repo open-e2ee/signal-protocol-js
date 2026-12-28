@@ -33,7 +33,8 @@ const quickStart = existsSync(privateRoundTrip)
   ? readFileSync(privateRoundTrip, 'utf8')
   : `
 import assert from 'node:assert/strict';
-import { keys, createDefaultSignalProtocolContentAdapter, hostedSignalProtocolRelaySandboxIdentity } from '@open-e2ee/signal-protocol-sdk';
+import { keys, createDefaultSignalProtocolContentAdapter } from '@open-e2ee/signal-protocol-sdk';
+import { sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { inMemoryStore } from '@open-e2ee/signal-protocol-sdk/local/store/memory';
 import { deriveGroupSecretParams, encryptBlob, decryptBlob } from '@open-e2ee/signal-protocol-sdk/zk/groups';
 const identity = await keys.generateIdentityKeyPair();
@@ -44,7 +45,7 @@ const ciphertext = encryptBlob(group, crypto.getRandomValues(new Uint8Array(32))
 assert.deepEqual(decryptBlob(group, ciphertext), plaintext);
 const content = createDefaultSignalProtocolContentAdapter();
 assert.ok(content.serializeDataMessage({ body: 'client crypto', timestamp: 1 }).length > 0);
-const assertion = await hostedSignalProtocolRelaySandboxIdentity(inMemoryStore())({
+const assertion = await sandboxIdentity(inMemoryStore())({
   environment: 'sandbox',
   publishableKey: 'csp-smoke-key',
   purpose: 'register',

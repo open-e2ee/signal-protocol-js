@@ -6,8 +6,6 @@
  *
  * This module is package-local on purpose. The Signal Protocol package must not
  * depend on the app retry layer.
-  *
- * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
  */
 
 import { EncryptionErrorCode } from '../types';

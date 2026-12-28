@@ -357,7 +357,7 @@ Set the final state of a resend job. With no job, nothing is written.
 
 ##### state
 
-`"abandoned"` \| `"posted"`
+`"posted"` \| `"abandoned"`
 
 #### Returns
 
@@ -911,7 +911,7 @@ Used for cleanup and debugging.
 
 ### getAllSenderKeysForGroup()
 
-> **getAllSenderKeysForGroup**(`groupId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md)[]\>
+> **getAllSenderKeysForGroup**(`groupId`): `Promise`\<`SenderKeyState`[]\>
 
 Get all sender keys for a group (for admin operations).
 
@@ -923,7 +923,7 @@ Get all sender keys for a group (for admin operations).
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md)[]\>
+`Promise`\<`SenderKeyState`[]\>
 
 #### Inherited from
 
@@ -993,7 +993,7 @@ Get detailed statistics about stored data.
 
 ### getDeviceRecord()
 
-> **getDeviceRecord**(`userId`, `deviceId`): `Promise`\<[`DeviceRecord`](DeviceRecord.md) \| `null`\>
+> **getDeviceRecord**(`userId`, `deviceId`): `Promise`\<`DeviceRecord` \| `null`\>
 
 Get device record for a specific user's device.
 
@@ -1009,7 +1009,7 @@ Get device record for a specific user's device.
 
 #### Returns
 
-`Promise`\<[`DeviceRecord`](DeviceRecord.md) \| `null`\>
+`Promise`\<`DeviceRecord` \| `null`\>
 
 #### Inherited from
 
@@ -1432,7 +1432,7 @@ One resend job, or null.
 
 ### getSenderKey()
 
-> **getSenderKey**(`groupId`, `userId`, `deviceId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md) \| `null`\>
+> **getSenderKey**(`groupId`, `userId`, `deviceId`): `Promise`\<`SenderKeyState` \| `null`\>
 
 Retrieve sender key state for a group member device.
 
@@ -1452,7 +1452,7 @@ Retrieve sender key state for a group member device.
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md) \| `null`\>
+`Promise`\<`SenderKeyState` \| `null`\>
 
 #### Inherited from
 
@@ -1462,7 +1462,7 @@ Retrieve sender key state for a group member device.
 
 ### getSenderKeyRecord()
 
-> **getSenderKeyRecord**(`groupId`, `userId`, `deviceId`): `Promise`\<[`SenderKeyState`](SenderKeyState.md)[] \| `null`\>
+> **getSenderKeyRecord**(`groupId`, `userId`, `deviceId`): `Promise`\<`SenderKeyState`[] \| `null`\>
 
 Retrieve all sender key states (current + previous) for a group member device.
 
@@ -1490,7 +1490,7 @@ Device identifier
 
 #### Returns
 
-`Promise`\<[`SenderKeyState`](SenderKeyState.md)[] \| `null`\>
+`Promise`\<`SenderKeyState`[] \| `null`\>
 
 Array of states, or null if none exist
 
@@ -1696,7 +1696,7 @@ Message key or null if not found/expired
 
 ### getUserRecord()
 
-> **getUserRecord**(`userId`): `Promise`\<[`UserRecord`](UserRecord.md) \| `null`\>
+> **getUserRecord**(`userId`): `Promise`\<`UserRecord` \| `null`\>
 
 Get user record containing all devices for a user.
 
@@ -1708,7 +1708,7 @@ Get user record containing all devices for a user.
 
 #### Returns
 
-`Promise`\<[`UserRecord`](UserRecord.md) \| `null`\>
+`Promise`\<`UserRecord` \| `null`\>
 
 #### Inherited from
 
@@ -2393,7 +2393,7 @@ Store device record.
 
 ##### record
 
-[`DeviceRecord`](DeviceRecord.md)
+`DeviceRecord`
 
 ##### options?
 
@@ -2513,7 +2513,7 @@ Store user record.
 
 ##### record
 
-[`UserRecord`](UserRecord.md)
+`UserRecord`
 
 #### Returns
 
@@ -2753,7 +2753,7 @@ Store sender key state for a group member device.
 
 ##### state
 
-[`SenderKeyState`](SenderKeyState.md)
+`SenderKeyState`
 
 #### Returns
 
@@ -2801,7 +2801,7 @@ Device identifier
 
 ##### states
 
-[`SenderKeyState`](SenderKeyState.md)[]
+`SenderKeyState`[]
 
 Array of states (current first, then previous, capped at MAX_SENDER_KEY_STATES)
 

@@ -52,7 +52,7 @@ export class HostedSignalProtocolRelayAccountDeletionError extends Error {
       DELETION_PREFLIGHT_PENDING:
         'The store retains an account deletion that the SDK has not submitted. Continue it with deleteHostedSignalProtocolRelayAccount',
     }[code]);
-    this.name = 'HostedSignalProtocolRelayAccountDeletionError';
+    this.name = 'AccountDeletionError';
   }
 }
 

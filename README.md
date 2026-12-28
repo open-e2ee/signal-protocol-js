@@ -53,7 +53,7 @@ The relay never needs message plaintext or device private keys.
 
 The OpenE2EE Signal Protocol SDK implements a versioned profile of the published Signal Protocol specifications. It is not affiliated with Signal Messenger and is **not wire-compatible with Signal Messenger or libsignal**. Messages, identities, and safety numbers do not interoperate. See the [notice](./NOTICE) and [documented deviations](./docs/DEVIATIONS.md).
 
-Version `15.5.x`. Public APIs and persisted formats follow semantic versioning.
+Version `16.0.x`. Public APIs and persisted formats follow semantic versioning. See the [v16.0.0 migration guide](./docs/MIGRATING_V16.md) when upgrading from `15.x`.
 
 ## Install
 

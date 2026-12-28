@@ -53,28 +53,15 @@ export interface TransferQRCode {
 }
 
 /**
- * Protocol options for device transfer interop.
+ * Transcript and out-of-band secret context for Transfer Protocol v2 key derivation.
  */
-export interface TransferProtocolOptions {
-  /**
-   * Explicitly opt into legacy unauthenticated Transfer Protocol v1 for
-   * interop with an un-upgraded 15.3.0 device. Disabled by default and never
-   * triggered as an automatic fallback after a v2 authentication failure.
-   * Removed in v16.0.0.
-   */
-  allowInsecureLegacyV1?: boolean;
-}
-
-/**
- * Transcript and out-of-band secret context for transfer key derivation.
- */
-export interface TransferKeyDerivationContext extends TransferProtocolOptions {
-  /** Out-of-band 32-byte pairing secret from the QR code (Base64). Required in v2. */
-  secret?: string;
-  /** Old (sending) device's ephemeral X25519 public key (Base64). Required in v2. */
-  senderPublicKey?: string;
-  /** New (receiving) device's ephemeral X25519 public key (Base64). Required in v2. */
-  receiverPublicKey?: string;
+export interface TransferKeyDerivationContext {
+  /** Out-of-band 32-byte pairing secret from the QR code (Base64). */
+  secret: string;
+  /** Old (sending) device's ephemeral X25519 public key (Base64). */
+  senderPublicKey: string;
+  /** New (receiving) device's ephemeral X25519 public key (Base64). */
+  receiverPublicKey: string;
   /** Transfer protocol version (defaults to TRANSFER_PROTOCOL_VERSION = 2). */
   protocolVersion?: number;
 }
@@ -311,11 +298,6 @@ export interface SignalProtocolRelayConfig extends ConnectionConfig {
    * the channel complete.
    */
   transferKeyPair?: TransferKeyPair;
-  /**
-   * Explicitly allow unauthenticated legacy v1 packets when `transferKeyPair`
-   * is supplied on a receiver connection. Disabled by default.
-   */
-  allowInsecureLegacyV1?: boolean;
 }
 
 // ============================================================================
@@ -341,11 +323,6 @@ export const QR_CODE_MAX_AGE = 5 * 60 * 1000;
  * Maximum age of a device transfer backup (15 minutes)
  */
 export const BACKUP_MAX_AGE = 15 * 60 * 1000;
-
-/**
- * Legacy unauthenticated transfer protocol version (opt-in only in 15.x; removed in v16.0.0)
- */
-export const LEGACY_TRANSFER_PROTOCOL_VERSION = 1;
 
 /**
  * Transfer protocol version (distinct from BACKUP_FORMAT_VERSION)

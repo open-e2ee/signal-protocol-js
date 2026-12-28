@@ -43,17 +43,15 @@ returns the provider token instead.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 import { expoStore } from "@open-e2ee/signal-protocol-sdk/local/store/expo";
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: {
-    // Expo storage owns this device's private keys and session state.
-    storage: await expoStore(),
-  },
-  hosted: {
+const signal = await createRelayClient({
+  // Expo storage owns this device's private keys and session state.
+  storage: await expoStore(),
+  relay: {
     // The environment-scoped connection URL from the OpenE2EE console.
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // Returns a short-lived signed assertion for the signed-in user.
     getIdentityAssertion,
   },
@@ -111,12 +109,11 @@ developer-facing protocol config:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { DefaultSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
 
-const signal = await DefaultSignalProtocolClient.create(userId, {
-  // Low-level creation uses the same storage, Relay, and protocol concepts.
-  storage,
-  relay,
+const signal = await createSignalProtocolClient({
+  identity: { userId },
+  adapters: { storage, relay },
   protocol: { postQuantum: "required", braid: "required" },
 });
 ```

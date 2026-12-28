@@ -1205,51 +1205,12 @@ export class StaleDeviceListError extends SesameError {
 }
 
 /**
- * Thrown when a session expired and no longer works
- *
- * @deprecated Removed in v16.0.0.
- */
-export class SessionExpiredError extends SesameError {
-  constructor(sessionId: SessionID, age: number, threshold: number) {
-    super(
-      `Session ${sessionId} expired: age=${age}ms, threshold=${threshold}ms`,
-      'SESSION_EXPIRED'
-    );
-    this.name = 'SessionExpiredError';
-  }
-}
-
-/**
  * Thrown when a device record is not found
  */
 export class SesameDeviceNotFoundError extends SesameError {
   constructor(message: string) {
     super(message, 'DEVICE_NOT_FOUND');
     this.name = 'SesameDeviceNotFoundError';
-  }
-}
-
-/**
- * Thrown when a session record is not found
- *
- * @deprecated Removed in v16.0.0.
- */
-export class SesameSessionNotFoundError extends SesameError {
-  constructor(message: string) {
-    super(message, 'SESSION_NOT_FOUND');
-    this.name = 'SesameSessionNotFoundError';
-  }
-}
-
-/**
- * Thrown when message decryption fails
- *
- * @deprecated Removed in v16.0.0.
- */
-export class SesameDecryptionError extends SesameError {
-  constructor(message: string) {
-    super(message, 'DECRYPTION_ERROR');
-    this.name = 'SesameDecryptionError';
   }
 }
 

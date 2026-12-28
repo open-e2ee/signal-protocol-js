@@ -83,9 +83,9 @@ the primary device before it approves.
 
 The link token expires after 10 minutes, and an account has at most 5 devices.
 SDK 14.6.0 and later ship these calls. See
-[`joinHostedSignalProtocolRelayAccount()`](./api/functions/joinHostedSignalProtocolRelayAccount.md)
+`joinAccount()` (from `@open-e2ee/signal-protocol-sdk/relay`)
 and
-[`approveHostedSignalProtocolRelayDeviceLink()`](./api/functions/approveHostedSignalProtocolRelayDeviceLink.md).
+`client.devices.approveLink()`.
 
 Private keys can move between the devices of one user. They move only inside an
 end-to-end encrypted envelope.
@@ -101,18 +101,18 @@ Retry with the same stores to retain the original operation and prekeys.
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
 import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from "@open-e2ee/signal-protocol-sdk";
+  createRelayClient,
+  sandboxIdentity,
+} from "@open-e2ee/signal-protocol-sdk/relay";
 import { expoStore } from "@open-e2ee/signal-protocol-sdk/local/store/expo";
 
 const storage = await expoStore();
-const signal = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+const signal = await createRelayClient({
+  storage,
+  relay: {
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // Sandbox only. Select the Production identity mode explicitly.
-    getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+    getIdentityAssertion: sandboxIdentity(storage),
   },
 });
 ```
@@ -218,14 +218,12 @@ save attachment references and downloaded bytes.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient, media } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 
 const signalRelayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL!;
-const signal = await createHostedSignalProtocolClient({
-  hosted: { relayUrl: signalRelayUrl, getIdentityAssertion },
-  adapters: {
-    storage,
-  },
+const signal = await createRelayClient({
+  storage,
+  relay: { url: signalRelayUrl, getIdentityAssertion },
   media: {
     preparedUploads: appPreparedUploads,
     maxPreparedUploadBytes: appUploadBudgetBytes,

@@ -226,7 +226,6 @@ export interface ProfileKeyCredentialPresentation {
  * @param publicKey - The server's profile key credential public key
  * @param response - The issuance response from the server
  * @param requestContext - Client-only ACI, profile key, request, and blinding state
- * @param redemptionTime - Day-aligned epoch timestamp (must match the response)
  * @param currentTime - Current time in epoch seconds, used for 1-7 day window validation
  * @returns The verified credential for storage and later presentation
  * @throws {VerificationFailure} If the issuance proof is invalid
@@ -237,14 +236,12 @@ export function receiveProfileKeyCredential(
   publicKey: CredentialPublicKey,
   response: ExpiringProfileKeyCredentialResponse,
   requestContext: ProfileKeyCredentialRequestContext,
-  redemptionTime: number,
   currentTime: number
 ): ExpiringProfileKeyCredential {
+  const { redemptionTime } = response;
   if (
     !Number.isSafeInteger(redemptionTime) ||
-    !Number.isSafeInteger(response.redemptionTime) ||
     !Number.isSafeInteger(currentTime) ||
-    response.redemptionTime !== redemptionTime ||
     redemptionTime % SECONDS_PER_DAY !== 0
   ) {
     throw new VerificationFailure();

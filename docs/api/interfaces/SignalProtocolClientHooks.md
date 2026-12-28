@@ -255,7 +255,7 @@ starts.
 
 ##### groupId
 
-[`GroupId`](../type-aliases/GroupId.md)
+`GroupId`
 
 The group whose status changed
 
@@ -636,7 +636,7 @@ change the send result. The client logs the error.
 
 ##### error
 
-[`SignalProtocolRelayProtocolError`](../classes/SignalProtocolRelayProtocolError.md)
+`SignalProtocolRelayProtocolError`
 
 The protocol error of the send
 

@@ -20,9 +20,8 @@ It also defines the vocabulary the rest of the documentation assumes.
   provider assertion or registers a replacement.
 - `createSignalProtocolClient()` from the package root composes an
   application-owned client transport and returns a `SignalProtocolClient`.
-- Root aliases `createHostedSignalProtocolClient()`,
-  `resumeHostedSignalProtocolClient()`, and `DefaultSignalProtocolClient` remain
-  available as `@deprecated` exports in `15.x` and are removed in `v16.0.0`.
+- See [Migrating to v16.0.0](./MIGRATING_V16.md) for the list of legacy root
+  exports and subpaths retired in `v16.0.0`.
 - Every client requires `storage`, which owns local encryption state for one
   user/device.
 - `relay` is optional for local development. Real messaging apps use it for
@@ -80,49 +79,31 @@ issuers remain outside the published SDK.
 
 ## Integration subpaths
 
-The `15.5.0` public package exposes 61 integration subpaths (63 `exports` entries
-including `.` and `./package.json`). Subpaths marked `(deprecated in 15.x; removed
-in v16.0.0)` remain available during `15.x` with their symbols consolidated onto
-the canonical replacement subpaths.
+The `16.0.0` public package exposes 40 integration subpaths (42 `exports` entries
+including `.` and `./package.json`).
 
 - `@open-e2ee/signal-protocol-sdk/relay`
 - `@open-e2ee/signal-protocol-sdk/attachments`
 - `@open-e2ee/signal-protocol-sdk/remote/signal-relay`
-- `@open-e2ee/signal-protocol-sdk/remote/signal-relay/types` (deprecated in 15.x; import from `/remote/signal-relay`)
 - `@open-e2ee/signal-protocol-sdk/remote/object-store`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/convex-r2`
 - `@open-e2ee/signal-protocol-sdk/remote/object-store/s3`
 - `@open-e2ee/signal-protocol-sdk/client`
-- `@open-e2ee/signal-protocol-sdk/client/config` (deprecated in 15.x; import from `/client`)
-- `@open-e2ee/signal-protocol-sdk/client/compose` (deprecated in 15.x; import from `/client`)
-- `@open-e2ee/signal-protocol-sdk/client/constants` (deprecated in 15.x; import from `/client`)
-- `@open-e2ee/signal-protocol-sdk/client/endorsement-manager` (deprecated in 15.x; import from `/client`)
-- `@open-e2ee/signal-protocol-sdk/client/headless` (deprecated in 15.x; import from `/client`)
-- `@open-e2ee/signal-protocol-sdk/client/types` (deprecated in 15.x; import from `/client`)
 - `@open-e2ee/signal-protocol-sdk/device`
-- `@open-e2ee/signal-protocol-sdk/device/constants` (deprecated in 15.x; import from `/device`)
-- `@open-e2ee/signal-protocol-sdk/device/device-id` (deprecated in 15.x; import from `/device`)
 - `@open-e2ee/signal-protocol-sdk/device/expo`
-- `@open-e2ee/signal-protocol-sdk/device/lifecycle` (deprecated in 15.x; import from `/device`)
 - `@open-e2ee/signal-protocol-sdk/device/react-native`
 - `@open-e2ee/signal-protocol-sdk/encoding`
-- `@open-e2ee/signal-protocol-sdk/encoding/hex` (deprecated in 15.x; import from `/encoding`)
-- `@open-e2ee/signal-protocol-sdk/files` (deprecated in 15.x; import from `/attachments`)
 - `@open-e2ee/signal-protocol-sdk/groups`
 - `@open-e2ee/signal-protocol-sdk/hooks`
 - `@open-e2ee/signal-protocol-sdk/hooks/react-native`
 - `@open-e2ee/signal-protocol-sdk/identity/server`
 - `@open-e2ee/signal-protocol-sdk/keys`
-- `@open-e2ee/signal-protocol-sdk/keys/generation` (deprecated in 15.x; import from `/keys`)
-- `@open-e2ee/signal-protocol-sdk/keys/types` (deprecated in 15.x; import from `/keys`)
 - `@open-e2ee/signal-protocol-sdk/logger`
-- `@open-e2ee/signal-protocol-sdk/media` (deprecated in 15.x; import from `/attachments`)
 - `@open-e2ee/signal-protocol-sdk/blocking`
 - `@open-e2ee/signal-protocol-sdk/profile`
 - `@open-e2ee/signal-protocol-sdk/profile/convex`
 - `@open-e2ee/signal-protocol-sdk/safety`
 - `@open-e2ee/signal-protocol-sdk/sealed-sender`
-- `@open-e2ee/signal-protocol-sdk/server-clock` (deprecated in 15.x; removed in v16.0.0)
 - `@open-e2ee/signal-protocol-sdk/local/store`
 - `@open-e2ee/signal-protocol-sdk/local/store/expo`
 - `@open-e2ee/signal-protocol-sdk/local/store/key-value`
@@ -138,12 +119,7 @@ the canonical replacement subpaths.
 - `@open-e2ee/signal-protocol-sdk/local/vault/expo-secure-store`
 - `@open-e2ee/signal-protocol-sdk/local/vault/react-native-keychain`
 - `@open-e2ee/signal-protocol-sdk/types`
-- `@open-e2ee/signal-protocol-sdk/types/address` (deprecated in 15.x; import from `/types`)
-- `@open-e2ee/signal-protocol-sdk/types/messages` (deprecated in 15.x; import from `/types`)
-- `@open-e2ee/signal-protocol-sdk/types/utils` (deprecated in 15.x; import from `/encoding` or `/types`)
 - `@open-e2ee/signal-protocol-sdk/username`
-- `@open-e2ee/signal-protocol-sdk/username/link` (deprecated in 15.x; import from `/username`)
-- `@open-e2ee/signal-protocol-sdk/utils/retry` (deprecated in 15.x; import from `/client`)
 - `@open-e2ee/signal-protocol-sdk/zk/groups`
 - `@open-e2ee/signal-protocol-sdk/zk/credentials`
 
@@ -274,8 +250,7 @@ Native background download integrations should implement the same
 - [Local stores](../local/store/README.md)
 - [Local secret vault](../local/vault/README.md)
 - [Relay and remote object store](../remote/README.md)
-- [Encrypted media (deprecated)](../media/README.md)
-- [Encrypted files (deprecated)](../files/README.md)
+- [Encrypted attachments](../attachments/README.md)
 - [Groups](../groups/README.md)
 - [Safety numbers](../safety/README.md)
 - [Encrypted profiles](../profile/README.md)

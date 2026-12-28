@@ -133,17 +133,15 @@ const signal = await createSignalProtocolClient({
 
 <!-- doc-snippet:skip requires-production-adapters -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 import { expoStore } from "@open-e2ee/signal-protocol-sdk/local/store/expo";
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: {
-    // Expo storage owns this device's private keys and session state.
-    storage: await expoStore(),
-  },
-  hosted: {
+const signal = await createRelayClient({
+  // Expo storage owns this device's private keys and session state.
+  storage: await expoStore(),
+  relay: {
     // The environment-scoped connection URL from the OpenE2EE console.
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // Returns a short-lived signed assertion for the signed-in user.
     getIdentityAssertion,
   },

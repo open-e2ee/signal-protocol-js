@@ -6,7 +6,7 @@
 
 # Type Alias: PreparedAttachmentUpload
 
-> **PreparedAttachmentUpload** = [`MediaAttachmentPointer`](../interfaces/MediaAttachmentPointer.md)
+> **PreparedAttachmentUpload** = `MediaAttachmentPointer`
 
 Result of encrypting and uploading an attachment without sending a message.
 

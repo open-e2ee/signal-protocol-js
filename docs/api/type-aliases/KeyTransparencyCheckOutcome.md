@@ -6,7 +6,7 @@
 
 # Type Alias: KeyTransparencyCheckOutcome
 
-> **KeyTransparencyCheckOutcome** = \{ `kind`: `"pass"`; \} \| \{ `appendPending`: `boolean`; `kind`: `"not-logged"`; \} \| \{ `kind`: `"unavailable"`; `reason`: [`KeyTransparencyUnavailableReason`](KeyTransparencyUnavailableReason.md); \} \| \{ `error`: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md); `kind`: `"failure"`; \}
+> **KeyTransparencyCheckOutcome** = \{ `kind`: `"pass"`; \} \| \{ `appendPending`: `boolean`; `kind`: `"not-logged"`; \} \| \{ `kind`: `"unavailable"`; `reason`: [`KeyTransparencyUnavailableReason`](KeyTransparencyUnavailableReason.md); \} \| \{ `error`: `KeyTransparencyVerificationError`; `kind`: `"failure"`; \}
 
 The outcome of one identity check against the log.
 

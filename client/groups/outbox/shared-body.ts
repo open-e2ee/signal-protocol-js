@@ -21,7 +21,7 @@ import type {
 } from '../../send/device-set-reconciliation';
 import { isStaleDeviceRefusal } from '../../signal-relay-wire/signal-relay-device-refusal';
 import { sealedBodyNeedsReseal } from '../../cipher/sealed-sender';
-import { estimateServerTimestamp } from '../../../server-clock';
+import { estimateServerTimestamp } from '../../../internal/server-clock';
 import type { SendOptions } from '../../contracts/types';
 import type { SignalProtocolRelayPostAcceptance } from '../../signal-relay-wire/signal-relay-acceptance';
 import type { SendDevice, SendDestination } from '../../send/send-deadline';

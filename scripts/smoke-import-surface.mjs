@@ -100,7 +100,6 @@ const PLATFORM_BOUND = new Map([
  */
 const TYPE_BOUND = new Map([
   ['./convex.config', 'convex — Convex component definition'],
-  ['./profile', 'convex — the profile service operations take a Convex client and API'],
   ['./profile/convex', 'convex — Convex-backed profile rotation and upload operations'],
   ['./remote/object-store/convex-r2', 'convex — Convex R2 client half'],
   ['./remote/object-store/convex-r2/server', 'convex — Convex R2 server half'],
@@ -144,7 +143,28 @@ const REMOVED_SUBPATHS = new Map([
   ['./remote/relay', './remote/signal-relay'],
   ['./remote/relay/convex', './remote/signal-relay/convex'],
   ['./remote/relay/memory', './remote/signal-relay/memory'],
-  ['./remote/relay/types', './remote/signal-relay/types'],
+  ['./remote/relay/types', './remote/signal-relay'],
+  ['./client/compose', './client'],
+  ['./client/config', './client'],
+  ['./client/constants', './client'],
+  ['./client/endorsement-manager', './client'],
+  ['./client/headless', './client'],
+  ['./client/types', './client'],
+  ['./device/constants', './device'],
+  ['./device/device-id', './device'],
+  ['./device/lifecycle', './device'],
+  ['./encoding/hex', './encoding'],
+  ['./files', './attachments'],
+  ['./keys/generation', './keys'],
+  ['./keys/types', './keys'],
+  ['./media', './attachments'],
+  ['./remote/signal-relay/types', './remote/signal-relay'],
+  ['./server-clock', '.'],
+  ['./types/address', './types'],
+  ['./types/messages', './types'],
+  ['./types/utils', './types'],
+  ['./username/link', './username'],
+  ['./utils/retry', './client'],
 ]);
 
 /**
@@ -162,10 +182,7 @@ const REMOVED_SUBPATHS = new Map([
 const ENTRY_GUIDES = new Map([
   ['./convex.config', 'remote/signal-relay/convex/component/README.md'],
   ['./device', 'device/README.md'],
-  ['./device/constants', 'device/README.md'],
-  ['./device/device-id', 'device/README.md'],
   ['./device/expo', 'device/README.md'],
-  ['./device/lifecycle', 'device/README.md'],
   ['./device/react-native', 'device/README.md'],
   ['./hooks', 'hooks/README.md'],
   ['./hooks/react-native', 'hooks/README.md'],

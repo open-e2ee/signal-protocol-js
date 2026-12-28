@@ -1,8 +1,8 @@
 import type { SignalProtocolRemoteObjectStore } from '../../remote/object-store';
 import { isRemoteObjectUploadFailureCode, type RemoteObjectUploadFailure, type RemoteObjectUploadFailureCode } from '../../remote/object-store/upload-error';
 import type { SignalProtocolLocalStore } from '../../types/api';
+import { createMediaAttachmentPointer } from '../../attachments/pointer';
 import {
-  createMediaAttachmentPointer,
   MediaAttachmentJobOperation,
   MediaAttachmentJobPriority,
   MediaAttachmentJobSource,
@@ -23,8 +23,8 @@ import {
   type PlanMediaAttachmentUploadJobInput,
   type PrepareMediaAttachmentUploadOptions,
   type ResolvedMediaAttachment,
-} from '../../media';
-import { preparedUploadCiphertextSize } from '../../media/prepared-upload';
+} from '../../attachments/types';
+import { preparedUploadCiphertextSize } from '../../attachments/prepared-upload';
 
 export const SIGNAL_PROTOCOL_CLIENT_MEDIA_QUEUE_METADATA_KEY = "signal:mediaQueue:v1";
 

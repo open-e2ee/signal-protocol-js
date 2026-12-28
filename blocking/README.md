@@ -40,5 +40,5 @@ after the local mutation succeeds. A mirror failure does not roll back the local
 decision. Applications
 should provide their own retry or reconciliation policy for the mirror.
 
-See the [API reference](../docs/api/namespaces/blocking/README.md) and
+See the [API reference](../docs/api/README.md) and
 [client guide](../client/README.md).
