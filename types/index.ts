@@ -7,7 +7,6 @@
  * See docs/E2EE.md for implementation details
  */
 
-export {};
 export * from './address';
 
 // Composite-identity trust verification
@@ -35,11 +34,13 @@ export * from './errors';
 export * from './utils';
 
 // SESAME multi-device session management
-// Re-export from canonical location in sesame/types.ts
-export * from '../internal/sesame/types';
+export * from './sesame';
 
 // Protocol constants (versioning, device IDs, message limits)
 export * from './protocol-constants';
 
 // Protocol strategy configuration and profile constants
 export * from './protocol-config';
+
+// Sender key state contract required by public SenderKeyStore port
+export type { SenderKeyState } from '../internal/protocol/sender-keys/manager';

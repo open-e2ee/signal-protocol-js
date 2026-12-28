@@ -58,17 +58,20 @@
  */
 
 import { assertRetainedIdentity, type RetainedIdentities } from './retained-identity';
+import {
+  assertTrustedForSending,
+  buildInitiatorSession,
+  commitInitiatorSession,
+  logSessionEstablished,
+  type InitiatorHandshakeContext,
+} from './initiator-handshake';
+import {
+  performX3DHResponder,
+  type ResponderHandshakeContext,
+} from './responder-handshake';
 import { defaultSignalProtocolLogger, type Logger } from '../../logger';
-import type {
-  Ciphertext,
-  IdentityKeyPair,
-  KemOneTimePreKey,
-  KyberPreKey,
-  EcOneTimePreKey,
-  PreKeyBundle,
-  PublicKey,
-  EcSignedPreKey,
-} from '../../keys';
+import type { Ciphertext, IdentityKeyPair, PreKeyBundle, PublicKey, EcSignedPreKey } from '../../keys';
+
 import type {
   SignalProtocolLocalStore,
   SignalProtocolManager,
@@ -76,25 +79,20 @@ import type {
   SessionState,
   SessionRecord,
 } from '../../types';
-import {
-  CURRENT_SESSION_RECORD_VERSION,
-  SessionRecord as SessionRecordNS,
-} from '../../types/session';
+
 import type { Base64 } from '../../types/utils';
-import {
-  EncryptionError,
-  EncryptionErrorCode,
-  TrustDirection,
-} from '../../types';
+import { EncryptionError, EncryptionErrorCode } from '../../types';
+
 import { DEFAULT_RATCHET_CONFIG } from '../protocol/double-ratchet';
 import { ProtocolAddress } from '../../types/address';
 import type { ProtocolStrategyConfig } from '../../types';
 import type { ReceiveWorkSeed } from '../../types/api';
-import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS, resolveSCKAMode } from '../../types/protocol-config';
+import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS } from '../../types/protocol-config';
+
 // DEFAULT_DEVICE_ID removed - device IDs must be explicitly provided
 import * as CryptoUtils from '../crypto';
-import { bytesToBase64, generateKyber768KeyPair } from '../crypto';
-import * as SPQR from '../protocol/spqr';
+
+
 import type {
   DoubleRatchetConfig,
   DoubleRatchetState,
@@ -105,19 +103,17 @@ import type { IdentityType } from '../../keys/types';
 import {
   generateIdentityKeyPair,
   generateEcSignedPreKey,
-  generateEcOneTimePreKeys,
   generateKyberLastResortPreKey,
 } from '../../keys';
-import { PREKEY_ALGORITHM_X25519, verifyPreKeySignature } from '../../keys/prekey-signature';
-import { SessionBuilder, SessionCipher } from '../session';
+
+import { SessionCipher } from '../session';
+
 import { sessionLockFor, sessionLockKey, type RecordLock } from '../session/record-locks';
 import { SessionTrust, type DeferredOwnCommit } from '../session/session-trust';
 import { commitUnlessWiped, isSessionWiped, wipeEpoch } from '../session/wipe-epoch';
 import { isRetryableError } from '../../utils/retry';
-import {
-  refuseUntrustedIdentity,
-  type UntrustedIdentityObserver,
-} from '../session/untrusted-identity';
+import { type UntrustedIdentityObserver } from '../session/untrusted-identity';
+
 
 /** @internal Invoke only the existing-identity initialization at this owner. */
 export function initializeManagerFromRetainedIdentities(
@@ -216,7 +212,6 @@ function isExpiredUnacknowledgedSession(
  * @see DefaultSignalProtocolClient - High-level API for most use cases
  * @see SignalProtocolManager - Interface definition
  */
-export {};
 export class DefaultSignalProtocolManager implements SignalProtocolManager {
   static #retainedInitializer = (initializeRetainedManager = (manager, types, identities) =>
     manager.#initializeOwned(types, identities));
@@ -838,194 +833,44 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
     }
   }
 
-  /**
-   * Steps 1-3 of a session start: verify the bundle, ask the trust decision,
-   * agree the keys, and set up the Triple Ratchet. Writes nothing. The caller
-   * runs it in `runSessionStart`.
-   */
+  private initiatorHandshakeContext(): InitiatorHandshakeContext {
+    return {
+      keyStorage: this.keyStorage,
+      logger: this.logger,
+      localUserId: this.localUserId,
+      localDeviceId: this.localDeviceId,
+      protocolStrategy: this.protocolStrategy,
+      trust: this.trust,
+      onUntrustedIdentity: this.onUntrustedIdentity,
+      ensureInitialized: async () => {
+        if (!this.initialized) await this.initialize();
+      },
+    };
+  }
+
+  private responderHandshakeContext(): ResponderHandshakeContext {
+    return {
+      keyStorage: this.keyStorage,
+      logger: this.logger,
+      localUserId: this.localUserId,
+      localDeviceId: this.localDeviceId,
+      protocolStrategy: this.protocolStrategy,
+    };
+  }
+
   private async buildInitiatorSession(
     remoteAddress: ProtocolAddress,
     prekeyBundle: PreKeyBundle,
     recipientIdentityType: IdentityType
   ): Promise<SessionState> {
-    const sessionId = ProtocolAddress.toString(remoteAddress);
-
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    // Validate local state is initialized (via generatePreKeyBundle)
-    if (this.localDeviceId === null || !this.localUserId) {
-      throw new EncryptionError(
-        'Local identity not set. Call generatePreKeyBundle first.',
-        EncryptionErrorCode.INITIALIZATION_FAILED
-      );
-    }
-
-    // Step 1: Verify signed prekey signature using identity signing key
-    const isValid = await verifyPreKeySignature(
-      prekeyBundle.identity,
-      PREKEY_ALGORITHM_X25519,
-      prekeyBundle.ecSignedPreKey.keyId,
-      prekeyBundle.ecSignedPreKey.publicKey,
-      prekeyBundle.ecSignedPreKey.signature
-    );
-
-    if (!isValid) {
-      throw new EncryptionError(
-        'Invalid signed prekey signature',
-        EncryptionErrorCode.SIGNATURE_VERIFICATION_FAILED
-      );
-    }
-
-    // Reject a known identity change before doing handshake work. The final
-    // atomic commit below repeats this decision against current durable state,
-    // closing the race between this pre-check and session persistence.
-    await this.assertTrustedForSending(remoteAddress, prekeyBundle.identity, recipientIdentityType);
-
-    // Step 2: Get identity key and build session via SessionBuilder
-    const myIdentityKey = await this.keyStorage.getIdentityKey();
-    if (!myIdentityKey) {
-      throw new EncryptionError(
-        'Identity key not found',
-        EncryptionErrorCode.INITIALIZATION_FAILED
-      );
-    }
-
-    // Create local ProtocolAddress from class fields
-    const localProtocolAddress = ProtocolAddress.create(this.localUserId, this.localDeviceId);
-
-    const builderResult = await SessionBuilder.buildInitiatorSession({
-      localAddress: localProtocolAddress,
-      remoteAddress, // Already a ProtocolAddress
-      identityKeyPair: myIdentityKey,
+    return buildInitiatorSession(
+      this.initiatorHandshakeContext(),
+      remoteAddress,
       prekeyBundle,
-      recipientIdentityType,
-      protocolStrategy: this.protocolStrategy,
-      logger: this.logger,
-    });
-
-    const { sessionState, initialRootKeyForSPQR, usedPQXDH } = builderResult;
-
-    // Step 3: Initialize Triple Ratchet (SPQR). PQXDH sessions always require SPQR v1.
-    if (usedPQXDH && !initialRootKeyForSPQR) {
-      throw new EncryptionError(
-        'PQXDH session missing Triple Ratchet root material',
-        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-        {
-          operation: 'establishSession',
-          role: 'initiator',
-          usedPQXDH,
-          hasInitialRootKeyForSPQR: !!initialRootKeyForSPQR,
-        }
-      );
-    }
-
-    if (!usedPQXDH) {
-      throw new EncryptionError(
-        'Session establishment requires PQXDH',
-        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-        {
-          operation: 'establishSession',
-          role: 'initiator',
-          usedPQXDH,
-        }
-      );
-    }
-
-    if (usedPQXDH && initialRootKeyForSPQR) {
-      this.logger.breadcrumb('Initializing Triple Ratchet (SPQR) for post-quantum security', {
-        category: 'E2EE',
-        level: 'info',
-        data: { sessionId, operation: 'triple-ratchet-init' },
-      });
-
-      try {
-        // Resolve SCKA mode from protocol strategy
-        const sckaMode = resolveSCKAMode(this.protocolStrategy);
-
-        // SPQR Bootstrap (Section 3.10): Generate initial Kyber-768 key pair for Alice.
-        // IMPORTANT: SPQR uses ML-KEM-768, not 1024, and is separate from the
-        // Kyber-1024 of PQXDH. Alice needs to send her public key in the first
-        // message so Bob can encapsulate to her.
-        const initialKyberKeyPair = await generateKyber768KeyPair();
-        const ourKyberPrivateKey = bytesToBase64(initialKyberKeyPair.privateKey);
-        const ourKyberPublicKey = bytesToBase64(initialKyberKeyPair.publicKey);
-
-        this.logger.debug('SPQR bootstrap: Generated initial Kyber-768 key pair (initiator)', {
-          category: 'E2EE',
-          data: {
-            operation: 'triple-ratchet-init',
-            publicKeyPreview: ourKyberPublicKey.substring(0, 30) + '...',
-          },
-        });
-
-        // Initialize SPQR state for Alice (A2B direction) using original SK
-        const spqrState = await SPQR.initializeSPQR({
-          mode: sckaMode,
-          initialRootKey: initialRootKeyForSPQR, // ✅ Original SK (same as Bob will use)
-          direction: 'A2B',
-          ourKyberPrivateKey, // ✅ Store private key for future decapsulation
-          theirKyberPublicKey: null, // Will be received in Bob's first reply
-          spqrLimits: this.protocolStrategy?.spqrLimits,
-        });
-
-        // SPQR Bootstrap: flag that first spqrSend() should generate keypair
-        // spqrSend() handles lazy KEM. No pending fields needed
-        spqrState.needsSendRatchet = true;
-
-        // Add Triple Ratchet to session BEFORE zeroing the key
-        // We zero only after the initialization succeeds
-        sessionState.tripleRatchet = {
-          spqrState: spqrState,
-          enabled: true,
-          enabledAt: Date.now(),
-        };
-
-        this.logger.breadcrumb('Triple Ratchet initialized with original SK', {
-          category: 'E2EE',
-          level: 'info',
-          data: { sessionId, spqrEpoch: spqrState.epoch, needsSendRatchet: true },
-        });
-      } catch (spqrError) {
-        // SPQR initialization failed - this is a critical error
-        // Log and propagate the error rather than silently degrading
-        this.logger.error('Triple Ratchet (SPQR) initialization failed', {
-          category: 'E2EE',
-          data: {
-            sessionId,
-            error: spqrError instanceof Error ? spqrError.message : String(spqrError),
-          },
-        });
-        throw new EncryptionError(
-          'Failed to initialize Triple Ratchet (SPQR)',
-          EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-          { originalError: spqrError as Error }
-        );
-      } finally {
-        // Securely zero preserved SK after use (Signal Protocol Section 8.1)
-        // Always zero the key whether initialization succeeded or failed
-        CryptoUtils.secureZeroBytes(initialRootKeyForSPQR);
-      }
-    }
-
-    return sessionState;
+      recipientIdentityType
+    );
   }
 
-  /**
-   * Steps 4-5 of a session start: archive the current session of the record
-   * and store the new session and its trust pin in one commit. The caller
-   * holds the session lock of `remoteAddress` and runs it in
-   * `runSessionStart`. `epoch` is the wipe epoch of the store that the
-   * caller read under that lock before its first read. `storedRecord` is the
-   * record that the caller read under that lock; without it, the commit
-   * reads the record.
-   *
-   * @returns The base key of the new session, and the deferred commit when
-   *   the commit must repair a stale own pin. The caller then gives the
-   *   deferred commit to `completeDeferredStarts` after the release of its
-   *   session lock.
-   */
   private async commitInitiatorSession(
     remoteAddress: ProtocolAddress,
     prekeyBundle: PreKeyBundle,
@@ -1034,542 +879,39 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
     epoch: number,
     storedRecord?: SessionRecord
   ): Promise<{ baseKey: Base64; deferred: DeferredOwnCommit | null }> {
-    const sessionId = ProtocolAddress.toString(remoteAddress);
-    let deferred: DeferredOwnCommit | null;
-
-    // Steps 4-5: Pin/match the remote TOFU identity and persist the new
-    // session at one durable commit point. A racing identity rotation must
-    // fail closed without leaving either half of the state visible.
-    try {
-      // The new session archives the current session of the record and
-      // keeps its archived sessions, as a received PreKeyMessage does. A
-      // message that the peer encrypted on an older session then still
-      // decrypts, also after a reset archived that session. A record of
-      // an earlier version keeps no session: the commit replaces it.
-      const stored = storedRecord ?? (await this.keyStorage.getSessionRecord(remoteAddress));
-      const readSnapshot = this.trust.readSnapshot(remoteAddress, stored, epoch);
-      const existing = stored?.version === CURRENT_SESSION_RECORD_VERSION ? stored : null;
-      const record: SessionRecord = existing
-        ? {
-            ...SessionRecordNS.archiveCurrent(
-              CryptoUtils.cloneProtocolState(existing),
-              sessionState
-            ),
-            version: CURRENT_SESSION_RECORD_VERSION,
-          }
-        : {
-            currentSession: sessionState,
-            archivedSessions: {},
-            version: CURRENT_SESSION_RECORD_VERSION,
-          };
-      // A new session that replaces a current session needs the own
-      // sender keys again, so the same commit deletes the handoff rows
-      // of the device in every group. A first session has no rows.
-      // One Signal client replaces a session only after an archive, and the
-      // archive deletes the rows. Here the bundle commit archives the
-      // current session itself, so it deletes the rows too. The trust commit
-      // decides from the record of the caller whether the session is the
-      // first one, so a replacement reads no record after its first write.
-      deferred = await this.trust.commit(
-        {
-          address: remoteAddress,
-          record,
-          contactIdentity: prekeyBundle.identity,
-          contactIdentityType: recipientIdentityType,
-          localIdentityType: sessionState.localIdentityType,
-          senderKeyHandoffInvalidation: existing?.currentSession
-            ? { userId: remoteAddress.userId, deviceId: remoteAddress.deviceId }
-            : undefined,
-        },
-        readSnapshot,
-        storedRecord
-      );
-    } catch (storageError) {
-      if (storageError instanceof EncryptionError) {
-        throw storageError;
-      }
-      throw new EncryptionError(
-        `Failed to persist session trust for ${ProtocolAddress.toString(remoteAddress)}`,
-        EncryptionErrorCode.KEY_STORAGE_ERROR,
-        { originalError: storageError as Error }
-      );
-    }
-
-    // A deferred commit logs the session after `completeDeferredStarts`.
-    if (deferred === null) this.logSessionEstablished(sessionId);
-    return { baseKey: sessionState.baseKey, deferred };
+    return commitInitiatorSession(
+      this.initiatorHandshakeContext(),
+      remoteAddress,
+      prekeyBundle,
+      recipientIdentityType,
+      sessionState,
+      epoch,
+      storedRecord
+    );
   }
 
   private logSessionEstablished(sessionId: string): void {
-    this.logger.breadcrumb('Session established', {
-      category: 'E2EE',
-      level: 'info',
-      data: { sessionId },
-    });
+    logSessionEstablished(this.initiatorHandshakeContext(), sessionId);
   }
 
-  /** Refuse an identity that the trust decision does not trust for sending. */
   private async assertTrustedForSending(
     remoteAddress: ProtocolAddress,
     identity: PreKeyBundle['identity'],
     identityType: IdentityType
   ): Promise<void> {
-    const isTrusted = await this.trust.isTrusted(
+    return assertTrustedForSending(
+      this.initiatorHandshakeContext(),
       remoteAddress,
       identity,
-      TrustDirection.SENDING,
       identityType
     );
-    if (!isTrusted) {
-      throw refuseUntrustedIdentity(this.onUntrustedIdentity, {
-        address: remoteAddress,
-        identity,
-        identityType,
-        direction: TrustDirection.SENDING,
-      });
-    }
   }
 
-  /**
-   * Perform the PQXDH key exchange as responder
-   *
-   * Implements Signal Protocol Section 3.3 RatchetInitBob (with PQXDH extension).
-   * Delegates to SessionBuilder for key agreement and session creation.
-   *
-   * Session Identification:
-   * - Sessions are LOOKED UP by ProtocolAddress (userId:deviceId)
-   * - Session STATES are IDENTIFIED by baseKey (initiator's ephemeral public key)
-   *
-   * @param remoteAddress Partner's ProtocolAddress (Alice)
-   * @param prekeyMessage Alice's PreKeyMessage containing her keys
-   * @returns Session state compatible with Alice's session
-   *
-   * @see https://signal.org/docs/specifications/x3dh/#the-x3dh-protocol - X3DH protocol (Bob responder)
-   * @see https://signal.org/docs/specifications/pqxdh/#the-pqxdh-protocol - PQXDH extension
-   * @see https://signal.org/docs/specifications/doubleratchet/#initialization - RatchetInitBob
-   */
   private async performX3DHResponder(
     remoteAddress: ProtocolAddress,
     prekeyMessage: PreKeyMessage
   ): Promise<SessionState> {
-    this.logger.breadcrumb('X3DH as responder (Bob)', {
-      category: 'E2EE',
-      level: 'info',
-      data: {
-        remoteAddress: ProtocolAddress.toString(remoteAddress),
-        operation: 'x3dh',
-        role: 'responder',
-      },
-    });
-
-    // Step 1: Select the explicit recipient identity namespace. The wire value
-    // is duplicated inside the MAC-authenticated SignalProtocolMessage, so key-ID
-    // collisions cannot redirect an ACI message into the PNI store or vice versa.
-    const usedSignedPreKeyId = prekeyMessage.usedSignedPreKeyId;
-    const identityType = prekeyMessage.recipientIdentityType;
-    const mySignedPreKey = await this.keyStorage.getEcSignedPreKey(
-      usedSignedPreKeyId,
-      identityType
-    );
-
-    // Step 2: Get Bob's identity key (using resolved identity type)
-    const myIdentityKey = await this.keyStorage.getIdentityKey(identityType);
-    if (!myIdentityKey) {
-      throw new EncryptionError(
-        `Identity key not found for ${identityType}`,
-        EncryptionErrorCode.INITIALIZATION_FAILED
-      );
-    }
-
-    // Validate identity DH key pair integrity before PQXDH
-    // This catches storage corruption that causes MAC verification failures
-    CryptoUtils.validateX25519KeyPair(
-      myIdentityKey.dhKey.publicKey,
-      myIdentityKey.dhKey.privateKey,
-      'identityKey:dhKey'
-    );
-
-    // Step 3: Validate the signed prekey in the selected namespace.
-    // Per X3DH Spec Section 4.4 - Bob should keep old signed prekeys for ~30 days
-    // to handle in-flight messages that used the old key.
-    if (!mySignedPreKey) {
-      // CRITICAL: If Alice used a signed prekey we no longer have, the DH3 computation
-      // will fail because we cannot compute DH(SPK_priv, alice_ephemeral_pub).
-      //
-      // This can happen when:
-      // 1. Bob rotated his signed prekey AND the old one expired past the grace period
-      // 2. Alice cached a very old prekey bundle
-      //
-      // The correct behavior is to FAIL and trigger a retry request, which will:
-      // 1. Ask Alice to re-encrypt with a fresh prekey bundle
-      // 2. Alice fetches Bob's current signed prekey and re-establishes session
-      //
-      // @see X3DH Spec Section 4.4 - signed prekey grace period handling
-      this.logger.warn('Signed prekey not found in selected identity store', {
-        category: 'E2EE',
-        data: { requestedKeyId: usedSignedPreKeyId, identityType, operation: 'x3dh-responder' },
-      });
-
-      throw new EncryptionError(
-        `Signed prekey not found in ${identityType} store (keyId=${usedSignedPreKeyId}) - sender may have stale prekey bundle. ` +
-          'This typically happens when signed prekey was rotated and old one expired. ' +
-          'A retry with fresh bundle is needed.',
-        EncryptionErrorCode.PREKEY_NOT_FOUND,
-        { signedPreKeyId: usedSignedPreKeyId }
-      );
-    }
-
-    // Validate signed prekey pair integrity before PQXDH
-    // This catches storage corruption that causes MAC verification failures
-    CryptoUtils.validateX25519KeyPair(
-      mySignedPreKey.publicKey,
-      mySignedPreKey.privateKey,
-      `signedPreKey:${usedSignedPreKeyId}`
-    );
-
-    // Step 4: Get Bob's one-time prekey if Alice used one
-    let myOneTimePreKey: EcOneTimePreKey | null = null;
-    if (prekeyMessage.usedOneTimePreKeyId !== undefined) {
-      const oneTimePreKeys = await this.keyStorage.getEcOneTimePreKeys(identityType);
-      myOneTimePreKey =
-        oneTimePreKeys.find(
-          (pk: EcOneTimePreKey) => pk.keyId === prekeyMessage.usedOneTimePreKeyId
-        ) || null;
-
-      if (!myOneTimePreKey) {
-        // CRITICAL: If Alice used an EC one-time prekey, Bob MUST have it for PQXDH.
-        // If Bob does not have it, the IKM will be different and decryption will fail.
-        //
-        // This happens when:
-        // 1. Bob reinstalled the app (local SQLite wiped, server had stale prekeys)
-        // 2. Alice fetched a stale prekey bundle before Bob's re-registration cleared them
-        //
-        // The correct behavior is to FAIL and trigger a retry request, which will:
-        // 1. Ask Alice to re-encrypt with a fresh prekey bundle
-        // 2. After the server-side fix, the fresh bundle will not have stale prekeys
-        //
-        // Note: While X3DH spec Section 3.3 allows optional one-time prekeys, if Alice
-        // explicitly included one, Bob must have it - otherwise the IKM will differ.
-        //
-        // @see X3DH Spec Section 3.2 - one-time prekeys provide forward secrecy for first message
-        throw new EncryptionError(
-          'EC one-time prekey not found - sender may have stale prekey bundle. ' +
-            'This typically happens after app reinstall. A retry with fresh bundle is needed.',
-          EncryptionErrorCode.PREKEY_NOT_FOUND,
-          { ecPreKeyId: prekeyMessage.usedOneTimePreKeyId }
-        );
-      }
-
-      // Validate one-time prekey pair integrity before PQXDH
-      // This catches storage corruption that causes MAC verification failures
-      CryptoUtils.validateX25519KeyPair(
-        myOneTimePreKey.publicKey,
-        myOneTimePreKey.privateKey,
-        `oneTimePreKey:${prekeyMessage.usedOneTimePreKeyId}`
-      );
-    }
-
-    // Step 5: Get Bob's Kyber prekey if Alice used one (for PQXDH)
-    let myKyberPreKey: KyberPreKey | null = null;
-    let myKyberPreKeyInstanceId: string | null = null;
-    if (prekeyMessage.usedKyberPreKeyId !== undefined && prekeyMessage.kyberCiphertext) {
-      const retainedKyberPreKey = await this.keyStorage.getKyberPreKeyById(
-        prekeyMessage.usedKyberPreKeyId,
-        identityType
-      );
-
-      if (!retainedKyberPreKey) {
-        this.logger.warn('Kyber prekey not found for PQXDH message; aborting session', { category: 'E2EE', data: { kyberPreKeyId: prekeyMessage.usedKyberPreKeyId } });
-        throw new EncryptionError(`Kyber prekey ${prekeyMessage.usedKyberPreKeyId} not found in local storage`, EncryptionErrorCode.PREKEY_NOT_FOUND, { kyberPreKeyId: prekeyMessage.usedKyberPreKeyId });
-      } else {
-        const retrievedKyberPreKey = retainedKyberPreKey.preKey;
-        // BUG #7 FIX: Validate that the Kyber prekey ID matches what Alice used.
-        // If IDs do not match, Alice encapsulated to a DIFFERENT key than we
-        // have locally. Decapsulation would then produce a wrong shared secret
-        // and a MAC failure.
-        // Instead of silently proceeding to fail, detect this early and trigger retry.
-        const keyIdMatches = prekeyMessage.usedKyberPreKeyId === retrievedKyberPreKey.keyId;
-
-        this.logger.info('Bob X3DH: Kyber prekey lookup (Bug #7 diagnostic)', {
-          category: 'E2EE',
-          data: {
-            usedKyberPreKeyIdFromMessage: prekeyMessage.usedKyberPreKeyId,
-            foundKyberKeyId: retrievedKyberPreKey.keyId,
-            keyIdMatches,
-            myKyberPreKeyPub: retrievedKyberPreKey.publicKey.substring(0, 32),
-          },
-        });
-
-        if (!keyIdMatches) {
-          // BUG #7 FIX: Kyber prekey ID mismatch - sender has stale bundle
-          // Per PQXDH §4.13: Identifier collisions cause MAC verification failures.
-          // Instead of proceeding and failing at MAC verification, throw early so the
-          // retry mechanism (Bug #3/#4) can request sender to fetch fresh bundle.
-          this.logger.warn('Kyber prekey ID mismatch - sender has stale bundle', {
-            category: 'E2EE',
-            data: {
-              operation: 'x3dh-responder',
-              senderUsedKeyId: prekeyMessage.usedKyberPreKeyId,
-              localKeyId: retrievedKyberPreKey.keyId,
-              reason: 'Alice encapsulated to old Kyber key, Bob cannot decapsulate correctly',
-            },
-          });
-
-          throw new EncryptionError(
-            `Kyber prekey ID mismatch: sender used keyId=${prekeyMessage.usedKyberPreKeyId}, ` +
-              `but local storage has keyId=${retrievedKyberPreKey.keyId}. ` +
-              'Sender may have stale prekey bundle. A retry with fresh bundle is needed.',
-            EncryptionErrorCode.PREKEY_NOT_FOUND,
-            {
-              kyberPreKeyId: prekeyMessage.usedKyberPreKeyId,
-              localKyberKeyId: retrievedKyberPreKey.keyId,
-            }
-          );
-        }
-
-        myKyberPreKey = retrievedKyberPreKey;
-        myKyberPreKeyInstanceId = retainedKyberPreKey.instanceId;
-      }
-    }
-
-    // Step 5b: Get Bob's KEM one-time prekey if Alice used one (for per-session post-quantum forward secrecy)
-    let myKemOneTimePreKey: KemOneTimePreKey | null = null;
-
-    // Diagnostic: Log KEM one-time fields from received PreKeyMessage for debugging IKM mismatch
-    this.logger.debug('Received PreKeyMessage KEM one-time fields', {
-      category: 'E2EE',
-      data: {
-        operation: 'x3dh-responder-kem-check',
-        usedKemOneTimePreKeyId: prekeyMessage.usedKemOneTimePreKeyId,
-        typeofKeyId: typeof prekeyMessage.usedKemOneTimePreKeyId,
-        hasKemCiphertext: !!prekeyMessage.kemOneTimePreKeyCiphertext,
-        kemCiphertextLen: prekeyMessage.kemOneTimePreKeyCiphertext?.length,
-        conditionResult:
-          prekeyMessage.usedKemOneTimePreKeyId !== undefined &&
-          !!prekeyMessage.kemOneTimePreKeyCiphertext,
-      },
-    });
-
-    if (
-      prekeyMessage.usedKemOneTimePreKeyId !== undefined &&
-      prekeyMessage.kemOneTimePreKeyCiphertext
-    ) {
-      myKemOneTimePreKey = await this.keyStorage.getKemOneTimePreKey(
-        prekeyMessage.usedKemOneTimePreKeyId,
-        identityType
-      );
-      if (!myKemOneTimePreKey) {
-        // CRITICAL: If Alice used a KEM one-time prekey, Bob MUST have it for decapsulation.
-        // If Bob does not have it, the IKM will be different and decryption will fail.
-        //
-        // This happens when:
-        // 1. Bob reinstalled the app (local SQLite wiped, server had stale prekeys)
-        // 2. Alice fetched a stale prekey bundle before Bob's re-registration cleared them
-        //
-        // The correct behavior is to FAIL and trigger a retry request, which will:
-        // 1. Ask Alice to re-encrypt with a fresh prekey bundle
-        // 2. After the server-side fix, the fresh bundle will not have stale prekeys
-        //
-        // @see X3DH Spec Section 3.2 - one-time prekeys provide forward secrecy for first message
-        throw new EncryptionError(
-          'KEM one-time prekey not found - sender may have stale prekey bundle. ' +
-            'This typically happens after app reinstall. A retry with fresh bundle is needed.',
-          EncryptionErrorCode.PREKEY_NOT_FOUND,
-          { kemPreKeyId: prekeyMessage.usedKemOneTimePreKeyId }
-        );
-      }
-    }
-
-    // Step 6: Create local address for session builder
-    if (!this.localUserId || this.localDeviceId === null) {
-      throw new EncryptionError(
-        'Local user ID or device ID not set. Call generatePreKeyBundle first.',
-        EncryptionErrorCode.INITIALIZATION_FAILED
-      );
-    }
-    const localAddressUserId =
-      identityType === 'pni' ? `pni-${this.localUserId}` : this.localUserId;
-    const localAddress = ProtocolAddress.create(localAddressUserId, this.localDeviceId);
-
-    // Step 7: Build session via SessionBuilder (handles all key agreement)
-    const builderResult = await SessionBuilder.buildResponderSession({
-      localAddress,
-      remoteAddress,
-      identityKeyPair: myIdentityKey,
-      prekeyMessage,
-      ecSignedPreKey: mySignedPreKey,
-      ecOneTimePreKey: myOneTimePreKey,
-      kemLastResortPreKey: myKyberPreKey,
-      kemOneTimePreKey: myKemOneTimePreKey,
-      protocolStrategy: this.protocolStrategy,
-      logger: this.logger,
-    });
-
-    const { sessionState, usedPQXDH, initialRootKeyForSPQR } = builderResult;
-
-    this.logger.debug('performX3DHResponder: Received builder result', {
-      category: 'E2EE',
-      data: {
-        operation: 'x3dh-responder',
-        usedPQXDH,
-        hasInitialRootKeyForSPQR: !!initialRootKeyForSPQR,
-        initialRootKeyLength: initialRootKeyForSPQR?.length,
-      },
-    });
-
-    // Defer one-time prekey deletion and reusable-key replay insertion until
-    // the first successful decryption so a corrupted message leaves no residue.
-    if (myOneTimePreKey || myKemOneTimePreKey || myKyberPreKey) {
-      sessionState.pendingPreKeyDeletion = {
-        oneTimePreKeyId: myOneTimePreKey?.keyId,
-        kemOneTimePreKeyId: myKemOneTimePreKey?.keyId,
-        kyberPreKeyUse:
-          myKyberPreKey && myKyberPreKeyInstanceId
-            ? {
-                kyberPreKeyId: myKyberPreKey.keyId,
-                kyberPreKeyInstanceId: myKyberPreKeyInstanceId,
-                signedPreKeyId: mySignedPreKey.keyId,
-                baseKeyBytes: Array.from(
-                  CryptoUtils.base64ToBytes(prekeyMessage.senderEphemeralKey)
-                ),
-              }
-            : undefined,
-        identityType,
-      };
-      this.logger.debug('Deferred prekey deletion until first successful decryption', {
-        category: 'E2EE',
-        data: { ecKeyId: myOneTimePreKey?.keyId, kemKeyId: myKemOneTimePreKey?.keyId },
-      });
-    }
-
-    // Step 8: Initialize Triple Ratchet (SPQR). PQXDH sessions always require SPQR v1.
-    if (usedPQXDH && !initialRootKeyForSPQR) {
-      throw new EncryptionError(
-        'PQXDH session missing Triple Ratchet root material',
-        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-        {
-          operation: 'performX3DHResponder',
-          role: 'responder',
-          usedPQXDH,
-          hasInitialRootKeyForSPQR: !!initialRootKeyForSPQR,
-        }
-      );
-    }
-
-    if (!usedPQXDH) {
-      throw new EncryptionError(
-        'Session establishment requires PQXDH',
-        EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-        {
-          operation: 'performX3DHResponder',
-          role: 'responder',
-          usedPQXDH,
-        }
-      );
-    }
-
-    if (usedPQXDH && initialRootKeyForSPQR) {
-      this.logger.breadcrumb('Initializing Triple Ratchet (SPQR) as responder', {
-        category: 'E2EE',
-        level: 'info',
-        data: {
-          baseKey: sessionState.baseKey.substring(0, 20),
-          operation: 'triple-ratchet-init',
-          role: 'responder',
-        },
-      });
-
-      try {
-        // Resolve SCKA mode from protocol strategy
-        const sckaMode = resolveSCKAMode(this.protocolStrategy);
-
-        // SPQR Bootstrap (Section 3.10): Generate initial Kyber-768 key pair for Bob.
-        // IMPORTANT: SPQR uses ML-KEM-768, not 1024, and is separate from the
-        // Kyber-1024 of PQXDH. Bob needs to send his public key in his first
-        // reply so Alice can encapsulate to him.
-        const initialKyberKeyPair = await generateKyber768KeyPair();
-        const ourKyberPrivateKey = bytesToBase64(initialKyberKeyPair.privateKey);
-        const ourKyberPublicKey = bytesToBase64(initialKyberKeyPair.publicKey);
-
-        this.logger.debug('SPQR bootstrap: Generated initial Kyber-768 key pair (responder)', {
-          category: 'E2EE',
-          data: {
-            operation: 'triple-ratchet-init',
-            publicKeyPreview: ourKyberPublicKey.substring(0, 30) + '...',
-          },
-        });
-
-        // Initialize SPQR state for Bob (B2A direction).
-        // Per Signal Protocol Section 5.4, initialize epoch 0 chains only, with
-        // no ratchet step yet. The theirKyberPublicKey field starts null, and
-        // spqrRecv populates it when decrypting Alice's first message, whose
-        // pqRatchet field carries her Kyber public key.
-        const spqrState = await SPQR.initializeSPQR({
-          mode: sckaMode,
-          initialRootKey: initialRootKeyForSPQR,
-          direction: 'B2A',
-          ourKyberPrivateKey, // ✅ Store private key for future decapsulation
-          theirKyberPublicKey: null, // Populated by spqrRecv during first decrypt
-          spqrLimits: this.protocolStrategy?.spqrLimits,
-        });
-
-        // SPQR Bootstrap: flag that first spqrSend() should generate keypair
-        // spqrSend() handles lazy KEM. No pending fields needed
-        spqrState.needsSendRatchet = true;
-
-        // Add Triple Ratchet to session BEFORE zeroing the key
-        // We zero only after the initialization succeeds
-        sessionState.tripleRatchet = { spqrState: spqrState, enabled: true, enabledAt: Date.now() };
-
-        this.logger.breadcrumb('Triple Ratchet initialized (responder)', {
-          category: 'E2EE',
-          level: 'info',
-          data: {
-            baseKey: sessionState.baseKey.substring(0, 20),
-            spqrEpoch: spqrState.epoch,
-            role: 'responder',
-            needsSendRatchet: true,
-            hasTheirKyberPublicKey: false, // Populated by spqrRecv during first decrypt
-          },
-        });
-      } catch (spqrError) {
-        // SPQR initialization failed - this is a critical error
-        // Log and propagate the error rather than silently degrading
-        this.logger.error('Triple Ratchet (SPQR) initialization failed (responder)', {
-          category: 'E2EE',
-          data: {
-            baseKey: sessionState.baseKey.substring(0, 20),
-            error: spqrError instanceof Error ? spqrError.message : String(spqrError),
-          },
-        });
-        throw new EncryptionError(
-          'Failed to initialize Triple Ratchet (SPQR) as responder',
-          EncryptionErrorCode.TRIPLE_RATCHET_REQUIRED,
-          { originalError: spqrError as Error }
-        );
-      } finally {
-        // Securely zero preserved SK after use (Signal Protocol Section 8.1)
-        // Always zero the key whether initialization succeeded or failed
-        CryptoUtils.secureZeroBytes(initialRootKeyForSPQR);
-      }
-    }
-
-    this.logger.breadcrumb('Responder session established (lazy init)', {
-      category: 'E2EE',
-      level: 'info',
-      data: {
-        baseKey: sessionState.baseKey.substring(0, 20),
-        operation: 'x3dh',
-        role: 'responder',
-        usedPQXDH,
-        lazyInit: true,
-        // Chain keys are undefined until first DHRatchet during decrypt
-        CKsSet: sessionState.CKs !== undefined,
-        CKrSet: sessionState.CKr !== undefined,
-      },
-    });
-
-    return sessionState;
+    return performX3DHResponder(this.responderHandshakeContext(), remoteAddress, prekeyMessage);
   }
 
   /**
@@ -1888,17 +1230,6 @@ export class DefaultSignalProtocolManager implements SignalProtocolManager {
 
     // Delegate to keys module
     return generateEcSignedPreKey(identityKey);
-  }
-
-  /**
-   * Generate EC one-time prekeys using ECDH
-   *
-   * @see https://signal.org/docs/specifications/x3dh/#keys - One-time prekey format (OPK)
-   * @see https://signal.org/docs/specifications/x3dh/#publishing-keys - One-time prekey bundle
-   */
-  private async generateEcOneTimePreKeys(count: number): Promise<EcOneTimePreKey[]> {
-    // Delegate to keys module (startId = 0 matches original behavior)
-    return generateEcOneTimePreKeys(count, 0);
   }
 }
 // Singleton pattern removed - use direct instantiation (new DefaultSignalProtocolManager())

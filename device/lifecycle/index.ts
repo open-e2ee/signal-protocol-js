@@ -19,8 +19,9 @@
  *
  * const result = await manager.initialize();
  * ```
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/device`. This subpath is removed in v16.0.0.
  */
-export {};
 export { DeviceLifecycleManager } from './manager';
 export { getLocalDeviceMetadata, getMissingMetadata } from './utils';
 

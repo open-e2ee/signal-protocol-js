@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / joinHostedSignalProtocolRelayAccount
 
-# Function: joinHostedSignalProtocolRelayAccount()
+# ~~Function: joinHostedSignalProtocolRelayAccount()~~
 
 > **joinHostedSignalProtocolRelayAccount**(`options`): `Promise`\<[`HostedSignalProtocolRelayJoinResult`](../interfaces/HostedSignalProtocolRelayJoinResult.md)\>
 

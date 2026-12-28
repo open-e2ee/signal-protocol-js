@@ -6,7 +6,6 @@
  * here instead of reaching into internal protocol files.
  */
 
-export {};
 export {
   G1,
   G2,
@@ -29,3 +28,18 @@ export {
 } from '../internal/protocol/username/proof';
 
 export { generateNickname } from '../internal/protocol/username/generate';
+
+export {
+  USERNAME_LINK_ENTROPY_SIZE,
+  USERNAME_LINK_HANDLE_BYTE_LENGTH,
+  USERNAME_LINK_COMPONENT_BYTE_LENGTH,
+  createUsernameLink,
+  decryptUsernameLink,
+  encodeUsernameLinkComponents,
+  decodeUsernameLinkComponents,
+  serializeUsernameLinkComponents,
+  deserializeUsernameLinkComponents,
+  type UsernameLink,
+  type UsernameLinkComponents,
+  type SerializedUsernameLinkComponents,
+} from './link';

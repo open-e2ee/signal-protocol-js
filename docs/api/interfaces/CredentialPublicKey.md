@@ -4,11 +4,16 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / CredentialPublicKey
 
-# Interface: CredentialPublicKey
+# ~~Interface: CredentialPublicKey~~
+
+## Deprecated
+
+Import `CredentialPublicKey` from `@open-e2ee/signal-protocol-sdk/zk/credentials`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### C\_W
+### ~~C\_W~~
 
 > **C\_W**: `RistrettoPoint`
 
@@ -16,7 +21,7 @@ Commitment to W: C_W = W + wprime * G_wprime
 
 ***
 
-### I
+### ~~I~~
 
 > **I**: `RistrettoPoint`[]
 

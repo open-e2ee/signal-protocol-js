@@ -105,3 +105,5 @@ export class ReactNativeKeychainSignalProtocolSecretVault
     await resetGenericPassword(lookupOptions(name));
   }
 }
+
+export { ReactNativeKeychainSignalProtocolSecretVault as KeychainVault };

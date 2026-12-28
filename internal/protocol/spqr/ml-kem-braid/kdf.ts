@@ -28,7 +28,6 @@ import { concatBytes, secureZeroBytes } from '../../../crypto/utils';
  * @returns 64 bytes: new_root_key (32) || new_mac_key (32)
  *
  */
-export {};
 export async function KDF_AUTH(
   root_key: Uint8Array,
   update_key: Uint8Array,

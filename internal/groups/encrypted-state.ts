@@ -67,7 +67,6 @@ import {
 /**
  * Calculate padded length to nearest 32-byte boundary (minimum 32 bytes).
  */
-export {};
 function paddedLength(len: number): number {
   const blockSize = 32;
   return Math.max(blockSize, Math.ceil(len / blockSize) * blockSize);

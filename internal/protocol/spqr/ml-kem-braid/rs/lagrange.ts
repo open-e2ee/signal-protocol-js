@@ -30,7 +30,6 @@ import type { GaloisField } from './galois';
  * - 36: EK vector / max message (1152 bytes)
  *
  */
-export {};
 export const PRECOMPUTED_SIZES = [1, 3, 5, 30, 34, 36] as const;
 export type PrecomputedSize = (typeof PRECOMPUTED_SIZES)[number];
 
@@ -301,83 +300,4 @@ export function createLagrangeInterpolator(field: GaloisField): LagrangeInterpol
 export function interpolateAt(points: Point[], targetX: number, field: GaloisField): number {
   const interpolator = new LagrangeInterpolator(field);
   return interpolator.interpolate(points, targetX);
-}
-
-/**
- * Recover missing shards using Lagrange interpolation
- *
- * This is the main entry point for Reed-Solomon erasure recovery.
- * Given available shards and their indices, reconstructs the values
- * at missing indices.
- *
- * @param availableShards - Map of shard index -> shard data (as Uint8Array)
- * @param missingIndices - Indices of missing shards
- * @param k - Number of data shards (minimum needed for reconstruction)
- * @param field - Galois field for arithmetic
- * @returns Map of missing index -> recovered shard data
- * @throws Error if fewer than k shards available
- */
-export function recoverMissingShards(
-  availableShards: Map<number, Uint8Array>,
-  missingIndices: number[],
-  k: number,
-  field: GaloisField
-): Map<number, Uint8Array> {
-  // Validate we have enough shards
-  if (availableShards.size < k) {
-    throw new Error(`Insufficient shards for recovery: ${availableShards.size} < ${k}`);
-  }
-
-  // Determine shard size from first available shard
-  const firstShard = availableShards.values().next().value;
-  if (!firstShard) {
-    throw new Error('No shards available');
-  }
-  const shardSize = firstShard.length;
-
-  // Create interpolator
-  const interpolator = new LagrangeInterpolator(field);
-
-  // The reference implementation uses consecutive integers as evaluation points (not α^i)
-  // Use the deterministic evaluation points defined by the codec.
-  const evalPoint = (idx: number) => idx;
-
-  // Build x-coordinates and precompute denominators once
-  const availableIndices = Array.from(availableShards.keys()).slice(0, k);
-  const xs = availableIndices.map(evalPoint);
-  const denominators = interpolator.computeDenominators(xs);
-
-  // Recover each missing shard
-  const recovered = new Map<number, Uint8Array>();
-
-  for (const missingIdx of missingIndices) {
-    const recoveredShard = new Uint8Array(shardSize);
-
-    // For each byte position in the shard
-    for (let pos = 0; pos < shardSize; pos++) {
-      // Collect y values at this position from available shards
-      const ys = availableIndices.map((idx) => {
-        const shard = availableShards.get(idx);
-        if (!shard) {
-          throw new Error(`Shard at index ${idx} not found in available shards`);
-        }
-        if (pos >= shard.length) {
-          throw new Error(
-            `Position ${pos} out of bounds for shard at index ${idx} (length: ${shard.length})`
-          );
-        }
-        return shard[pos];
-      });
-
-      // Interpolate to find the missing value
-      const targetX = evalPoint(missingIdx);
-      const value = interpolator.interpolateWithDenominators(xs, ys, denominators, targetX);
-
-      recoveredShard[pos] = value;
-    }
-
-    recovered.set(missingIdx, recoveredShard);
-  }
-
-  return recovered;
 }

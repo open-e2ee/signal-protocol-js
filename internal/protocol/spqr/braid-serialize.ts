@@ -36,7 +36,6 @@ import {
 } from './ml-kem-braid/chunk-domain';
 
 // Re-export message serialization for convenience
-export {};
 export { MLKEMBraidMessageJSON, serializeMessageJSON, deserializeMessageJSON };
 
 // =============================================================================

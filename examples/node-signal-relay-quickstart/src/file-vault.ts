@@ -1,13 +1,13 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { SignalProtocolLocalSecretVault } from '@open-e2ee/signal-protocol-sdk';
+import type { SecretVault } from '@open-e2ee/signal-protocol-sdk/local/vault';
 
 /**
  * A vault that keeps its secrets as hex in one JSON file. It declares no
  * custody, so the store reports the key custody `same-origin`: the database
  * key is on the same disk as the database.
  */
-export function fileVault(file: string): SignalProtocolLocalSecretVault {
+export function fileVault(file: string): SecretVault {
   async function read(): Promise<Record<string, string>> {
     try {
       return JSON.parse(await readFile(file, 'utf8')) as Record<string, string>;

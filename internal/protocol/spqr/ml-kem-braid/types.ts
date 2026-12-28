@@ -20,7 +20,6 @@ import type { Encoder } from './rs';
  * ML-KEM-768 key sizes (bytes)
  * SPQR uses ML-KEM-768 for bandwidth efficiency
  */
-export {};
 export const MLKEM_768_SIZES = {
   /** Encapsulation key seed size */
   EK_SEED_SIZE: 32,

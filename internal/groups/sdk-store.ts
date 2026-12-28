@@ -2,7 +2,7 @@
  * Group-state persistence backed by the SDK's configured local store.
  */
 
-import { KeyedLock } from '../../utils/keyed-lock';
+import { KeyedLock } from '../concurrency/keyed-lock';
 import type { SignalProtocolLocalStore } from '../../types/api';
 import { base64ToBytes, bytesToBase64 } from '../../encoding/base64';
 import { asBase64 } from '../../types/utils';
@@ -16,7 +16,6 @@ import {
 } from './receive-record';
 import type { DecryptedGroup } from './types';
 
-export {};
 
 const RECORD_VERSION = 2;
 const RECORD_PREFIX = 'open-e2ee:group-state:v2:';

@@ -17,7 +17,6 @@
 
 import type { SignalProtocolLocalStore } from '../../types/api';
 
-export {};
 
 const LEDGER_VERSION = 1;
 const LEDGER_PREFIX = 'open-e2ee:group-key-sync:v1:';

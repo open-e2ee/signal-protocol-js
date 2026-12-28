@@ -1,7 +1,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { HostedSignalProtocolRelayHttpError } from '../../client/hosted-http-error';
-import { MANAGED_SIGNAL_RELAY_PROFILES } from '../../client/hosted-trust';
-import { signalRelayProtocolHeaders } from '../../client/signal-relay-protocol';
+import { HostedSignalProtocolRelayHttpError } from '../../types/errors-signal-relay-http';
+import { MANAGED_SIGNAL_RELAY_PROFILES } from '../../types/signal-relay-trust';
+import { signalRelayProtocolHeaders } from '../../types/signal-relay-protocol';
 import type { PublicKey, Signature } from '../../keys';
 import type { Base64 } from '../../types';
 import {

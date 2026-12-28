@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / isCompatible
 
-# Function: isCompatible()
+# ~~Function: isCompatible()~~
 
 > **isCompatible**(`current`, `minimum`): `boolean`
 

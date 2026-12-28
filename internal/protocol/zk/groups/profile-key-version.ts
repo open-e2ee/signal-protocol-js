@@ -8,7 +8,6 @@
 
 import { ShoHmacSha256 } from '../proofs/sho';
 import { bytesToHex } from '@noble/hashes/utils.js';
-export {};
 const enc = new TextEncoder();
 
 /**

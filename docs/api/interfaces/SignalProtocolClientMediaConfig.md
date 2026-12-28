@@ -4,11 +4,17 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientMediaConfig
 
-# Interface: SignalProtocolClientMediaConfig
+# ~~Interface: SignalProtocolClientMediaConfig~~
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### baseRetryDelayMs?
+### ~~baseRetryDelayMs?~~
 
 > `optional` **baseRetryDelayMs?**: `number`
 
@@ -22,7 +28,7 @@ First retry delay for transient job failures.
 
 ***
 
-### deleteLocalAttachment?
+### ~~deleteLocalAttachment?~~
 
 > `optional` **deleteLocalAttachment?**: (`input`) => `Promise`\<`void`\>
 
@@ -40,7 +46,7 @@ Delete app-owned local cache state for a cleanup job.
 
 ***
 
-### loadLocalAttachment?
+### ~~loadLocalAttachment?~~
 
 > `optional` **loadLocalAttachment?**: (`input`) => `Promise`\<`Uint8Array`\<`ArrayBufferLike`\> \| [`SignalProtocolClientLoadedLocalAttachment`](SignalProtocolClientLoadedLocalAttachment.md) \| `null`\>
 
@@ -62,7 +68,7 @@ this callback instead of hidden package storage.
 
 ***
 
-### maxAttempts?
+### ~~maxAttempts?~~
 
 > `optional` **maxAttempts?**: `number`
 
@@ -76,7 +82,7 @@ Maximum automatic attempts. Uploads retain their identity after this limit.
 
 ***
 
-### maxJobs?
+### ~~maxJobs?~~
 
 > `optional` **maxJobs?**: `number`
 
@@ -90,7 +96,7 @@ Bound the queue kept in the Signal Protocol local store metadata.
 
 ***
 
-### maxPreparedUploadBytes?
+### ~~maxPreparedUploadBytes?~~
 
 > `optional` **maxPreparedUploadBytes?**: `number`
 
@@ -103,7 +109,7 @@ Allow separate physical space for metadata, file commits, and encryption memory.
 
 ***
 
-### maxRetryDelayMs?
+### ~~maxRetryDelayMs?~~
 
 > `optional` **maxRetryDelayMs?**: `number`
 
@@ -117,7 +123,7 @@ Maximum retry delay for transient job failures.
 
 ***
 
-### preparedUploads?
+### ~~preparedUploads?~~
 
 > `optional` **preparedUploads?**: [`MediaAttachmentPreparedUploadStore`](MediaAttachmentPreparedUploadStore.md)
 
@@ -125,7 +131,7 @@ Required for upload execution. Persist exact ciphertext and private pointer mate
 
 ***
 
-### saveDownloadedAttachment?
+### ~~saveDownloadedAttachment?~~
 
 > `optional` **saveDownloadedAttachment?**: (`input`) => `Promise`\<`void`\>
 
@@ -143,7 +149,7 @@ Persist plaintext bytes returned by a queued download.
 
 ***
 
-### saveUploadedAttachment?
+### ~~saveUploadedAttachment?~~
 
 > `optional` **saveUploadedAttachment?**: (`input`) => `Promise`\<`void`\>
 
@@ -161,7 +167,7 @@ Persist the encrypted attachment pointer produced by a queued upload.
 
 ***
 
-### syncDelete?
+### ~~syncDelete?~~
 
 > `optional` **syncDelete?**: (`input`) => `Promise`\<`void`\>
 

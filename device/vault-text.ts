@@ -8,7 +8,6 @@
 import type { SignalProtocolLocalSecretVault } from '../types/api';
 import { bytesToString, stringToBytes } from '../internal/crypto/utils';
 
-export {};
 
 /** Read one text value from the vault, or null when it is absent. */
 export async function readVaultText(

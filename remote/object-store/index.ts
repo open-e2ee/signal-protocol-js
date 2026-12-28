@@ -13,6 +13,7 @@ export type {
   RemoteObjectUploadReceipt,
   RemoteObjectUploadRequest,
   SignalProtocolRemoteObjectStore,
+  SignalProtocolRemoteObjectStore as RemoteObjectStore,
 } from "./types";
 export {
   RemoteObjectUploadError,

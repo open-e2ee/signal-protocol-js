@@ -40,7 +40,6 @@ import {
   WIRE_TYPE_LENGTH_DELIMITED,
 } from '../internal/encoding/proto/primitives';
 import type { Base64 } from '../types/utils';
-export {};
 const SYNTHETIC_IV_LENGTH = 16;
 const X25519_PUBLIC_KEY_LENGTH = 32;
 const AUTH_INFO = stringToBytes('auth');

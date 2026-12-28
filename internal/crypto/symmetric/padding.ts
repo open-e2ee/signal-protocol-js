@@ -15,7 +15,6 @@
  * Bucket size for padding (160 bytes).
  * Application-message padding bucket size.
  */
-export {};
 export const PADDING_BUCKET_SIZE = 160;
 
 /**

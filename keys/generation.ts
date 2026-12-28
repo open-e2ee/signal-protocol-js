@@ -5,6 +5,8 @@
  * These are stateless and do not interact with storage.
  *
  * @see https://signal.org/docs/specifications/x3dh/#keys
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/keys`. This subpath is removed in v16.0.0.
  */
 
 import {
@@ -41,7 +43,6 @@ import {
  * Uses CSPRNG (generateRandomBytes) instead of Math.random() for
  * cryptographic security.
  */
-export {};
 export async function generateRegistrationId(): Promise<number> {
   const bytes = await generateRandomBytes(2);
   return (((bytes[0]! << 8) | bytes[1]!) % 16383) + 1;

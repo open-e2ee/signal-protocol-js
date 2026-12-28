@@ -6,6 +6,11 @@
 
 # Interface: EncryptionErrorContext
 
+Context information for encryption errors.
+
+Provides additional details about where and why an error occurred,
+making debugging and user messaging easier.
+
 ## Indexable
 
 > \[`key`: `string`\]: `unknown`

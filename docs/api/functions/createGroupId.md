@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / createGroupId
 
-# Function: createGroupId()
+# ~~Function: createGroupId()~~
 
 > **createGroupId**(`rawId`): [`GroupId`](../type-aliases/GroupId.md)
 

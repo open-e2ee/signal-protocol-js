@@ -49,7 +49,6 @@ import { decodeVarint } from '../../encoding/proto/primitives';
 import { x25519 } from '@noble/curves/ed25519.js';
 
 /** Generic error message for all unseal failures */
-export {};
 const GENERIC_ERROR = 'Sealed sender verification failed';
 
 /** contentType(1) + certLen varint(1) + msgLen varint(1) + contentHint(1). */

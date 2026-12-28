@@ -24,7 +24,7 @@ Private device-local state. Never put this record in logs or Relay requests.
 
 ### pointer
 
-> `readonly` **pointer**: `Omit`\<[`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md), `"storageId"` \| `"uploadTimestamp"`\>
+> `readonly` **pointer**: `Omit`\<[`MediaAttachmentPointer`](MediaAttachmentPointer.md), `"storageId"` \| `"uploadTimestamp"`\>
 
 ***
 

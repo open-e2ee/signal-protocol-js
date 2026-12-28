@@ -16,7 +16,6 @@
 
 import type { SqliteExecutor } from '../driver';
 import { KYBER_ONE_TIME_PREKEY_COLUMNS, placeholders, type KyberOneTimePreKeyRow } from '../schema';
-import { secureZero } from '../../../../internal/crypto';
 import { base64ToBytes, bytesToBase64 } from '../../../../internal/crypto/utils';
 import { asBase64 } from '../../../../types/utils';
 import type { IdentityType } from '../../../../keys/types';
@@ -353,8 +352,6 @@ export class KyberOneTimePreKey {
    * to provide per-session post-quantum forward secrecy.
    */
   async delete(db: SqliteExecutor): Promise<void> {
-    secureZero(this.data.privateKey);
-
     await db.run('DELETE FROM kyber_one_time_prekeys WHERE identity_type = ? AND prekey_id = ?', [
       this.data.identityType,
       this.data.prekeyId,

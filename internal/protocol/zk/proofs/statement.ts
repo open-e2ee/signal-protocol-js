@@ -25,7 +25,6 @@ import {
 } from './sho';
 import { encodePoint, multiscalarMultiply } from './point-multiplication';
 import { constantTimeEqual } from '../../../crypto/utils';
-export {};
 const Point = RistrettoPoint;
 const Fn = Point.Fn;
 

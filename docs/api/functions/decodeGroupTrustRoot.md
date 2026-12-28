@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / decodeGroupTrustRoot
 
-# Function: decodeGroupTrustRoot()
+# ~~Function: decodeGroupTrustRoot()~~
 
 > **decodeGroupTrustRoot**(`encoded`): [`GroupTrustRoot`](../interfaces/GroupTrustRoot.md)
 

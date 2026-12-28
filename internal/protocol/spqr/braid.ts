@@ -59,7 +59,6 @@ import { MessageType } from './ml-kem-braid/types';
  *
  * @internal
  */
-export {};
 const MAX_CHUNKS_PER_SEND = 100;
 
 // =============================================================================

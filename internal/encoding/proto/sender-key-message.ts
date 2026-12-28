@@ -45,7 +45,6 @@ import { ProtoReader, concatFields, encodeBytesField, encodeUint32Field } from '
 // ============================================================================
 // Wire Field Numbers
 // ============================================================================
-export {};
 
 /**
  * Both schemas share field numbers 1-3. Field 4 is the ciphertext in

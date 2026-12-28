@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / hostedSignalProtocolRelayMemberIdentity
 
-# Function: hostedSignalProtocolRelayMemberIdentity()
+# ~~Function: hostedSignalProtocolRelayMemberIdentity()~~
 
 > **hostedSignalProtocolRelayMemberIdentity**(`client`): [`HostedSignalProtocolRelayMemberIdentity`](../interfaces/HostedSignalProtocolRelayMemberIdentity.md)
 

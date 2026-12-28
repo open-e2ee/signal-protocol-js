@@ -28,10 +28,9 @@
 
 import { ProtocolAddress } from '../../types/address';
 import type { SignalProtocolLocalStore } from '../../types/api';
-import { createKeyedLocks, KeyedLock, withKeyedLock } from '../../utils/keyed-lock';
-import { originLockScope, withOriginLock } from '../../utils/origin-lock';
+import { createKeyedLocks, KeyedLock, withKeyedLock } from '../concurrency/keyed-lock';
+import { originLockScope, withOriginLock } from '../concurrency/origin-lock';
 
-export {};
 
 /** The longest wait for a session lock or a device-list sync lock. */
 const RECORD_LOCK_TIMEOUT_MS = 5000;

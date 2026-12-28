@@ -20,7 +20,6 @@
  */
 
 import { RistrettoPoint } from './sho';
-export {};
 
 /** The stored encoding of each constant generator, and of the base point. */
 const generatorEncodings = new WeakMap<RistrettoPoint, Uint8Array>([

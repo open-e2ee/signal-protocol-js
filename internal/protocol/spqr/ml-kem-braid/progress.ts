@@ -12,7 +12,6 @@
 
 import type { MLKEMBraidAgentState } from './types';
 
-export {};
 
 /**
  * Chunk counts for one agent's current epoch.

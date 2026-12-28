@@ -6,6 +6,9 @@
 
 # Enumeration: MessageType
 
+Ciphertext message discriminator for exhaustive type checking.
+Based on Signal Protocol wire format message types.
+
 ## Enumeration Members
 
 ### PREKEY

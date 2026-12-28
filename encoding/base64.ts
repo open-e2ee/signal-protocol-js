@@ -9,7 +9,6 @@
  * import { bytesToBase64, base64ToBytes, stringToBytes } from './';
  * ```
  */
-export {};
 export {
   bytesToBase64,
   base64ToBytes,

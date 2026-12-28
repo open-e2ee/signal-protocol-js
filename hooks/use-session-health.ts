@@ -21,13 +21,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SessionHealthResult } from '../client/types';
+import type { SessionHealthResult } from '../client/contracts/types';
 import type { SignalProtocolClient } from '../types/api';
 
 /**
  * Hook result type
  */
-export {};
 export interface UseSessionHealthResult {
   /** Health check result */
   health: SessionHealthResult | null;

@@ -26,7 +26,6 @@ import { NUM_SUPPORTED_ATTRS, RANDOMNESS_LEN, getSystemParams, getPublicKeyI, ty
 
 import { G_Y_NAMES } from './issuance';
 
-export {};
 const Point = RistrettoPoint;
 const Fn = Point.Fn;
 

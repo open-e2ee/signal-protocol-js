@@ -4,11 +4,16 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SenderKeyState
 
-# Interface: SenderKeyState
+# ~~Interface: SenderKeyState~~
+
+## Deprecated
+
+Import `SenderKeyState` from `@open-e2ee/signal-protocol-sdk/types`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### chainId
+### ~~chainId~~
 
 > **chainId**: `number`
 
@@ -19,19 +24,19 @@ Included in protobuf-encoded messages for wire compatibility.
 
 ***
 
-### chainIndex
+### ~~chainIndex~~
 
 > **chainIndex**: `number`
 
 ***
 
-### chainKey
+### ~~chainKey~~
 
 > **chainKey**: `string`
 
 ***
 
-### createdAt
+### ~~createdAt~~
 
 > **createdAt**: `number`
 
@@ -42,19 +47,19 @@ decryption keys remain usable for delayed messages.
 
 ***
 
-### generation
+### ~~generation~~
 
 > **generation**: `number`
 
 ***
 
-### publicSignatureKey
+### ~~publicSignatureKey~~
 
 > **publicSignatureKey**: `string`
 
 ***
 
-### senderKeyId
+### ~~senderKeyId~~
 
 > **senderKeyId**: `string`
 
@@ -73,7 +78,7 @@ millisecond, and hide the second one.
 
 ***
 
-### senderKeyVersion
+### ~~senderKeyVersion~~
 
 > **senderKeyVersion**: `string`
 
@@ -84,6 +89,6 @@ Future versions may support format changes or algorithm upgrades.
 
 ***
 
-### signatureKey
+### ~~signatureKey~~
 
 > **signatureKey**: `string`

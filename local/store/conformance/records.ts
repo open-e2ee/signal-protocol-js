@@ -109,19 +109,40 @@ export function receiveWork(
   workId: string,
   overrides: Partial<ReceiveWorkRecord> = {}
 ): ReceiveWorkRecord {
-  return sizedReceiveWork({
+  const base = {
     workId: workId,
     revision: 0,
-    stage: 'decrypted',
-    origin: 'relay',
+    origin: 'relay' as const,
     arrivalSeq: 1,
     receivedAt: 1_000,
     dueAt: 1_000,
     sizeBytes: 0,
-    plaintext: 'content of ' + workId,
     messageId: 'message of ' + workId,
     senderUserId: 'sender-user',
     senderDeviceId: 1,
-    ...overrides,
+  };
+  if (overrides.stage === 'receipt-due') {
+    const { plaintext: _plaintext, blockedOn: _blockedOn, ...rest } = overrides;
+    return sizedReceiveWork({
+      ...base,
+      ...rest,
+      stage: 'receipt-due',
+    });
+  }
+  if (overrides.stage === 'awaiting-completion') {
+    const { blockedOn: _blockedOn, received: _received, ...rest } = overrides;
+    return sizedReceiveWork({
+      ...base,
+      plaintext: 'content of ' + workId,
+      ...rest,
+      stage: 'awaiting-completion',
+    });
+  }
+  const { received: _received, ...rest } = overrides;
+  return sizedReceiveWork({
+    ...base,
+    plaintext: 'content of ' + workId,
+    ...rest,
+    stage: 'decrypted',
   });
 }

@@ -56,7 +56,6 @@ import {
 // ============================================================================
 // Wire Field Numbers
 // ============================================================================
-export {};
 // Bound adversarial protobuf work without constraining the documented 10 MiB
 // message contract. Larger payloads use the separately bounded attachment path.
 export const MAX_SIGNAL_PROTOCOL_WIRE_MESSAGE_BYTES = 16 * 1024 * 1024;

@@ -49,7 +49,6 @@
  * }
  * ```
  */
-export {};
 export const LAYERS = {
   /** Layer 1: API boundary - client/ */
   API: 1,
@@ -210,6 +209,7 @@ export const META_DIRECTORIES = {
  * of the protocol dependency hierarchy.
  */
 export const PUBLIC_SURFACE_DIRECTORIES = [
+  'attachments',
   'blocking',
   'encoding',
   'files',
@@ -218,6 +218,7 @@ export const PUBLIC_SURFACE_DIRECTORIES = [
   'identity',
   'media',
   'profile',
+  'relay',
   'sealed-sender',
   'username',
   'zk',

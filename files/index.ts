@@ -1,6 +1,10 @@
 /**
  * Attachment and encrypted file helpers
  *
+ * @deprecated Import `streamingEncrypt`, `streamingDecrypt`, `DEFAULT_SEGMENT_SIZE`,
+ * and `secureZeroBytes` from `@open-e2ee/signal-protocol-sdk/attachments`.
+ * This subpath is removed in v16.0.0.
+ *
  * This module exposes the stable file-transfer primitives that real app
  * integrations need when they own download, cache, and local file lifecycle.
  *
@@ -12,7 +16,6 @@
  * 4. Download and decrypt ciphertext locally
  */
 
-export {};
 export {
   streamingEncrypt,
   streamingDecrypt,

@@ -19,7 +19,7 @@
 
 import type { ConvexReactClient } from 'convex/react';
 import type { FunctionReference } from 'convex/server';
-import { uploadBinary, downloadBinary } from '../utils/binary-transfer';
+import { uploadBinary, downloadBinary } from './avatar-transfer';
 import { bytesToBase64 } from '../internal/crypto';
 import type { SignalProtocolLocalSecretVault } from '../types/api';
 import { requireSecretVault } from '../local/vault/require';
@@ -30,7 +30,6 @@ import { deriveAccessKey } from '../internal/protocol/sealed-sender/delivery-tok
 import type { ApplicationProfileData } from './cipher';
 
 // Re-export pure crypto functions from testable module
-export {};
 export {
   generateProfileKey,
   encryptProfileData,

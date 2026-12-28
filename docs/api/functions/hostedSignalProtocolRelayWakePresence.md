@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / hostedSignalProtocolRelayWakePresence
 
-# Function: hostedSignalProtocolRelayWakePresence()
+# ~~Function: hostedSignalProtocolRelayWakePresence()~~
 
 > **hostedSignalProtocolRelayWakePresence**(`client`): [`HostedSignalProtocolRelayWakePresence`](../type-aliases/HostedSignalProtocolRelayWakePresence.md)
 

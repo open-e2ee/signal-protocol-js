@@ -8,6 +8,7 @@
  * ```typescript
  * import { bytesToHex, hexToBytes } from './';
  * ```
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/encoding`. This subpath is removed in v16.0.0.
  */
-export {};
 export { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';

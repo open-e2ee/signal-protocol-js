@@ -27,7 +27,6 @@ import { generateRandomBytes } from '../random';
 // ============================================================================
 // Kyber Shared Secret Branded Type
 // ============================================================================
-export {};
 declare const __brand_kyber_shared: unique symbol;
 
 /**

@@ -11,7 +11,6 @@
  * and change formats above it are this SDK's own and are not interoperable
  * with other implementations. See docs/DEVIATIONS.md.
  */
-export {};
 export { GROUP_ID_PREFIX, isGroupId, createGroupId, extractGroupId } from './group-id';
 export type { GroupId } from './group-id';
 

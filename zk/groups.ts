@@ -5,7 +5,6 @@
  * response verification, and presentation creation.
  */
 
-export {};
 export * from '../internal/protocol/zk/groups';
 
 export {

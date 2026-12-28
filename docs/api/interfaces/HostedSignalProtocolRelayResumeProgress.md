@@ -4,10 +4,16 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayResumeProgress
 
-# Interface: HostedSignalProtocolRelayResumeProgress
+# ~~Interface: HostedSignalProtocolRelayResumeProgress~~
+
+## Deprecated
+
+Import `RelayResumeOptions`, `RelayResumeErrorCode`, `RelayResumePhase`,
+`RelayResumeProgress`, and `RelayResumeProgressCallback` from
+`@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.
 
 ## Properties
 
-### phase
+### ~~phase~~
 
 > `readonly` **phase**: [`HostedSignalProtocolRelayResumePhase`](../type-aliases/HostedSignalProtocolRelayResumePhase.md)

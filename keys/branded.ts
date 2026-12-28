@@ -28,7 +28,6 @@ import type { Base64 } from '../types/utils';
 /**
  * Branded type symbols for compile-time type safety.
  */
-export {};
 declare const __brand_public: unique symbol;
 declare const __brand_private: unique symbol;
 declare const __brand_signature: unique symbol;

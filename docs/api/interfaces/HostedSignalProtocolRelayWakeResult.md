@@ -4,29 +4,34 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayWakeResult
 
-# Interface: HostedSignalProtocolRelayWakeResult
+# ~~Interface: HostedSignalProtocolRelayWakeResult~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### acknowledgedMessageIds
+### ~~acknowledgedMessageIds~~
 
 > `readonly` **acknowledgedMessageIds**: readonly `string`[]
 
 ***
 
-### failedMessageIds
+### ~~failedMessageIds~~
 
 > `readonly` **failedMessageIds**: readonly `string`[]
 
 ***
 
-### pulled
+### ~~pulled~~
 
 > `readonly` **pulled**: `number`
 
 ***
 
-### retainedWork?
+### ~~retainedWork?~~
 
 > `readonly` `optional` **retainedWork?**: `boolean`
 

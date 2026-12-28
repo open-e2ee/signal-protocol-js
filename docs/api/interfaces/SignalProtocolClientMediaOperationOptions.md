@@ -4,7 +4,13 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientMediaOperationOptions
 
-# Interface: SignalProtocolClientMediaOperationOptions
+# ~~Interface: SignalProtocolClientMediaOperationOptions~~
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.
 
 ## Extended by
 
@@ -12,42 +18,42 @@
 
 ## Properties
 
-### now?
+### ~~now?~~
 
 > `optional` **now?**: `number`
 
 ***
 
-### onCheckpoint?
+### ~~onCheckpoint?~~
 
-> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../namespaces/media/type-aliases/MediaAttachmentCheckpointCallback.md)
-
-***
-
-### onProgress?
-
-> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../namespaces/media/type-aliases/MediaAttachmentProgressCallback.md)
+> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../type-aliases/MediaAttachmentCheckpointCallback.md)
 
 ***
 
-### policy?
+### ~~onProgress?~~
 
-> `optional` **policy?**: [`MediaAttachmentPolicy`](../namespaces/media/interfaces/MediaAttachmentPolicy.md)
-
-***
-
-### retry?
-
-> `optional` **retry?**: [`MediaAttachmentRetryOptions`](../namespaces/media/interfaces/MediaAttachmentRetryOptions.md)
+> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../type-aliases/MediaAttachmentProgressCallback.md)
 
 ***
 
-### signal?
+### ~~policy?~~
+
+> `optional` **policy?**: [`MediaAttachmentPolicy`](MediaAttachmentPolicy.md)
+
+***
+
+### ~~retry?~~
+
+> `optional` **retry?**: [`MediaAttachmentRetryOptions`](MediaAttachmentRetryOptions.md)
+
+***
+
+### ~~signal?~~
 
 > `optional` **signal?**: `AbortSignal`
 
 ***
 
-### transfer?
+### ~~transfer?~~
 
-> `optional` **transfer?**: [`MediaAttachmentTransfer`](../namespaces/media/interfaces/MediaAttachmentTransfer.md)
+> `optional` **transfer?**: [`MediaAttachmentTransfer`](MediaAttachmentTransfer.md)

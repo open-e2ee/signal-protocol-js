@@ -29,7 +29,6 @@ import {
  * chunked transmission.
  *
  */
-export {};
 export class IncrementalMLKEM768 implements IncrementalKEM {
   /**
    * Generate key pair with separated components

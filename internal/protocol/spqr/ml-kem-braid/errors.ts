@@ -13,7 +13,6 @@
 /**
  * Error codes for programmatic error handling
  */
-export {};
 export enum ErrorCode {
   // Incremental KEM errors
   KEM_NOT_AVAILABLE = 'KEM_NOT_AVAILABLE',

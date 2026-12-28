@@ -18,7 +18,6 @@ import * as Device from 'expo-device';
 import type { TransferDeviceInfo } from '../types';
 import type { DeviceLifecyclePlatform } from '../lifecycle/types';
 
-export {};
 
 /**
  * Describe the device that runs this code, for a transfer QR code and a

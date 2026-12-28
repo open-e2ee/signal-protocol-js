@@ -45,7 +45,6 @@ import type { Base64 } from '../../types';
  * // Now safe to use for PQXDH
  * ```
  */
-export {};
 export function validateX25519KeyPair(
   publicKey: Base64,
   privateKey: Base64,

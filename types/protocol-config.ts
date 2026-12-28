@@ -651,6 +651,8 @@ export interface ProtocolStrategyValidation {
 
 /**
  * Validate protocol strategy configuration.
+ *
+ * @deprecated Removed in v16.0.0.
  */
 export function validateProtocolStrategy(
   config?: ProtocolStrategyConfig

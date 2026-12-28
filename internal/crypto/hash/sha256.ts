@@ -11,7 +11,6 @@ import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js';
 /**
  * SHA-256 hash output size in bytes
  */
-export {};
 export const SHA256_HASH_BYTES = 32;
 
 /**

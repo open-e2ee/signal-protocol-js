@@ -27,7 +27,6 @@ import { deriveIdentityCommitment } from '../keys/identity';
  * Number of SHA-512 iterations for fingerprint generation.
  * The fingerprint specification uses exactly 5,200 iterations.
  */
-export {};
 export const FINGERPRINT_ITERATIONS = 5200;
 
 /**

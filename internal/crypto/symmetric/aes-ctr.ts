@@ -27,7 +27,6 @@ import { bytesToBase64, base64ToBytes } from '../utils';
 /**
  * AES-256 key size in bytes
  */
-export {};
 export const AES_CTR_KEY_BYTES = 32;
 
 /**

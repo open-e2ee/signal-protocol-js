@@ -31,7 +31,6 @@ import { asBase64 } from '../../types/utils';
  * - bytes 0-31: Chain key (CK) for initial receiving chain
  * - bytes 32-63: Initial PQR key for SPQR auth_key
  */
-export {};
 export const HKDF_ADDITIONAL_RANGES = {
   /** Chain key for initial receiving chain */
   CK: { start: 0, end: 32 },

@@ -11,7 +11,6 @@
 
 import type { SqliteExecutor } from '../driver';
 import { EC_SIGNED_PREKEY_COLUMNS, type EcSignedPreKeyRow } from '../schema';
-import { secureZero } from '../../../../internal/crypto';
 import { base64ToBytes, bytesToBase64 } from '../../../../internal/crypto/utils';
 import { asBase64 } from '../../../../types/utils';
 import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS } from '../../../../types/protocol-config';
@@ -380,45 +379,33 @@ export class EcSignedPreKey {
    * old private key first, in the same transaction.
    */
   async save(db: SqliteExecutor): Promise<void> {
-    await db.transaction(async (tx) => {
-      const existing = await tx.first<{ privateKey: string }>(
-        `SELECT private_key AS privateKey FROM ec_signed_prekeys
-         WHERE identity_type = ? AND prekey_id = ?`,
-        [this.data.identityType, this.data.prekeyId]
-      );
-      if (existing) secureZero(existing.privateKey);
-
-      await tx.run(
-        `INSERT INTO ec_signed_prekeys (identity_type, prekey_id, public_key, private_key, signature, timestamp, created_at, replaced_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (identity_type, prekey_id) DO UPDATE SET
-           public_key = excluded.public_key,
-           private_key = excluded.private_key,
-           signature = excluded.signature,
-           timestamp = excluded.timestamp,
-           created_at = excluded.created_at,
-           replaced_at = excluded.replaced_at`,
-        [
-          this.data.identityType,
-          this.data.prekeyId,
-          this.data.publicKey,
-          this.data.privateKey,
-          this.data.signature,
-          this.data.timestamp,
-          this.data.createdAt,
-          this.data.replacedAt ?? null,
-        ]
-      );
-    });
+    await db.run(
+      `INSERT INTO ec_signed_prekeys (identity_type, prekey_id, public_key, private_key, signature, timestamp, created_at, replaced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (identity_type, prekey_id) DO UPDATE SET
+         public_key = excluded.public_key,
+         private_key = excluded.private_key,
+         signature = excluded.signature,
+         timestamp = excluded.timestamp,
+         created_at = excluded.created_at,
+         replaced_at = excluded.replaced_at`,
+      [
+        this.data.identityType,
+        this.data.prekeyId,
+        this.data.publicKey,
+        this.data.privateKey,
+        this.data.signature,
+        this.data.timestamp,
+        this.data.createdAt,
+        this.data.replacedAt ?? null,
+      ]
+    );
   }
 
   /**
    * Delete EC signed prekey from database.
-   * Best-effort overwrites decoded private-key bytes before deletion.
    */
   async delete(db: SqliteExecutor): Promise<void> {
-    secureZero(this.data.privateKey);
-
     await db.run('DELETE FROM ec_signed_prekeys WHERE identity_type = ? AND prekey_id = ?', [
       this.data.identityType,
       this.data.prekeyId,

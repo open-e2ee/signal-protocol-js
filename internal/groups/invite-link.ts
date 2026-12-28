@@ -21,7 +21,6 @@ import { asBase64 } from '../../types/utils';
 /**
  * Length of the invite link password in bytes.
  */
-export {};
 export const INVITE_LINK_PASSWORD_LEN = 16;
 
 /**

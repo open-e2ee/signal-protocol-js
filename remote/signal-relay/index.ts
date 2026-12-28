@@ -20,9 +20,9 @@
  *
  * @see docs/INTERFACES.md
  */
-export {};
 export type {
   SignalProtocolRelayServer,
+  SignalProtocolRelayServer as RelayServer,
   ContentKind,
   DeliveryClass,
   Envelope,
@@ -34,12 +34,25 @@ export type {
   PreKeyInventory,
   PreKeyMetadata,
   SignalProtocolRelayConnectionReason,
+  SignalProtocolRelayConnectionReason as RelayConnectionReason,
   SignalProtocolRelayConnectionState,
+  SignalProtocolRelayConnectionState as RelayConnectionState,
   Unsubscribe,
   AccountIdentityProvisioning,
   AccountIdentityRotation,
   SignalProtocolRelayGroupServer,
+  SignalProtocolRelayGroupServer as RelayGroupServer,
+  GroupChangePage,
+  KeyRotationService,
+  StaleSessionErrorCode,
+  StaleSessionErrorData,
 } from './types';
+
+export {
+  SignalProtocolRelayConnection as RelayConnection,
+  createSignalProtocolRelayConnection as createRelayConnection,
+} from '../../device/connection';
+export type { SignalProtocolRelayConfig as RelayConfig } from '../../device/types';
 
 // The in-memory adapter is exported here for convenient local composition.
 

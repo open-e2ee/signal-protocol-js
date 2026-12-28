@@ -4,11 +4,16 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayWakeClient
 
-# Interface: HostedSignalProtocolRelayWakeClient
+# ~~Interface: HostedSignalProtocolRelayWakeClient~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Methods
 
-### processPendingReceives()
+### ~~processPendingReceives()~~
 
 > **processPendingReceives**(`options?`): `Promise`\<\{ `processed`: `number`; `remaining`: `number`; \}\>
 
@@ -26,7 +31,7 @@
 
 ***
 
-### receiveIncomingEnvelopes()
+### ~~receiveIncomingEnvelopes()~~
 
 > **receiveIncomingEnvelopes**(`envelopes`): `Promise`\<\{ `failedMessageIds`: `string`[]; `processedMessageIds`: `string`[]; \}\>
 

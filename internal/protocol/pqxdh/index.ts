@@ -14,7 +14,6 @@
  */
 
 // Core PQXDH functions
-export {};
 export { performPQXDH, performPQXDHResponder } from './pqxdh';
 
 // Key types (re-exported from keys/ for convenience)

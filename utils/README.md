@@ -1,13 +1,9 @@
-# Utilities
+# Utilities (`15.x` compatibility)
 
-The utilities subpaths contain small framework-neutral helpers used by adapter
-and application code.
-
-## Why they exist
-
-Cross-cutting behavior such as retry classification must remain consistent at
-network and persistence boundaries without coupling callers to client
-internals.
+`utils/retry.ts` is retained through `15.x` as the backing module for the
+`@open-e2ee/signal-protocol-sdk/utils/retry` subpath. Internal concurrency and
+transfer helpers live with their domain owners (`internal/concurrency/` and
+`profile/avatar-transfer.ts`).
 
 ## Retry usage
 

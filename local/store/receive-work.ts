@@ -79,10 +79,10 @@ export function signalProtocolRelayOwnsReceipt(record: ReceiveWorkRecord): boole
  * `relayOwnsReceipt` when it already holds that name, so the two names agree.
  * The other values of the record keep the form that the store holds.
  */
-export function withSignalProtocolRelayOwnsReceipt(
-  record: ReceiveWorkRecord,
+export function withSignalProtocolRelayOwnsReceipt<T extends ReceiveWorkRecord>(
+  record: T,
   owned: boolean
-): ReceiveWorkRecord {
+): T {
   return {
     ...record,
     signalProtocolRelayOwnsReceipt: owned,
@@ -97,7 +97,7 @@ export function receiveWorkSize(record: ReceiveWorkRecord): number {
 }
 
 /** The record with its `sizeBytes` field set from its content. */
-export function sizedReceiveWork(record: ReceiveWorkRecord): ReceiveWorkRecord {
+export function sizedReceiveWork<T extends ReceiveWorkRecord>(record: T): T {
   return { ...record, sizeBytes: receiveWorkSize(record) };
 }
 

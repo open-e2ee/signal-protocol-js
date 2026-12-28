@@ -5,7 +5,6 @@
  *
  * @module rs/galois
  */
-export {};
 export {
   type GaloisField,
   createGF16,

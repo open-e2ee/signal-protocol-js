@@ -125,7 +125,6 @@ import {
 } from '../../../types/protocol-config';
 import { EncryptionError, EncryptionErrorCode } from '../../../types/errors';
 import { asBase64, type Base64 } from '../../../types/utils';
-import { getErrorMessage } from '../../../utils/errors';
 // SCKAState is the canonical type from session.ts - imported here for internal use
 import type { SCKAState } from '../../../types/session';
 
@@ -165,7 +164,6 @@ import {
  * Used to clear chain keys for forward secrecy instead of empty strings.
  * A 32-byte zero key is the correct sentinel for a cleared 32-byte chain key.
  */
-export {};
 const ZEROED_CHAIN_KEY = bytesToBase64(new Uint8Array(32));
 const SPQR_EPOCH_SECRET_LENGTH = 32;
 
@@ -1429,7 +1427,7 @@ function reportBraidProgress(
   } catch (error) {
     logger.warn('Braid progress callback failed', {
       category: 'E2EE',
-      data: { error: getErrorMessage(error) },
+      data: { error: (error instanceof Error ? error.message : String(error)) },
     });
   }
 }

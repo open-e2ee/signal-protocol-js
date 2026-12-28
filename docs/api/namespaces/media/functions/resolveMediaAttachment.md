@@ -4,9 +4,9 @@
 
 [@open-e2ee/signal-protocol-sdk](../../../README.md) / [media](../README.md) / resolveMediaAttachment
 
-# Function: resolveMediaAttachment()
+# ~~Function: resolveMediaAttachment()~~
 
-> **resolveMediaAttachment**(`attachment`, `options`): `Promise`\<[`ResolvedMediaAttachment`](../interfaces/ResolvedMediaAttachment.md)\>
+> **resolveMediaAttachment**(`attachment`, `options`): `Promise`\<[`ResolvedMediaAttachment`](../../../interfaces/ResolvedMediaAttachment.md)\>
 
 Download, verify, and decrypt a Signal Protocol media attachment pointer.
 
@@ -19,12 +19,12 @@ the package's streaming AEAD format.
 
 ### attachment
 
-[`CreateMediaAttachmentPointerInput`](../type-aliases/CreateMediaAttachmentPointerInput.md)
+[`CreateMediaAttachmentPointerInput`](../../../type-aliases/CreateMediaAttachmentPointerInput.md)
 
 ### options
 
-[`ResolveMediaAttachmentOptions`](../interfaces/ResolveMediaAttachmentOptions.md)
+[`ResolveMediaAttachmentOptions`](../../../interfaces/ResolveMediaAttachmentOptions.md)
 
 ## Returns
 
-`Promise`\<[`ResolvedMediaAttachment`](../interfaces/ResolvedMediaAttachment.md)\>
+`Promise`\<[`ResolvedMediaAttachment`](../../../interfaces/ResolvedMediaAttachment.md)\>

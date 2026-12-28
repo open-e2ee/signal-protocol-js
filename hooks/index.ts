@@ -10,7 +10,6 @@
  * import { useKeyRotation, useSingleFlight } from './';
  * ```
  */
-export {};
 export { useSingleFlight } from './use-single-flight';
 export {
   useKeyRotation,
@@ -22,7 +21,7 @@ export {
   type UseSessionHealthOptions,
   type UseSessionHealthResult,
 } from './use-session-health';
-export type { SessionHealthResult } from '../client/types';
+export type { SessionHealthResult } from '../client/contracts/types';
 export {
   useGroupMembership,
   type UseGroupMembershipOptions,
@@ -30,9 +29,13 @@ export {
 } from './use-group-membership';
 export {
   useSignalProtocolRelayConnectionState,
+  useSignalProtocolRelayConnectionState as useRelayConnectionState,
   type UseSignalProtocolRelayConnectionStateOptions,
+  type UseSignalProtocolRelayConnectionStateOptions as UseRelayConnectionStateOptions,
 } from './use-signal-relay-connection-state';
 export {
   useSignalProtocolRelayLifecycle,
+  useSignalProtocolRelayLifecycle as useRelayLifecycle,
   type UseSignalProtocolRelayLifecycleOptions,
+  type UseSignalProtocolRelayLifecycleOptions as UseRelayLifecycleOptions,
 } from './use-signal-relay-lifecycle';

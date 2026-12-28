@@ -4,7 +4,13 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / SignalProtocolClientLoadLocalAttachmentInput
 
-# Interface: SignalProtocolClientLoadLocalAttachmentInput
+# ~~Interface: SignalProtocolClientLoadLocalAttachmentInput~~
+
+## Deprecated
+
+Import canonical client attachment types from
+`@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+Removed from root in v16.0.0.
 
 ## Extends
 
@@ -12,7 +18,7 @@
 
 ## Properties
 
-### blurHash?
+### ~~blurHash?~~
 
 > `optional` **blurHash?**: `string`
 
@@ -22,7 +28,7 @@
 
 ***
 
-### caption?
+### ~~caption?~~
 
 > `optional` **caption?**: `string`
 
@@ -32,7 +38,7 @@
 
 ***
 
-### cdnNumber?
+### ~~cdnNumber?~~
 
 > `optional` **cdnNumber?**: `number`
 
@@ -42,7 +48,7 @@
 
 ***
 
-### clientUuid?
+### ~~clientUuid?~~
 
 > `optional` **clientUuid?**: `string`
 
@@ -52,7 +58,7 @@
 
 ***
 
-### contentType
+### ~~contentType~~
 
 > **contentType**: `string`
 
@@ -62,7 +68,7 @@
 
 ***
 
-### durationMs?
+### ~~durationMs?~~
 
 > `optional` **durationMs?**: `number`
 
@@ -72,7 +78,7 @@
 
 ***
 
-### fileName?
+### ~~fileName?~~
 
 > `optional` **fileName?**: `string`
 
@@ -82,7 +88,7 @@
 
 ***
 
-### flags?
+### ~~flags?~~
 
 > `optional` **flags?**: `number`
 
@@ -92,7 +98,7 @@
 
 ***
 
-### height?
+### ~~height?~~
 
 > `optional` **height?**: `number`
 
@@ -102,7 +108,7 @@
 
 ***
 
-### isViewOnce?
+### ~~isViewOnce?~~
 
 > `optional` **isViewOnce?**: `boolean`
 
@@ -112,13 +118,13 @@
 
 ***
 
-### job
+### ~~job~~
 
-> **job**: [`MediaAttachmentBackgroundJob`](../namespaces/media/interfaces/MediaAttachmentBackgroundJob.md)
+> **job**: [`MediaAttachmentBackgroundJob`](MediaAttachmentBackgroundJob.md)
 
 ***
 
-### localMediaId
+### ~~localMediaId~~
 
 > **localMediaId**: `string`
 
@@ -128,9 +134,9 @@
 
 ***
 
-### policy?
+### ~~policy?~~
 
-> `optional` **policy?**: [`MediaAttachmentPolicy`](../namespaces/media/interfaces/MediaAttachmentPolicy.md)
+> `optional` **policy?**: [`MediaAttachmentPolicy`](MediaAttachmentPolicy.md)
 
 #### Inherited from
 
@@ -138,7 +144,7 @@
 
 ***
 
-### requestId
+### ~~requestId~~
 
 > **requestId**: `string`
 
@@ -148,7 +154,7 @@
 
 ***
 
-### size
+### ~~size~~
 
 > **size**: `number`
 
@@ -158,7 +164,7 @@
 
 ***
 
-### thumbnail?
+### ~~thumbnail?~~
 
 > `optional` **thumbnail?**: `string`
 
@@ -168,7 +174,7 @@
 
 ***
 
-### waveform?
+### ~~waveform?~~
 
 > `optional` **waveform?**: `number`[]
 
@@ -178,7 +184,7 @@
 
 ***
 
-### width?
+### ~~width?~~
 
 > `optional` **width?**: `number`
 

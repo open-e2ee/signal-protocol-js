@@ -28,7 +28,6 @@ import { SPQR_LIMITS_DEFAULTS } from '../../../types/protocol-config';
  * @param operation - Name of the operation being performed (for error messages)
  * @throws EncryptionError if state is invalid
  */
-export {};
 export function validateSPQRState(spqrState: SPQRState, operation: string): void {
   // Validate direction
   if (spqrState.direction !== 'A2B' && spqrState.direction !== 'B2A') {

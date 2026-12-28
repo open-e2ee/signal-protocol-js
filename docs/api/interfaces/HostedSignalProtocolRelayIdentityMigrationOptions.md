@@ -4,53 +4,58 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayIdentityMigrationOptions
 
-# Interface: HostedSignalProtocolRelayIdentityMigrationOptions
+# ~~Interface: HostedSignalProtocolRelayIdentityMigrationOptions~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### action
+### ~~action~~
 
 > `readonly` **action**: [`HostedSignalProtocolRelayIdentityMigrationAction`](../type-aliases/HostedSignalProtocolRelayIdentityMigrationAction.md)
 
 ***
 
-### adapter
+### ~~adapter~~
 
 > `readonly` **adapter**: [`HostedSignalProtocolRelayIdentityMigrationAdapter`](HostedSignalProtocolRelayIdentityMigrationAdapter.md)
 
 ***
 
-### authorization
+### ~~authorization~~
 
 > `readonly` **authorization**: \{ `kind`: `"active-device"`; `storage`: [`SignalProtocolLocalStore`](SignalProtocolLocalStore.md); \} \| \{ `kind`: `"assertion"`; `providerRole`: [`IdentityAssertionProviderRole`](../type-aliases/IdentityAssertionProviderRole.md); \}
 
 ***
 
-### getIdentityAssertion
+### ~~getIdentityAssertion~~
 
 > `readonly` **getIdentityAssertion**: [`GetIdentityAssertion`](../type-aliases/GetIdentityAssertion.md)
 
 ***
 
-### manifestVersion?
+### ~~manifestVersion?~~
 
 > `readonly` `optional` **manifestVersion?**: `number`
 
 ***
 
-### onProgress?
+### ~~onProgress?~~
 
 > `readonly` `optional` **onProgress?**: [`HostedSignalProtocolRelayIdentityProgressCallback`](../type-aliases/HostedSignalProtocolRelayIdentityProgressCallback.md)
 
 ***
 
-### operationId
+### ~~operationId~~
 
 > `readonly` **operationId**: `string`
 
 ***
 
-### relayUrl
+### ~~relayUrl~~
 
 > `readonly` **relayUrl**: `string`
 

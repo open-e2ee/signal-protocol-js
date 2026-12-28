@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / removeHostedSignalProtocolRelayDevice
 
-# Function: removeHostedSignalProtocolRelayDevice()
+# ~~Function: removeHostedSignalProtocolRelayDevice()~~
 
 > **removeHostedSignalProtocolRelayDevice**(`client`, `deviceId`): `Promise`\<`void`\>
 

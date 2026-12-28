@@ -42,7 +42,6 @@ import type { PreKeyRotationResult, SignalProtocolClient } from '../types';
 /**
  * Rate limiting interval (1 hour in milliseconds)
  */
-export {};
 const MIN_ROTATION_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /**

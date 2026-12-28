@@ -16,7 +16,6 @@
 // These are for documentation/clarity - they do not go in wire messages.
 
 /** Signal Protocol X3DH key-agreement specification */
-export {};
 export const X3DH_SPEC = 'v1';
 
 /** Signal Protocol PQXDH (post-quantum) key-agreement specification */

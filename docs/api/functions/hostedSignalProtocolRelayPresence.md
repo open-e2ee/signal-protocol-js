@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / hostedSignalProtocolRelayPresence
 
-# Function: hostedSignalProtocolRelayPresence()
+# ~~Function: hostedSignalProtocolRelayPresence()~~
 
 > **hostedSignalProtocolRelayPresence**(`client`): [`HostedSignalProtocolRelayPresence`](../interfaces/HostedSignalProtocolRelayPresence.md)
 

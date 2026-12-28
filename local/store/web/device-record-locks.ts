@@ -8,10 +8,9 @@
  * device updates never clobber one another.
  */
 
-import { createKeyedLocks, withKeyedLock } from '../../../utils/keyed-lock';
-import { originLockScope, withOriginLock } from '../../../utils/origin-lock';
+import { createKeyedLocks, withKeyedLock } from '../../../internal/concurrency/keyed-lock';
+import { originLockScope, withOriginLock } from '../../../internal/concurrency/origin-lock';
 
-export {};
 
 const DEFAULT_IDB_USER_LOCK_TIMEOUT_MS = 30_000;
 const idbUserLocks = createKeyedLocks();

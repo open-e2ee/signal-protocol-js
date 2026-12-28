@@ -258,7 +258,7 @@ app-owned local message rows and local media caches.
 
 ##### attachment
 
-[`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md)
+[`MediaAttachmentPointer`](MediaAttachmentPointer.md)
 
 ##### options?
 
@@ -374,7 +374,7 @@ Recipient user ID to distribute key to
 
 ### downloadAttachment()
 
-> **downloadAttachment**(`attachment`, `options?`): `Promise`\<[`ResolvedMediaAttachment`](../namespaces/media/interfaces/ResolvedMediaAttachment.md)\>
+> **downloadAttachment**(`attachment`, `options?`): `Promise`\<[`ResolvedMediaAttachment`](ResolvedMediaAttachment.md)\>
 
 Download, verify, and decrypt an uploaded attachment pointer.
 
@@ -385,7 +385,7 @@ and only returns plaintext after streaming AEAD authentication succeeds.
 
 ##### attachment
 
-[`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md)
+[`MediaAttachmentPointer`](MediaAttachmentPointer.md)
 
 ##### options?
 
@@ -393,7 +393,7 @@ and only returns plaintext after streaming AEAD authentication succeeds.
 
 #### Returns
 
-`Promise`\<[`ResolvedMediaAttachment`](../namespaces/media/interfaces/ResolvedMediaAttachment.md)\>
+`Promise`\<[`ResolvedMediaAttachment`](ResolvedMediaAttachment.md)\>
 
 ***
 
@@ -1595,7 +1595,7 @@ This is account-local device state, not a sender-facing receipt.
 
 ### uploadAttachment()
 
-> **uploadAttachment**(`data`, `options`): `Promise`\<[`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md)\>
+> **uploadAttachment**(`data`, `options`): `Promise`\<[`MediaAttachmentPointer`](MediaAttachmentPointer.md)\>
 
 Encrypt and upload an attachment without sending a standalone message.
 
@@ -1614,4 +1614,4 @@ atomically inside another message payload.
 
 #### Returns
 
-`Promise`\<[`MediaAttachmentPointer`](../namespaces/media/interfaces/MediaAttachmentPointer.md)\>
+`Promise`\<[`MediaAttachmentPointer`](MediaAttachmentPointer.md)\>

@@ -48,29 +48,23 @@
 /**
  * Modern Signal Protocol client.
  *
- * Most app code should create this through `createSignalProtocolClient()` so identity,
- * adapters, and security policy are grouped in one object. Use
- * `DefaultSignalProtocolClient.create()` directly when lower-level integration code already owns
- * the flattened config shape.
- *
- * @example
- * ```typescript
- * import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
- *
- * const signal = await createSignalProtocolClient({
- *   identity: { userId },
- *   adapters: { storage, relay },
- * });
- * await signal.send('bob', 'Hello!');
- * ```
+ * @deprecated Direct `DefaultSignalProtocolClient` root export is removed in v16.0.0.
+ * Use `createSignalProtocolClient()` from `@open-e2ee/signal-protocol-sdk` (or
+ * `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay`).
  */
-export {};
 export { DefaultSignalProtocolClient } from "./client";
+
+/**
+ * @deprecated Import `bindRelayLifecycle`, `RelayLifecycleAppState`, and
+ * `RelayLifecycleOptions` from `@open-e2ee/signal-protocol-sdk/relay`.
+ * Removed from root in v16.0.0.
+ */
 export {
   bindSignalProtocolRelayLifecycle,
   type SignalProtocolRelayLifecycleAppState,
   type SignalProtocolRelayLifecycleOptions,
-} from "./client/signal-relay-lifecycle";
+} from "./client/signal-relay-wire/signal-relay-lifecycle";
+
 export {
   BraidPolicy,
   GroupReceiveRefusedError,
@@ -78,6 +72,16 @@ export {
   GroupReceiveUnavailableError,
   type GroupReceiveUnavailability,
   GroupResendDeferredError,
+  createSignalProtocolClient,
+  createSignalProtocolClientConfig,
+  PostQuantumPolicy,
+} from "./client";
+
+/**
+ * @deprecated Import canonical Relay factories, helpers, client facets, and errors
+ * from `@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.
+ */
+export {
   HostedSignalProtocolRelayDeviceLinkError,
   HostedSignalProtocolRelayDeviceLinkRequiredError,
   HostedSignalProtocolRelayDeviceProvisioningError,
@@ -89,8 +93,6 @@ export {
   advanceHostedSignalProtocolRelayIdentityMigration,
   approveHostedSignalProtocolRelayDeviceLink,
   createHostedSignalProtocolClient,
-  createSignalProtocolClient,
-  createSignalProtocolClientConfig,
   hostedSignalProtocolRelayDeviceOwnedIdentity,
   hostedSignalProtocolRelayMemberIdentity,
   hostedSignalProtocolRelayPresence,
@@ -106,13 +108,25 @@ export {
   removeHostedSignalProtocolRelayPush,
   resetRemovedHostedSignalProtocolRelayDevice,
   sendHostedSignalProtocolRelayFirstSync,
-  PostQuantumPolicy,
 } from "./client";
+
 export type {
   SignalProtocolClientAdapterConfig,
   SignalProtocolClientCompositionOptions,
   SignalProtocolClientIdentityConfig,
   GetIdentityAssertion,
+  IdentityAssertionAssurance,
+  IdentityAssertionProviderRole,
+  IdentityAssertionPurpose,
+  IdentityAssertionRequest,
+  SignalProtocolConfig,
+} from "./client";
+
+/**
+ * @deprecated Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+ * Removed from root in v16.0.0.
+ */
+export type {
   HostedSignalProtocolRelayBootstrapAdapter,
   HostedSignalProtocolRelayBootstrapRequest,
   HostedSignalProtocolRelayBootstrapResult,
@@ -168,12 +182,8 @@ export type {
   HostedSignalProtocolRelayWakeResult,
   HostedSignalProtocolRelayWebPushRegistration,
   HostedSignalProtocolClientOptions,
-  IdentityAssertionAssurance,
-  IdentityAssertionProviderRole,
-  IdentityAssertionPurpose,
-  IdentityAssertionRequest,
-  SignalProtocolConfig,
 } from "./client";
+
 export type {
   ContentRecoveryDisabledReason,
   ContentRecoveryMode,
@@ -190,13 +200,24 @@ export type {
   ProtocolStrategyConfig,
   SCKAMode,
   SealedSenderConfig,
-  HostedSealedSenderConfig,
   SelfHostedSealedSenderConfig,
   SenderKeysConfig,
   // SPQR limits configuration types
   SPQRLimits,
   ResolvedSPQRLimits,
 } from "./client/config";
+
+/**
+ * @deprecated Import `RelaySealedSenderConfig` from `@open-e2ee/signal-protocol-sdk/relay`.
+ * Removed from root in v16.0.0.
+ */
+export type { HostedSealedSenderConfig } from "./client/config";
+
+/**
+ * @deprecated Import canonical client attachment types from
+ * `@open-e2ee/signal-protocol-sdk/attachments` or `@open-e2ee/signal-protocol-sdk/client`.
+ * Removed from root in v16.0.0.
+ */
 export type {
   SignalProtocolClientDeleteLocalAttachmentInput,
   SignalProtocolClientLoadedLocalAttachment,
@@ -249,20 +270,27 @@ export type {
   ReceiveOutcome,
   SessionHealthResult,
   TypingAction,
-} from "./client/types";
-export { isOutgoingMessageError } from "./client/types";
+} from "./client/contracts/types";
+export { isOutgoingMessageError } from "./client/contracts/types";
 export {
   DeviceSetReconciliationError,
-  SignalProtocolRelayProtocolError,
   type DeviceSetDevice,
   type DeviceSetLastRefusal,
   type DeviceSetPhase,
   type DeviceSetRefusalAccount,
   type DeviceSetUnresolved,
   type DeviceSetUnresolvedReason,
+} from "./client/send/device-set-reconciliation";
+/**
+ * @deprecated Import `RelayProtocolError`, `RelayProtocolErrorCode`, and
+ * `RelayProtocolRoute` from `@open-e2ee/signal-protocol-sdk/relay`.
+ * Removed from root in v16.0.0.
+ */
+export {
+  SignalProtocolRelayProtocolError,
   type SignalProtocolRelayProtocolErrorCode,
   type SignalProtocolRelayProtocolRoute,
-} from "./client/device-set-reconciliation";
+} from "./client/send/device-set-reconciliation";
 export type {
   BlockedRecipientsSyncInput,
   FirstSyncInput,
@@ -273,7 +301,6 @@ export type {
   ParsedSyncContent,
   ParsedTypingContent,
   ConfigurationSyncInput,
-  MediaAttachmentDeleteSyncInput,
   ReadSyncEntryInput,
   RecipientUsernameSyncInput,
   SentSyncTranscriptInput,
@@ -282,10 +309,19 @@ export type {
   VerificationStateSyncInput,
   ViewOnceOpenSyncInput,
   SignalProtocolContentAdapter,
-} from "./client/content-adapter";
-export type { ForceKeyResetResult, PreKeyStatusResult } from "./client/prekeys";
-export { EndorsementManager } from "./client/endorsement-manager";
-export { createDefaultSignalProtocolContentAdapter } from "./client/content-adapter";
+} from "./client/contracts/content-adapter";
+/**
+ * @deprecated Import `AttachmentDeleteSyncInput` from `@open-e2ee/signal-protocol-sdk/attachments`.
+ * Removed from root in v16.0.0.
+ */
+export type { MediaAttachmentDeleteSyncInput } from "./client/contracts/content-adapter";
+export type { ForceKeyResetResult, PreKeyStatusResult } from "./client/prekeys/prekeys";
+export { EndorsementManager } from "./client/groups/endorsement-manager";
+export { createDefaultSignalProtocolContentAdapter } from "./client/contracts/content-adapter";
+/**
+ * @deprecated Import blocking APIs from `@open-e2ee/signal-protocol-sdk/blocking`.
+ * Removed from root in v16.0.0.
+ */
 export {
   SignalProtocolBlockingManager,
   type SignalProtocolBlockingManagerOptions,
@@ -407,7 +443,20 @@ import * as encoding from "./encoding";
 export { encoding };
 import * as blocking from "./blocking";
 import * as media from "./media";
-export { blocking, media };
+/**
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/blocking`.
+ * Removed from root in v16.0.0.
+ */
+export { blocking };
+/**
+ * @deprecated Import canonical attachment APIs from `@open-e2ee/signal-protocol-sdk/attachments`.
+ * Removed from root in v16.0.0.
+ */
+export { media };
+/**
+ * @deprecated Import canonical `Attachment*` APIs from `@open-e2ee/signal-protocol-sdk/attachments`.
+ * Removed from root in v16.0.0.
+ */
 export {
   MediaAttachmentFlag,
   MediaAttachmentJobOperation,
@@ -444,6 +493,10 @@ export {
   serializeMediaAttachmentMessage,
   validateMediaAttachmentPolicy,
 } from "./media";
+/**
+ * @deprecated Import canonical `Attachment*` types from `@open-e2ee/signal-protocol-sdk/attachments`.
+ * Removed from root in v16.0.0.
+ */
 export type {
   CreateMediaAttachmentPointerInput,
   DeleteMediaAttachmentOptions,
@@ -496,6 +549,10 @@ export type {
 // Group ID utilities (package-owned prefix format)
 //
 // Full group contracts and managers live on `@open-e2ee/signal-protocol-sdk/groups`.
+/**
+ * @deprecated Import group ID utilities from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export {
   GROUP_ID_PREFIX,
   createGroupId,
@@ -503,14 +560,26 @@ export {
   isGroupId,
 } from "./internal/groups/group-id";
 
+/**
+ * @deprecated Import `GroupId` from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type { GroupId } from "./internal/groups/group-id";
 
+/**
+ * @deprecated Import group trust-root utilities from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export {
   GROUP_TRUST_ROOT_VERSION,
   decodeGroupTrustRoot,
   encodeGroupTrustRoot,
 } from "./internal/groups/trust-root";
 
+/**
+ * @deprecated Import `GroupTrustRoot` from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type { GroupTrustRoot } from "./internal/groups/trust-root";
 
 /**
@@ -660,6 +729,10 @@ export type {
 } from "./types";
 
 // Supporting types referenced by public client, store, relay, and group APIs.
+/**
+ * @deprecated Import SESAME types from `@open-e2ee/signal-protocol-sdk/types`.
+ * Removed from root in v16.0.0.
+ */
 export type {
   DeviceRecord,
   RetryRequest,
@@ -667,6 +740,10 @@ export type {
   SesameStats,
   UserRecord,
 } from "./internal/sesame/types";
+/**
+ * @deprecated Import group contracts from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type {
   GroupAuthorization,
   GroupServer,
@@ -676,7 +753,15 @@ export type {
   PresentedGroupMemberInput,
   InvitedGroupMemberInput,
 } from "./internal/groups/manager";
+/**
+ * @deprecated Import `DecryptedGroup` from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type { DecryptedGroup } from "./internal/groups/types";
+/**
+ * @deprecated Import group receive types from `@open-e2ee/signal-protocol-sdk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type {
   GroupReceiveRecord,
   GroupFetchState,
@@ -684,16 +769,45 @@ export type {
   GroupRecordSource,
   GroupUnverifiedOrigin,
 } from "./internal/groups/receive-record";
+/**
+ * @deprecated Import `SenderKeyState` from `@open-e2ee/signal-protocol-sdk/types`.
+ * Removed from root in v16.0.0.
+ */
 export type { SenderKeyState } from "./internal/protocol/sender-keys/manager";
+/**
+ * @deprecated Internal protocol state types are removed from the public root in v16.0.0.
+ */
 export type {
   MLKEMBraidAgentState,
   MLKEMBraidMessage,
 } from "./internal/protocol/spqr/ml-kem-braid/types";
+/**
+ * @deprecated Internal HKDF info string type is removed from the public root in v16.0.0.
+ */
 export type { ResolvedSPQRInfoStrings } from "./internal/crypto/kdf/hkdf";
+/**
+ * @deprecated Internal protocol version negotiation type is removed from the public root in v16.0.0.
+ */
 export type { VersionNegotiationState } from "./internal/protocol/version";
+/**
+ * @deprecated Import `ServiceId` from `@open-e2ee/signal-protocol-sdk/zk/groups`.
+ * Removed from root in v16.0.0.
+ */
 export type { ServiceId } from "./internal/protocol/zk/groups/uid-struct";
+/**
+ * @deprecated Import `CredentialPublicKey` from `@open-e2ee/signal-protocol-sdk/zk/credentials`.
+ * Removed from root in v16.0.0.
+ */
 export type { CredentialPublicKey } from "./internal/protocol/zk/credentials/credentials";
+/**
+ * @deprecated Import `VerificationFailure` from `@open-e2ee/signal-protocol-sdk/zk/credentials`.
+ * Removed from root in v16.0.0.
+ */
 export { VerificationFailure } from "./internal/protocol/zk/credentials/issuance";
+/**
+ * @deprecated Import endorsement public keys from `@open-e2ee/signal-protocol-sdk/zk/credentials`.
+ * Removed from root in v16.0.0.
+ */
 export { ServerDerivedPublicKey, ServerRootPublicKey } from "./internal/protocol/zk/credentials/endorsements";
 
 
@@ -712,14 +826,18 @@ export type {
   RetryTerminalEvent,
   RetryTerminalRecoveryEvent,
   SendOutcomeEvent,
-} from "./client/event-hooks";
-export type { GroupInitStatus } from "./client/group-init-status";
-export type { IdentityChangedEvent } from "./client/identity-change";
+} from "./client/contracts/event-hooks";
+export type { GroupInitStatus } from "./client/groups/group-init-status";
+export type { IdentityChangedEvent } from "./client/core/identity-change";
 export type { KeyTransparencyFailureEvent } from "./client/key-transparency/event";
 export type {
   KeyTransparencyCheckOutcome,
   KeyTransparencyUnavailableReason,
 } from "./client/key-transparency/verified-search";
+/**
+ * @deprecated Import `KeyTransparencyVerificationError` and `KeyTransparencyFailureCode`
+ * from `@open-e2ee/signal-protocol-sdk/client`. Removed from root in v16.0.0.
+ */
 export {
   KeyTransparencyVerificationError,
   type KeyTransparencyFailureCode,
@@ -770,6 +888,9 @@ export {
 } from "./types/protocol-constants";
 
 // Protocol limits
+/**
+ * @deprecated Internal Double Ratchet limit constants are removed from the public root in v16.0.0.
+ */
 export {
   MAX_MESSAGE_KEYS,
   MAX_SKIP,
@@ -779,7 +900,6 @@ export {
 // Version constants - spec versions and wire format versions
 export {
   // Signal Protocol specification versions
-  X3DH_SPEC,
   PQXDH_SPEC,
   DOUBLE_RATCHET_SPEC,
   SENDER_KEY_SPEC,
@@ -790,8 +910,13 @@ export {
   MESSAGE_FORMAT,
   SESSION_FORMAT,
   SENDER_KEY_FORMAT,
+} from "./versions";
 
-  // Version utilities
+/**
+ * @deprecated Removed in v16.0.0. Use `PQXDH_SPEC` and the exported format constants directly.
+ */
+export {
+  X3DH_SPEC,
   parseVersion,
   isCompatible,
   formatVersion,
@@ -801,13 +926,31 @@ export {
 // Internal crypto remains outside the supported public surface.
 
 // Sender-key type re-export for boundary-safe composition
+/**
+ * @deprecated Import `SenderKeyDistributionMessage` from `@open-e2ee/signal-protocol-sdk/client`.
+ * Removed from root in v16.0.0.
+ */
 export type { SenderKeyDistributionMessage } from "./internal/protocol/sender-keys";
 
+/**
+ * @deprecated Import `resumeRelayClient` and `RelayResumeError` from
+ * `@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.
+ */
 export { resumeHostedSignalProtocolClient, HostedSignalProtocolRelayResumeError } from './client';
+/**
+ * @deprecated Import `RelayResumeOptions`, `RelayResumeErrorCode`, `RelayResumePhase`,
+ * `RelayResumeProgress`, and `RelayResumeProgressCallback` from
+ * `@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.
+ */
 export type { HostedSignalProtocolResumeOptions, HostedSignalProtocolRelayResumeErrorCode, HostedSignalProtocolRelayResumePhase,
   HostedSignalProtocolRelayResumeProgress,
   HostedSignalProtocolRelayResumeProgressCallback } from './client';
 
+/**
+ * @deprecated Import `deleteAccount`, `readAccountDeletion`, `AccountDeletionError`,
+ * `AccountDeletionOptions`, `AccountDeletionReceipt`, and `AccountDeletionErrorCode` from
+ * `@open-e2ee/signal-protocol-sdk/relay`. Removed from root in v16.0.0.
+ */
 export {
   deleteHostedSignalProtocolRelayAccount,
   readHostedSignalProtocolRelayAccountDeletion,
@@ -815,4 +958,4 @@ export {
   type HostedSignalProtocolRelayAccountDeletionOptions,
   type HostedSignalProtocolRelayAccountDeletionReceipt,
   type HostedSignalProtocolRelayAccountDeletionErrorCode,
-} from './client/hosted-account-deletion';
+} from './client/signal-relay/hosted-account-deletion';

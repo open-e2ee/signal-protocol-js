@@ -26,7 +26,6 @@ import {
 // =============================================================================
 
 /** Chunk size for erasure coding (ML-KEM Braid protocol default) */
-export {};
 export const CHUNK_SIZE = 32;
 
 // =============================================================================

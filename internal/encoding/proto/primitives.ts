@@ -34,7 +34,6 @@ import { utf8Decode } from '../../platform';
 // ============================================================================
 
 /** Protobuf wire type 0: variable-length integer */
-export {};
 export const WIRE_TYPE_VARINT = 0;
 
 /** Protobuf wire type 1: fixed 64-bit, little-endian (fixed64, sfixed64, double) */

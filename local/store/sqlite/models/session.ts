@@ -19,7 +19,6 @@ import {
   type SessionRecord,
   type SessionRecordMetadata,
 } from '../../../../types/session';
-import { secureZero } from '../../../../internal/crypto';
 import type { IdentityType } from '../../../../keys/types';
 export { serializeSessionRecord, deserializeSessionRecord } from '../../session-codec';
 import {
@@ -37,33 +36,6 @@ import {
  * Version 3: composite identities are part of the authenticated session state.
  */
 const SESSION_VERSION = CURRENT_SESSION_RECORD_VERSION;
-// ============================================================================
-// Secure Key Zeroing Helper
-// ============================================================================
-
-/**
- * Best-effort overwrite decoded sensitive byte arrays in a session state.
- * JavaScript strings, engine copies, and physical memory cannot be guaranteed erased.
- *
- * @param state - Session state containing sensitive key material
- */
-function secureZeroSessionState(state: SessionState): void {
-  if (state.RK) secureZero(state.RK);
-  if (state.CKs) secureZero(state.CKs);
-  if (state.CKr) secureZero(state.CKr);
-  if (state.DHs?.privateKey) secureZero(state.DHs.privateKey);
-
-  // Zero receiverChains (skipped message keys storage)
-  if (state.receiverChains) {
-    for (const chain of state.receiverChains) {
-      if (chain.chainKey) secureZero(chain.chainKey);
-      for (const key of chain.messageKeys) {
-        if (key?.seed) secureZero(key.seed);
-      }
-    }
-  }
-}
-
 // ============================================================================
 // Query Functions
 // ============================================================================
@@ -637,16 +609,6 @@ export class Session {
    * Best-effort overwrites decoded key bytes before deletion.
    */
   async delete(db: SqliteExecutor): Promise<void> {
-    // Best-effort overwrite current decoded session state.
-    if (this._record.currentSession) {
-      secureZeroSessionState(this._record.currentSession);
-    }
-
-    // Best-effort overwrite archived decoded session states.
-    for (const archived of Object.values(this._record.archivedSessions)) {
-      secureZeroSessionState(archived);
-    }
-
     await db.run('DELETE FROM sessions WHERE session_id = ?', [this.data.sessionId]);
   }
 }

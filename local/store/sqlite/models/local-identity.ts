@@ -10,7 +10,6 @@
 
 import type { SqliteExecutor } from '../driver';
 import { IDENTITY_KEY_COLUMNS, type IdentityKeyRow } from '../schema';
-import { secureZero } from '../../../../internal/crypto';
 import type { IdentityType } from '../../../../keys/types';
 
 function primaryId(identityType: IdentityType = 'aci'): string {
@@ -175,13 +174,6 @@ export class LocalIdentity {
   }
 
   async delete(db: SqliteExecutor): Promise<void> {
-    if (this.data.dhPrivateKey) {
-      secureZero(this.data.dhPrivateKey);
-    }
-    if (this.data.signingPrivateKey) {
-      secureZero(this.data.signingPrivateKey);
-    }
-
     await db.run('DELETE FROM identity_keys WHERE id = ?', [this.data.id]);
   }
 }

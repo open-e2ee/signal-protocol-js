@@ -17,7 +17,6 @@ import { encryptAes } from '../../crypto/symmetric/aes-provider';
 import { ACCESS_KEY_BYTES } from './types';
 
 /** Generic error message for all delivery token failures */
-export {};
 const GENERIC_ERROR = 'Sealed sender verification failed';
 
 /**

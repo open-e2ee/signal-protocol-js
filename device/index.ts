@@ -17,7 +17,6 @@
  */
 
 // Transfer functions
-export {};
 export {
   generateTransferKeyPair,
   wipeTransferKeys,
@@ -97,12 +96,17 @@ export {
   DEVICE_NAME_KEY,
   DEVICE_REGISTERED_USER_ID_KEY,
   DEVICE_OWNER_SENTINEL,
+  LOCAL_IDENTITY_KEY,
   DEFAULT_DEVICE_ID,
   MAX_DEVICES,
 } from './constants';
 
 // Device Lifecycle Management (extracted from host lifecycle for testability)
-export { DeviceLifecycleManager } from './lifecycle';
+export {
+  DeviceLifecycleManager,
+  getLocalDeviceMetadata,
+  getMissingMetadata,
+} from './lifecycle';
 export type {
   // Dependency interfaces
   DeviceLifecyclePlatform,

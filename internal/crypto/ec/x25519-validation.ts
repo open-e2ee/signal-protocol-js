@@ -21,7 +21,6 @@ import { defaultSignalProtocolLogger, type Logger } from '../../../logger';
 /**
  * The prime field for Curve25519: p = 2^255 - 19
  */
-export {};
 const P = 2n ** 255n - 19n;
 
 /**

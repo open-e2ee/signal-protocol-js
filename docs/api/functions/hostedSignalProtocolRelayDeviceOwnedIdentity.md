@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / hostedSignalProtocolRelayDeviceOwnedIdentity
 
-# Function: hostedSignalProtocolRelayDeviceOwnedIdentity()
+# ~~Function: hostedSignalProtocolRelayDeviceOwnedIdentity()~~
 
 > **hostedSignalProtocolRelayDeviceOwnedIdentity**(`storage`): [`GetIdentityAssertion`](../type-aliases/GetIdentityAssertion.md)
 

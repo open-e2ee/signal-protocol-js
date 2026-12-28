@@ -25,7 +25,6 @@ import { MLKEM_Q as Q, reduceModQ as mod } from './arithmetic';
  * Best-effort clearing of an owned buffer (3-pass with forced read).
  * JavaScript/JIT runtimes provide no physical-erasure guarantee.
  */
-export {};
 function secureZero(buffer: Uint8Array): void {
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < buffer.length; i++) {

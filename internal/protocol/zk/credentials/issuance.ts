@@ -20,7 +20,6 @@ import { PointArgs } from '../proofs/args';
 import type { Attribute, PublicAttribute, RevealedAttribute } from './attributes';
 import { NUM_SUPPORTED_ATTRS, getSystemParams, getPublicKeyI, type Credential, type CredentialPublicKey } from './credentials';
 
-export {};
 const Point = RistrettoPoint;
 
 // --- Error ---

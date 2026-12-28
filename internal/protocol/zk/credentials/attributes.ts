@@ -15,7 +15,6 @@
 import { ShoHmacSha256, RistrettoPoint } from '../proofs/sho';
 import { multiscalarMultiply } from '../proofs/point-multiplication';
 import type { ShoSha256 } from '../proofs/sho-sha256';
-export {};
 const Point = RistrettoPoint;
 const Fn = Point.Fn;
 

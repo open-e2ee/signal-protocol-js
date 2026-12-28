@@ -10,31 +10,31 @@
 
 ### onCheckpoint?
 
-> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../namespaces/media/type-aliases/MediaAttachmentCheckpointCallback.md)
+> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../type-aliases/MediaAttachmentCheckpointCallback.md)
 
 ***
 
 ### onProgress?
 
-> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../namespaces/media/type-aliases/MediaAttachmentProgressCallback.md)
+> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../type-aliases/MediaAttachmentProgressCallback.md)
 
 ***
 
 ### policy?
 
-> `optional` **policy?**: [`MediaAttachmentPolicy`](../namespaces/media/interfaces/MediaAttachmentPolicy.md)
+> `optional` **policy?**: [`MediaAttachmentPolicy`](MediaAttachmentPolicy.md)
 
 ***
 
 ### resume?
 
-> `optional` **resume?**: [`MediaAttachmentResumeState`](../namespaces/media/interfaces/MediaAttachmentResumeState.md)
+> `optional` **resume?**: [`MediaAttachmentResumeState`](MediaAttachmentResumeState.md)
 
 ***
 
 ### retry?
 
-> `optional` **retry?**: [`MediaAttachmentRetryOptions`](../namespaces/media/interfaces/MediaAttachmentRetryOptions.md)
+> `optional` **retry?**: [`MediaAttachmentRetryOptions`](MediaAttachmentRetryOptions.md)
 
 ***
 
@@ -46,4 +46,4 @@
 
 ### transfer?
 
-> `optional` **transfer?**: [`MediaAttachmentTransfer`](../namespaces/media/interfaces/MediaAttachmentTransfer.md)
+> `optional` **transfer?**: [`MediaAttachmentTransfer`](MediaAttachmentTransfer.md)

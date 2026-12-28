@@ -4,17 +4,22 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayWakeOptions
 
-# Interface: HostedSignalProtocolRelayWakeOptions
+# ~~Interface: HostedSignalProtocolRelayWakeOptions~~
+
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Properties
 
-### client
+### ~~client~~
 
 > `readonly` **client**: [`HostedSignalProtocolRelayWakeClient`](HostedSignalProtocolRelayWakeClient.md)
 
 ***
 
-### deadlineMs?
+### ~~deadlineMs?~~
 
 > `readonly` `optional` **deadlineMs?**: `number`
 

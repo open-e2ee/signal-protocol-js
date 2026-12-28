@@ -39,7 +39,6 @@
  *
  * Version 4 enables PQXDH and KEM prekey fields.
  */
-export {};
 export const CIPHERTEXT_MESSAGE_CURRENT_VERSION = 4;
 
 /**

@@ -40,7 +40,6 @@ import type { UntrustedIdentityObserver } from './untrusted-identity';
  * - Lookup: remoteAddress (ProtocolAddress)
  * - State ID: baseKey (set automatically from ephemeral key)
  */
-export {};
 export interface SessionBuilderInitiatorInput {
   /** Local user's protocol address */
   localAddress: ProtocolAddress;

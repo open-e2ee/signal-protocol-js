@@ -5,13 +5,14 @@
  * better-sqlite3-multiple-ciphers. The key of the database lives in the app's
  * secret vault, for example the Electron safeStorage vault.
  */
-export {};
 
 export {
   NodeSignalProtocolStore,
+  NodeSignalProtocolStore as NodeStore,
   nodeStore,
   resetNodeStore,
   type NodeSignalProtocolStoreOptions,
+  type NodeSignalProtocolStoreOptions as NodeStoreOptions,
 } from './adapter';
 export { createPreKeyMaintenanceStore } from './maintenance';
 export { sqliteDatabaseKeySlot } from '../sqlite/open-store';

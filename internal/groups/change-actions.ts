@@ -484,7 +484,6 @@ export function validateChangeCanonicalFields(
 /**
  * Deep clone a DecryptedGroup to keep it immutable.
  */
-export {};
 function cloneGroup(group: DecryptedGroup): DecryptedGroup {
   return {
     ...group,

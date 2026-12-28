@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / pullHostedSignalProtocolRelayAfterWake
 
-# Function: pullHostedSignalProtocolRelayAfterWake()
+# ~~Function: pullHostedSignalProtocolRelayAfterWake()~~
 
 > **pullHostedSignalProtocolRelayAfterWake**(`options`): `Promise`\<[`HostedSignalProtocolRelayWakeResult`](../interfaces/HostedSignalProtocolRelayWakeResult.md)\>
 

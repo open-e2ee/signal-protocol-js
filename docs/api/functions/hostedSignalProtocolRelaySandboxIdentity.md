@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / hostedSignalProtocolRelaySandboxIdentity
 
-# Function: hostedSignalProtocolRelaySandboxIdentity()
+# ~~Function: hostedSignalProtocolRelaySandboxIdentity()~~
 
 > **hostedSignalProtocolRelaySandboxIdentity**(`storage`): [`GetIdentityAssertion`](../type-aliases/GetIdentityAssertion.md)
 

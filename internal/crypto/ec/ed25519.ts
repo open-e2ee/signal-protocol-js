@@ -20,7 +20,6 @@ import { bytesToBase64, base64ToBytes, secureZeroBytes } from '../utils';
  * Ed25519 signature size in bytes
  * Used for identity key signatures and prekey signatures
  */
-export {};
 export const ED25519_SIGNATURE_BYTES = 64;
 
 /**

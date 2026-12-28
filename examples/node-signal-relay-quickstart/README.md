@@ -1,6 +1,6 @@
 # Node quickstart
 
-<!-- Reviewed 2026-12-23 -->
+<!-- Reviewed 2026-12-28 -->
 
 Run Alice and Bob in one process with the OpenE2EE Signal Protocol SDK.
 This example pins the maintained TypeScript package
@@ -123,8 +123,9 @@ gives the number.
 
 ## Production and member identity
 
-`hostedSignalProtocolRelaySandboxIdentity()` works only in a Sandbox
-environment. A Production environment needs an explicit identity mode. Read
+`sandboxIdentity()` from `@open-e2ee/signal-protocol-sdk/relay` works only in a
+Sandbox environment. A Production environment needs an explicit identity mode.
+Read
 [Identity and authentication](https://docs.open-e2ee.dev/signal-relay/identity).
 
 For an environment configured with a custom-token ES256 profile, run the

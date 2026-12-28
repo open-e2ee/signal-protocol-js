@@ -63,7 +63,6 @@ import { asBase64 } from '../../types/utils';
  * });
  * ```
  */
-export {};
 export class SessionBuilder {
   /**
    * Build a session as initiator (Alice)

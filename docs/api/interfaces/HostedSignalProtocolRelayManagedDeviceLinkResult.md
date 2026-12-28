@@ -4,9 +4,12 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / HostedSignalProtocolRelayManagedDeviceLinkResult
 
-# Interface: HostedSignalProtocolRelayManagedDeviceLinkResult
+# ~~Interface: HostedSignalProtocolRelayManagedDeviceLinkResult~~
 
-Canonical identity and authenticated Relay returned by hosted bootstrap.
+## Deprecated
+
+Import canonical Relay types from `@open-e2ee/signal-protocol-sdk/relay`.
+Removed from root in v16.0.0.
 
 ## Extends
 
@@ -14,13 +17,13 @@ Canonical identity and authenticated Relay returned by hosted bootstrap.
 
 ## Properties
 
-### accountPreserved
+### ~~accountPreserved~~
 
 > `readonly` **accountPreserved**: `true`
 
 ***
 
-### canonicalAccountId
+### ~~canonicalAccountId~~
 
 > `readonly` **canonicalAccountId**: `string`
 
@@ -30,7 +33,7 @@ Canonical identity and authenticated Relay returned by hosted bootstrap.
 
 ***
 
-### deviceId
+### ~~deviceId~~
 
 > `readonly` **deviceId**: `number`
 
@@ -40,13 +43,13 @@ Canonical identity and authenticated Relay returned by hosted bootstrap.
 
 ***
 
-### protocolStateCopied
+### ~~protocolStateCopied~~
 
 > `readonly` **protocolStateCopied**: `false`
 
 ***
 
-### relay
+### ~~relay~~
 
 > `readonly` **relay**: [`SignalProtocolRelayServer`](SignalProtocolRelayServer.md)
 
@@ -56,7 +59,7 @@ Canonical identity and authenticated Relay returned by hosted bootstrap.
 
 ***
 
-### relayScopeId
+### ~~relayScopeId~~
 
 > `readonly` **relayScopeId**: `Uint8Array`
 

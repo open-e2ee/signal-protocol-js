@@ -26,7 +26,6 @@ import type { Logger } from '../logger';
  * Ephemeral key pair for device transfer
  * Generated fresh for each transfer session
  */
-export {};
 export interface TransferKeyPair {
   /** Base64 ECDH public key */
   publicKey: string;

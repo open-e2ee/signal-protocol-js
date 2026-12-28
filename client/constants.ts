@@ -2,12 +2,23 @@
  * Client Constants
  *
  * Shared constants for SignalProtocolClient and related modules.
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
  */
 
 import { ContentHint } from '../types/messages';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Consolidated constants for SignalProtocolClient
+ * Single source of truth for timing and retry configuration
+ */
+export const SIGNAL_PROTOCOL_CLIENT_CONSTANTS = {
+  /** Debounce interval for forced prekey rotations (1 hour). */
+  KEY_ROTATION_DEBOUNCE_MS: 3_600_000,
+} as const;
 
 /**
  * How long a sender keeps resendable content: 14 days.

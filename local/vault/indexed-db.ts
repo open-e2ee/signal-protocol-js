@@ -133,3 +133,8 @@ export class IndexedDbSignalProtocolSecretVault implements SignalProtocolLocalSe
     }
   }
 }
+
+export {
+  IndexedDbSignalProtocolSecretVault as IndexedDbVault,
+  type IndexedDbSignalProtocolSecretVaultOptions as IndexedDbVaultOptions,
+};

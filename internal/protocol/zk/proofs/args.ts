@@ -12,7 +12,6 @@ import type { RistrettoPoint } from './sho';
  * Named scalar arguments for proof generation.
  * Maps variable names (e.g., "a", "private_key") to scalar values.
  */
-export {};
 export class ScalarArgs {
   readonly map: Map<string, bigint>;
 

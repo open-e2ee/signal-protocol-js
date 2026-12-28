@@ -8,5 +8,7 @@
  * `./local/vault/electron-safe-storage` for the Electron main process).
  * Naming the interface therefore does not drag a platform in behind it.
  */
-export {};
-export type { SignalProtocolLocalSecretVault } from '../../types';
+export type {
+  SignalProtocolLocalSecretVault,
+  SignalProtocolLocalSecretVault as SecretVault,
+} from '../../types';

@@ -16,7 +16,6 @@ import {
   encodeCompositeIdentityV1,
 } from '../../keys/identity';
 
-export {};
 
 /**
  * Validate session key ownership to detect corrupted sessions.

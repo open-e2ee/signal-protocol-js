@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / createHostedSignalProtocolClient
 
-# Function: createHostedSignalProtocolClient()
+# ~~Function: createHostedSignalProtocolClient()~~
 
 > **createHostedSignalProtocolClient**(`options`): `Promise`\<[`DefaultSignalProtocolClient`](../classes/DefaultSignalProtocolClient.md)\>
 

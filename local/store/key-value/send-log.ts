@@ -35,7 +35,7 @@ import type {
 import type { ContentHint } from '../../../types';
 import { base64ToBytes, bytesToBase64 } from '../../../internal/crypto/utils';
 import { asBase64 } from '../../../types/utils';
-import { createKeyedLocks, withKeyedLock } from '../../../utils/keyed-lock';
+import { createKeyedLocks, withKeyedLock } from '../../../internal/concurrency/keyed-lock';
 import { compareResendJobs, compareSendLogDevices, compareSendLogEntries } from '../send-log-order';
 import type { KeyValueOperation, KeyValueStorage } from './storage';
 

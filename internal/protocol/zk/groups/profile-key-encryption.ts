@@ -20,7 +20,6 @@ import { type Domain, KeyPair, Ciphertext } from '../credentials/attributes';
 import type { ShoSha256 } from '../proofs/sho-sha256';
 import { decode253Bits } from './lizard';
 import { profileKeyStructNew, seedM3, calcM3 } from './profile-key-struct';
-export {};
 const enc = new TextEncoder();
 const Point = RistrettoPoint;
 

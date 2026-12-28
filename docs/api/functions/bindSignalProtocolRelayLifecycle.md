@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / bindSignalProtocolRelayLifecycle
 
-# Function: bindSignalProtocolRelayLifecycle()
+# ~~Function: bindSignalProtocolRelayLifecycle()~~
 
 > **bindSignalProtocolRelayLifecycle**(`signal`, `appState`, `options?`): [`Unsubscribe`](../type-aliases/Unsubscribe.md)
 

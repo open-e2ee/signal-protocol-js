@@ -40,11 +40,17 @@
  *
  * @see docs/INTERFACES.md
  */
-export {};
-export type { SignalProtocolLocalStore } from '../../types';
+export type {
+  SignalProtocolLocalStore,
+  SignalProtocolLocalStore as LocalStore,
+} from '../../types';
 
 // MessageRecord types for SESAME retry request support
 export type { MessageRecord, MessageRecordStore } from '../../types';
 
 // In-memory local store (for local development on any platform)
-export { InMemorySignalProtocolStore } from './memory';
+export {
+  InMemorySignalProtocolStore,
+  InMemorySignalProtocolStore as MemoryStore,
+  type InMemorySignalProtocolStoreOptions as MemoryStoreOptions,
+} from './memory';

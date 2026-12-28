@@ -1,8 +1,5 @@
 import { join } from 'node:path';
-import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient, sandboxIdentity } from '@open-e2ee/signal-protocol-sdk/relay';
 import { nodeStore } from '@open-e2ee/signal-protocol-sdk/local/store/node';
 import { fileVault } from './file-vault.ts';
 
@@ -22,14 +19,14 @@ async function openIdentity(name: string) {
     vault: fileVault(join(dataDirectory, `${name}-vault.json`)),
   });
   try {
-    const client = await createHostedSignalProtocolClient({
-      adapters: { storage },
+    const client = await createRelayClient({
+      storage,
       // The file vault keeps the database key on the same disk as the database,
       // so this example keeps no message content for a resend. Remove this
       // line when the vault is an OS keychain or an application vault.
       protocol: { contentRecovery: { mode: 'off' } },
       // Sandbox only. A Production environment needs an explicit identity mode.
-      hosted: { relayUrl, getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage) },
+      relay: { url: relayUrl, getIdentityAssertion: sandboxIdentity(storage) },
     });
     return { storage, client };
   } catch (error) {

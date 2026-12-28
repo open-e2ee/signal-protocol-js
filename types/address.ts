@@ -8,6 +8,8 @@
  * of userId and deviceId. This allows proper multi-device support and prevents
  * bugs from treating addresses as opaque strings.
  *
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/types`. This subpath is removed in v16.0.0.
  */
 
 /**
@@ -28,7 +30,6 @@
  * console.log(parsed.deviceId); // 2
  * ```
  */
-export {};
 export interface ProtocolAddress {
   /** User identifier (UUID, username, or application-specific ID) */
   readonly userId: string;

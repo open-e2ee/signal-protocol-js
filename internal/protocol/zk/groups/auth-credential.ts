@@ -41,7 +41,6 @@ import { SECONDS_PER_DAY } from './group-params';
 import { bytesToScalarCanonical } from '../proofs/sho';
 
 
-export {};
 const enc = new TextEncoder();
 
 // ---------------------------------------------------------------------------

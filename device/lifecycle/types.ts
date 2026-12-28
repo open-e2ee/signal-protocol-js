@@ -15,7 +15,6 @@ import type { SignalProtocolLocalSecretVault } from '../../types/api';
 // Dependency Interfaces (for Dependency Injection)
 // ============================================================================
 
-export {};
 
 /**
  * Convex client operations required by DeviceLifecycleManager.

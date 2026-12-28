@@ -1,10 +1,11 @@
 /**
- * Fuzzes the post-quantum ratchet wire decoder and the shard binary format
- * used by the ML-KEM braid.
+ * Fuzzes the post-quantum ratchet wire decoder and the ML-KEM braid JSON message decoder.
  */
 import { decodeSPQRWire } from '../dist/internal/encoding/proto/pq-ratchet-serialize.js';
-import { deserializeShardBinary } from '../dist/internal/protocol/spqr/ml-kem-braid/serialize.js';
+import { deserializeMessageJSON } from '../dist/internal/protocol/spqr/ml-kem-braid/serialize.js';
 import { allowOnlyControlledError } from './controlled-error.js';
+
+const textDecoder = new TextDecoder();
 
 export function fuzz(data) {
   const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -14,7 +15,7 @@ export function fuzz(data) {
     if (bytes[0] % 2 === 0) {
       decodeSPQRWire(payload);
     } else {
-      deserializeShardBinary(payload);
+      deserializeMessageJSON(textDecoder.decode(payload));
     }
   } catch (error) {
     allowOnlyControlledError(error);

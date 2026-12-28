@@ -32,7 +32,6 @@ import { initializeSPQRState, type SCKAMode, type SPQRState } from './spqr';
 import { initializeSPQRBraid } from './braid';
 
 // Core SPQR functions
-export {};
 export {
   initializeSPQRState,
   performSPQRRatchetStep,
@@ -112,25 +111,6 @@ export type {
 } from './braid-serialize';
 
 // Message header integration
-export {
-  createSPQRHeader,
-  headerToBraidMessage,
-  hasSPQRHeader,
-  getMessageTypeName,
-  // Protobuf serialization with version capability
-  serializeSPQRHeaderProto,
-  deserializeSPQRHeaderProto,
-  // JSON serialization (for debugging)
-  serializeSPQRHeaderJSON,
-  deserializeSPQRHeaderJSON,
-  createEmptySPQRHeader,
-  getSPQRHeaderSize,
-  embedSPQRInHeader,
-  extractSPQRFromHeader,
-} from './message';
-
-export type { SPQRMessageHeader, SPQRMessageHeaderJSON } from './message';
-
 // =============================================================================
 // Mode-Aware SPQR Initialization
 // =============================================================================

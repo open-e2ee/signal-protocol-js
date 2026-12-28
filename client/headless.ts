@@ -17,6 +17,8 @@
  * const result = await rotateKeysHeadless(relay, userId, deviceId, { storage });
  * console.log(result); // { signedRotated: true, kyberRotated: false, oneTimeReplenished: true, errors: [] }
  * ```
+  *
+ * @deprecated Import from `@open-e2ee/signal-protocol-sdk/client`. This subpath is removed in v16.0.0.
  */
 
 import { resolveSignalProtocolLogger, type Logger } from '../logger';
@@ -24,10 +26,9 @@ import type { PreKeyRotationResult, SignalProtocolLocalStore } from '../types';
 import type { SignalProtocolRelayServer } from '../remote/signal-relay/types';
 import type { IdentityType } from '../keys/types';
 import { MAX_UNACKNOWLEDGED_SESSION_AGE_MS, type PreKeyMaintenanceStore } from './config';
-import { oneTimePreKeysDue, rotatePreKeysCore, shouldRotateKey } from './key-rotation-core';
-import { MIN_PREKEY_REPLENISHMENT_THRESHOLD } from './one-time-prekey-refill';
+import { oneTimePreKeysDue, rotatePreKeysCore, shouldRotateKey } from './prekeys/key-rotation-core';
+import { MIN_PREKEY_REPLENISHMENT_THRESHOLD } from './prekeys/one-time-prekey-refill';
 
-export {};
 export type { PreKeyRotationResult };
 
 /**

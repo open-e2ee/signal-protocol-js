@@ -4,7 +4,7 @@
 
 [@open-e2ee/signal-protocol-sdk](../README.md) / sendHostedSignalProtocolRelayFirstSync
 
-# Function: sendHostedSignalProtocolRelayFirstSync()
+# ~~Function: sendHostedSignalProtocolRelayFirstSync()~~
 
 > **sendHostedSignalProtocolRelayFirstSync**(`client`, `deviceId`, `bundle`, `options?`): `Promise`\<\{ `bundleId`: `string`; \}\>
 

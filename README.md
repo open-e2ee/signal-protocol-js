@@ -20,7 +20,7 @@ The default policy requires post-quantum session establishment and ratcheting. T
 
 ## Run an example
 
-<!-- Reviewed 2026-12-23 -->
+<!-- Reviewed 2026-12-28 -->
 
 Start with the [local Node quickstart](https://github.com/open-e2ee/signal-protocol-js/tree/main/examples/node-signal-relay-quickstart).
 After installation, `npm run local` exchanges encrypted messages in one process without an account.
@@ -47,13 +47,13 @@ The demonstrations use real protocol code and cryptography. Application integrat
 - **Session establishment and ratcheting.** PQXDH establishes sessions. The ML-KEM Braid ratchet adds post-quantum key updates. Required post-quantum operations fail closed.
 - **Chat features.** Multi-device messaging, groups, sealed sender, encrypted attachments, and safety-number verification use the same package.
 - **Device-local state.** Storage adapters keep identities, sessions, and message state on the device.
-- **Hosted delivery and member identity.** Connect to [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) with the hosted client factory, resolve application users to Relay account addresses via `hostedSignalProtocolRelayMemberIdentity()` or `@open-e2ee/signal-protocol-sdk/identity/server` ([identity guide](./identity/README.md), [Node member-identity example](./examples/node-signal-relay-quickstart/src/member-identity.ts), and [engineering journal note](https://open-e2ee.dev/blog/member-identity-signal-protocol-relay/)). Advanced integrations can supply a custom transport. A hosted client sends a sealed 1:1 message only with `hosted.profileKeys`. It must also hold the contact's profile key.
+- **Relay delivery and member identity.** Connect to [OpenE2EE Signal Protocol Relay](https://open-e2ee.dev/signal-relay/) with `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay`, resolve application users to Relay account addresses via `client.members` or `@open-e2ee/signal-protocol-sdk/identity/server` ([identity guide](./identity/README.md), [Node member-identity example](./examples/node-signal-relay-quickstart/src/member-identity.ts), and [engineering journal note](https://open-e2ee.dev/blog/member-identity-signal-protocol-relay/)). Advanced integrations can supply a custom transport. A Relay client sends a sealed 1:1 message only with `relay.profileKeys`. It must also hold the contact's profile key.
 
 The relay never needs message plaintext or device private keys.
 
 The OpenE2EE Signal Protocol SDK implements a versioned profile of the published Signal Protocol specifications. It is not affiliated with Signal Messenger and is **not wire-compatible with Signal Messenger or libsignal**. Messages, identities, and safety numbers do not interoperate. See the [notice](./NOTICE) and [documented deviations](./docs/DEVIATIONS.md).
 
-Version `15.4.x`. Public APIs and persisted formats follow semantic versioning.
+Version `15.5.x`. Public APIs and persisted formats follow semantic versioning.
 
 ## Install
 
@@ -74,7 +74,7 @@ has the public prefix of the framework, for example
 The URL is public configuration. It is not a credential.
 
 A new Sandbox environment defaults to device-owned identity.
-`hostedSignalProtocolRelaySandboxIdentity` signs the identity assertion with a key that it keeps in the device-local store.
+`sandboxIdentity` from `@open-e2ee/signal-protocol-sdk/relay` signs the identity assertion with a key that it keeps in the device-local store.
 Use the same store for the client.
 
 This example needs that Sandbox environment. It is not an offline script.
@@ -82,21 +82,21 @@ This example needs that Sandbox environment. It is not an offline script.
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
 import {
-  createHostedSignalProtocolClient,
-  hostedSignalProtocolRelaySandboxIdentity,
-} from "@open-e2ee/signal-protocol-sdk";
+  createRelayClient,
+  sandboxIdentity,
+} from "@open-e2ee/signal-protocol-sdk/relay";
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl: process.env.OPEN_E2EE_SIGNAL_RELAY_URL!,
-    getIdentityAssertion: hostedSignalProtocolRelaySandboxIdentity(storage),
+const signal = await createRelayClient({
+  storage,
+  relay: {
+    url: process.env.OPEN_E2EE_SIGNAL_RELAY_URL!,
+    getIdentityAssertion: sandboxIdentity(storage),
   },
 });
 ```
 
-`hostedSignalProtocolRelaySandboxIdentity` works only in a Sandbox environment. A production
-project in device-owned mode uses `hostedSignalProtocolRelayDeviceOwnedIdentity(storage)`. A
+`sandboxIdentity` works only in a Sandbox environment. A production
+project in device-owned mode uses `deviceOwnedIdentity(storage)`. A
 production project in application-bound mode needs a `getIdentityAssertion`
 callback that returns a short-lived assertion for the signed-in user from your
 backend. With a [native Clerk or Firebase profile](./docs/RECIPES.md#native-provider-profiles),

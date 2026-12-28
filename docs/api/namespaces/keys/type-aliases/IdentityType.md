@@ -7,3 +7,5 @@
 # Type Alias: IdentityType
 
 > **IdentityType** = `"aci"` \| `"pni"`
+
+Signal Protocol identity type: ACI (account) or PNI (discoverable identifier).

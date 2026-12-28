@@ -18,14 +18,17 @@ import {
 } from '../keys/identity';
 import type { Base64 } from './utils';
 import { asBase64 } from './utils';
-import { DEFAULT_SESAME_CONFIG } from '../internal/sesame/types';
 import type { VersionNegotiationState } from '../internal/protocol/version';
 import type { ResolvedSPQRInfoStrings } from '../internal/crypto';
 import type {
   MLKEMBraidAgentState,
   MLKEMBraidMessage,
 } from '../internal/protocol/spqr/ml-kem-braid/types';
-import type { ResolvedSPQRLimits, SCKAMode } from './protocol-config';
+import {
+  MAX_UNACKNOWLEDGED_SESSION_AGE_MS,
+  type ResolvedSPQRLimits,
+  type SCKAMode,
+} from './protocol-config';
 
 // ============================================================================
 // Session State Version
@@ -51,7 +54,6 @@ export const CURRENT_SESSION_RECORD_VERSION = 4;
  * persisted meaning.
  *
  */
-export {};
 export interface StoredMessageKey {
   /** Message index in chain (proto: index, field 1) */
   index: number;
@@ -992,7 +994,7 @@ export namespace SessionRecord {
     // Only unacknowledged sessions have an age-based send limit.
     if (session.hasReceivedMessage === false) {
       const sessionAge = now - session.createdAt;
-      if (sessionAge > DEFAULT_SESAME_CONFIG.maxUnacknowledgedSessionAge) {
+      if (sessionAge > MAX_UNACKNOWLEDGED_SESSION_AGE_MS) {
         return false;
       }
     }

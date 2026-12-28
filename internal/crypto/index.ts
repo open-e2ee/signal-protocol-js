@@ -49,7 +49,6 @@
 // ============================================================================
 // Elliptic Curve (ec/)
 // ============================================================================
-export {};
 export {
   // X25519 ECDH
   type ECDHSharedSecret,
@@ -151,11 +150,6 @@ export {
   MAC_LENGTH_BYTES,
   DJB_KEY_TYPE,
   serializeHeader,
-  deserializeHeader,
-  computeMessageMac,
-  verifyMessageMac,
-  computeProtobufMessageMac,
-  verifyProtobufMessageMac,
   // Padding
   PADDING_BUCKET_SIZE,
   padMessage,
@@ -202,8 +196,6 @@ export {
   TR_PROTOCOL_INFO,
 } from './kdf';
 
-export { SAFETY_NUMBER_ITERATIONS, PBKDF2_SHA512_OUTPUT_BYTES, pbkdf2Sha512 } from './kdf';
-
 // ============================================================================
 // Hash Functions (hash/)
 // ============================================================================
@@ -233,7 +225,6 @@ export {
   concatBytes,
   constantTimeEqual,
   cloneProtocolState,
-  secureZero,
   secureZeroBytes,
 } from './utils';
 

@@ -28,7 +28,6 @@ import type { Base64 } from '../../types/utils';
  * When receiving a message, we try decryption on multiple sessions
  * in order: current session first, then archived sessions.
  */
-export {};
 export interface DecryptionCandidate {
   /** The session state to try */
   session: SessionState;

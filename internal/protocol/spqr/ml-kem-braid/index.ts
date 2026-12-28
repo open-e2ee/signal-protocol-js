@@ -33,7 +33,6 @@
 // =============================================================================
 // Type Exports
 // =============================================================================
-export {};
 export type {
   // State machine
   MLKEMBraidState,
@@ -136,7 +135,6 @@ export {
   createGF16,
   // Polynomial exports
   LagrangeInterpolator,
-  Polynomial,
 } from './rs';
 
 // =============================================================================
@@ -156,7 +154,7 @@ export {
 export { KDF_AUTH, KDF_OK, bytesToUint64, uint64ToBytes } from './kdf';
 
 // =============================================================================
-// Serialization (Multi-format: Binary, Protobuf, JSON)
+// Serialization (JSON & Hex Utilities)
 // =============================================================================
 
 export type {
@@ -164,48 +162,16 @@ export type {
   MLKEMBraidMessageJSON,
   ChunkJSON,
   AuthenticatorJSON,
-  PolyEncoderJSON,
-  PolyDecoderJSON,
 } from './serialize';
 
 export {
-  // Initialization
-  initSerialization,
-  isSerializationReady,
-
   // Utility functions
   bytesToHex,
   hexToBytes,
-  uint64ToBytesBE,
-  bytesToUint64BE,
-  uint16ToBytesLE,
-  bytesToUint16LE,
   getMessageTypeName,
   getMessageTypeValue,
-
-  // Binary format
-  serializeShardBinary,
-  deserializeShardBinary,
-  serializeMessageBinary,
-  deserializeMessageBinary,
-
-  // Protobuf format
-  serializeMessageProto,
-  deserializeMessageProto,
-  serializeAuthenticatorProto,
-  deserializeAuthenticatorProto,
-  serializeEncoderProto,
-  deserializeEncoderProto,
-  serializeDecoderProto,
-  deserializeDecoderProto,
 
   // JSON format
   serializeMessageJSON,
   deserializeMessageJSON,
-  serializeAuthenticatorJSON,
-  deserializeAuthenticatorJSON,
-  serializeEncoderJSON,
-  deserializeEncoderJSON,
-  serializeDecoderJSON,
-  deserializeDecoderJSON,
 } from './serialize';

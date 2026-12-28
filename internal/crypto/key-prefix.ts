@@ -20,7 +20,6 @@
  *
  * X25519 public keys in this wire format use the 0x05 DJB key-type prefix.
  */
-export {};
 export const DJB_KEY_TYPE = 0x05;
 
 /**

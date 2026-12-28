@@ -8,7 +8,6 @@ import type { SignalProtocolLocalSecretVault } from '../../../types/api';
 import { isQuotaExceededError } from '../quota-error';
 import type { KeyValueOperation, KeyValueStorage } from './storage';
 
-export {};
 
 /** Key holding the KV store format version written by newer SDK releases. */
 export const KV_FORMAT_VERSION_KEY = '@signal:format_version';
@@ -71,6 +70,24 @@ export async function readKvVaultSealState(
     );
   }
   return flag !== null && flag.byteLength > 0;
+}
+
+/**
+ * Persist the v2 cipher seal flag inside the OS secret vault once every record
+ * in the KV backend has been rewrapped into RecordCipher v2 with key-bound AAD.
+ */
+export async function writeKvVaultSealState(
+  vault: SignalProtocolLocalSecretVault
+): Promise<void> {
+  try {
+    await vault.setSecret(KV_CIPHER_V2_SEALED_SECRET_NAME, new Uint8Array([1]));
+  } catch (error) {
+    throw new EncryptionError(
+      'Failed to write the KV cipher seal flag to the secret vault',
+      EncryptionErrorCode.KEY_STORAGE_ERROR,
+      { originalError: error as Error }
+    );
+  }
 }
 
 export interface KeyValueCasMutation<T> {

@@ -6,19 +6,22 @@
 
 # Interface: ProtocolAddress
 
-Protocol Address for type-safe device addressing
+Represents a unique device address in the Signal Protocol.
 
-ProtocolAddress represents a unique device in the Signal Protocol.
-Format: userId:deviceId (e.g., "bob:1" for Bob's first device)
+Format: userId:deviceId (e.g., "user123:1")
+
+This follows the Signal Protocol convention where SignalProtocolAddress.toString()
+returns "name:deviceId". See: https://signal.org/docs/
 
 ## Example
 
 ```typescript
-import { ProtocolAddress } from '@open-e2ee/signal-protocol-sdk';
+const address = ProtocolAddress.create('user123', 1);
+console.log(ProtocolAddress.toString(address)); // "user123:1"
 
-const bob = ProtocolAddress.create('bob', 1);
-const parsed = ProtocolAddress.parse('alice:2');
-const str = ProtocolAddress.toString(bob); // "bob:1"
+const parsed = ProtocolAddress.parse('user456:2');
+console.log(parsed.userId);   // "user456"
+console.log(parsed.deviceId); // 2
 ```
 
 ## Properties

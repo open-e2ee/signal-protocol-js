@@ -46,7 +46,6 @@ import {
 import { encodeVarint } from '../../encoding/proto/primitives';
 
 /** Generic error message for all seal failures */
-export {};
 const GENERIC_ERROR = 'Sealed sender encryption failed';
 
 /**

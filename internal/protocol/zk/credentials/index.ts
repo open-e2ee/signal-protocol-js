@@ -5,7 +5,6 @@
  * Client gets credential from server, presents it to verifying server
  * without revealing identity.
  */
-export {};
 export {
   type Attribute,
   type PublicAttribute,

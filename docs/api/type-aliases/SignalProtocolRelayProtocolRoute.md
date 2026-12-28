@@ -8,7 +8,5 @@
 
 > **SignalProtocolRelayProtocolRoute** = `"identified-direct"` \| `"anonymous-direct"` \| `"anonymous-group"`
 
-The route of a send whose Relay did not mark a declared post as compared.
-`identified-direct`: an identified post to one device. `anonymous-direct`:
-a sealed post to one device. `anonymous-group`: the shared sealed post of a
-group send.
+The route of a declared post that the Relay accepted without checking its
+device set.

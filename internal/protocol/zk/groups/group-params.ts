@@ -30,7 +30,6 @@ import {
   type ProfileKeyEncCiphertext,
 } from './profile-key-encryption';
 import type { ServiceId } from './uid-struct';
-export {};
 const enc = new TextEncoder();
 
 // ---------------------------------------------------------------------------

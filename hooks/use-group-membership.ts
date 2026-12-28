@@ -28,7 +28,6 @@ import type { SignalProtocolClient } from '../types/api';
 /**
  * Hook result type
  */
-export {};
 export interface UseGroupMembershipResult {
   /**
    * Handle member removal from a group.

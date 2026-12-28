@@ -48,7 +48,6 @@ import type {
 } from './types';
 import type { IdentityKeyPair } from '../../keys';
 
-export {};
 
 /**
  * DeviceLifecycleManager handles device registration and stale detection.

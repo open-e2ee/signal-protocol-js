@@ -15,7 +15,6 @@ import type { DeviceInfo, DeviceLifecyclePlatform, DeviceMetadata } from './type
  *   from `./device/expo` or `./device/react-native`
  * @returns Current device metadata
  */
-export {};
 export async function getLocalDeviceMetadata(
   device: DeviceLifecyclePlatform
 ): Promise<DeviceMetadata> {
