@@ -33,7 +33,7 @@ export class MediaAttachmentError extends Error {
     options?: { cause?: unknown; status?: number },
   ) {
     super(message);
-    this.name = "MediaAttachmentError";
+    this.name = 'AttachmentError';
     this.code = code;
     this.status = options?.status;
     if (options && "cause" in options) {

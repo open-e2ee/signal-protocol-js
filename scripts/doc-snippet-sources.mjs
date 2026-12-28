@@ -12,7 +12,6 @@ const REPOSITORY_MARKDOWN_SOURCES = [
   'docs/PREKEY_ARCHITECTURE.md',
   'docs/SIGNAL_RELAY_CONNECTION.md',
   'sealed-sender/README.md',
-  'utils/README.md',
 ];
 
 /** The repository-relative paths of the snippet sources that exist below `root`. */

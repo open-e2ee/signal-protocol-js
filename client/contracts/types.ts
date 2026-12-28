@@ -30,7 +30,7 @@ import type {
   MediaAttachmentResumeState,
   MediaAttachmentTransfer,
   ResolvedMediaAttachment,
-} from '../../media';
+} from '../../attachments/types';
 
 /**
  * Context passed to operation functions

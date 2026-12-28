@@ -113,7 +113,7 @@ The raw group ID
 
 ##### distribution
 
-[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md)
+`SenderKeyDistributionMessage`
 
 The current sender-key distribution of the sender
 
@@ -227,7 +227,7 @@ The group master key and the revision at the send
 
 ##### input
 
-[`MediaAttachmentDeleteSyncInput`](MediaAttachmentDeleteSyncInput.md)
+`MediaAttachmentDeleteSyncInput`
 
 #### Returns
 
@@ -309,7 +309,7 @@ The group master key and the revision at the send
 
 ##### distribution
 
-[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md)
+`SenderKeyDistributionMessage`
 
 #### Returns
 
@@ -329,7 +329,7 @@ The group master key and the revision at the send
 
 ##### distribution
 
-[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md)
+`SenderKeyDistributionMessage`
 
 #### Returns
 

@@ -170,15 +170,3 @@ export interface TrustVerificationOptions {
    */
   archiveSessionsOnIdentityChange?: boolean;
 }
-
-/**
- * Default trust-verification options for trust on first use.
- *
- * @deprecated Removed in v16.0.0. Configure trust verification explicitly on client/store APIs.
- */
-export const DEFAULT_TRUST_OPTIONS: Required<TrustVerificationOptions> = {
-  trustNewIdentitiesAutomatically: true, // Explicitly unverified TOFU
-  allowReceivingFromUntrusted: false, // Substitution always fails closed
-  requireReverificationAfterChange: true, // Require user action on change
-  archiveSessionsOnIdentityChange: true, // Start fresh after change
-};

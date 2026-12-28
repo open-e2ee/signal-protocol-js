@@ -69,7 +69,7 @@ export class HostedSignalProtocolRelayDeviceLinkError extends Error {
 
   public constructor(message: string) {
     super(message);
-    this.name = "HostedSignalProtocolRelayDeviceLinkError";
+    this.name = 'DeviceLinkError';
   }
 }
 

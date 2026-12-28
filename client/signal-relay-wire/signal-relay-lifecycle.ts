@@ -53,9 +53,9 @@ export interface SignalProtocolRelayLifecycleOptions {
  * @example
  * ```typescript
  * import { AppState } from 'react-native';
- * import { bindSignalProtocolRelayLifecycle } from '@open-e2ee/signal-protocol-sdk/client';
+ * import { bindRelayLifecycle } from '@open-e2ee/signal-protocol-sdk/relay';
  *
- * const unbind = bindSignalProtocolRelayLifecycle(signal, AppState);
+ * const unbind = bindRelayLifecycle(signal, AppState);
  * // At sign-out:
  * unbind();
  * await signal.stop();

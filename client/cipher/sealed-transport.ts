@@ -14,7 +14,7 @@ import {
 } from '../../types/errors';
 import {
   estimateServerTimestamp,
-} from '../../server-clock';
+} from '../../internal/server-clock';
 import {
   isGroupId,
   extractGroupId,
@@ -93,11 +93,9 @@ import {
   serializeDirectSealedSenderMessage as serializeDirectSealedSenderTransport,
   type ResolvedSealedSenderContext,
 } from './sealed-sender';
-import {
-  type MediaAttachmentPointer,
-  prepareMediaAttachmentUpload,
-  serializeMediaAttachmentMessage,
-} from '../../media';
+import { type MediaAttachmentPointer } from '../../attachments/types';
+import { prepareMediaAttachmentUpload } from '../../attachments/lifecycle';
+import { serializeMediaAttachmentMessage } from '../../attachments/pointer';
 import {
   UnidentifiedAccessMode,
   type UnidentifiedAccessModeType,

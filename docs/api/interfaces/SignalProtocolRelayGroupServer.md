@@ -15,7 +15,7 @@ than discovering and trusting it from this runtime capability.
 
 ### server
 
-> `readonly` **server**: [`GroupServer`](GroupServer.md)
+> `readonly` **server**: `GroupServer`
 
 Encrypted group-state transport.
 

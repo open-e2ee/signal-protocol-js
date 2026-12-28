@@ -53,7 +53,7 @@
  * @see https://signal.org/blog/private-groups/ - Multi-device messaging architecture
  */
 
-import type { DefaultSignalProtocolClient } from '../../client';
+import type { DefaultSignalProtocolClient } from '../../client/client';
 import type { Ciphertext } from '../../keys';
 import type {
   SignalProtocolRelayServer,

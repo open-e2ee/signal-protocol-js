@@ -7,7 +7,7 @@ export {
   verifyAndBind,
   verifyMemberStatement,
 } from '../internal/identity/server';
-export { HostedSignalProtocolRelayHttpError } from '../types/errors-signal-relay-http';
+export { HostedSignalProtocolRelayHttpError as RelayHttpError } from '../types/errors-signal-relay-http';
 export type {
   IdentityAssertionAssurance,
   IdentityAssertionPurpose,
@@ -15,7 +15,6 @@ export type {
   IdentitySigningCryptoKey,
   IdentitySigningJwk,
   IssueIdentityAssertionOptions,
-  ManagedSignalRelayProfileName,
   MemberIdentityStatementFields,
   MemberStatementVerificationFailureReason,
   RelayIdentityProfileName,

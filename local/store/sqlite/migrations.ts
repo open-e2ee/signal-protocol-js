@@ -19,7 +19,8 @@ import {
   classifySqliteError,
 } from './errors';
 import type { SqliteRootExecutor } from './executor';
-import { recordSqliteSchemaVersion, SQLITE_B64_SESSION_SCHEMA_VERSION } from './schema-version';
+import { recordSqliteSchemaVersion } from './schema-version';
+
 
 export const SQLITE_STORE_MIGRATIONS: readonly SqliteMigration[] = [
   {
@@ -320,14 +321,27 @@ export const SQLITE_STORE_MIGRATIONS: readonly SqliteMigration[] = [
     // 15.4.0 opens v8 cleanly and preserves v8 writes across rollbacks.
     statements: [],
   },
+  {
+    version: 9,
+    // Drop the 4 unused legacy tables (and index) created in v1 that have zero
+    // production readers or writers. Rolling back to 15.5.0 fails closed with
+    // `SqliteSchemaTooNewError` and deletes zero rows.
+    statements: [
+      'DROP INDEX IF EXISTS idx_profile_keys_version',
+      'DROP TABLE IF EXISTS profile_keys',
+      'DROP TABLE IF EXISTS group_master_keys',
+      'DROP TABLE IF EXISTS group_state_cache',
+      'DROP TABLE IF EXISTS auth_credential_cache',
+    ],
+  },
 ];
 
 /**
  * Highest SQLite `user_version` that this SDK accepts without refusing to open.
- * Versions newer than v8 (such as v9 in v16.0.0) fail closed with
- * `SqliteSchemaTooNewError` without modifying or deleting any rows.
+ * Versions newer than v9 fail closed with `SqliteSchemaTooNewError` without
+ * modifying or deleting any rows.
  */
-export const SQLITE_MAX_READABLE_SCHEMA_VERSION = SQLITE_B64_SESSION_SCHEMA_VERSION;
+export const SQLITE_MAX_READABLE_SCHEMA_VERSION = 9;
 
 /**
  * Turn on foreign keys, then bring the schema to the last step.

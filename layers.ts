@@ -198,10 +198,6 @@ export const META_DIRECTORIES = {
     directories: ['internal'],
     description: 'Internal exports for testing (not public API)',
   },
-  utils: {
-    directories: ['utils'],
-    description: 'Shared utility functions',
-  },
 } as const;
 
 /**
@@ -212,11 +208,9 @@ export const PUBLIC_SURFACE_DIRECTORIES = [
   'attachments',
   'blocking',
   'encoding',
-  'files',
   'groups',
   'hooks',
   'identity',
-  'media',
   'profile',
   'relay',
   'sealed-sender',
@@ -227,7 +221,7 @@ export const PUBLIC_SURFACE_DIRECTORIES = [
 /**
  * Public root modules that are files rather than directories.
  */
-export const PUBLIC_SURFACE_FILES = ['logger.ts', 'server-clock.ts', 'versions.ts'] as const;
+export const PUBLIC_SURFACE_FILES = ['logger.ts', 'versions.ts'] as const;
 
 // =============================================================================
 // Directory Mapping
@@ -257,7 +251,7 @@ export const INFRASTRUCTURE_DIRECTORIES = ['local', 'remote', 'device'] as const
 /**
  * Meta directories (cross-cutting, not part of layer hierarchy).
  */
-export const META_DIRECTORY_NAMES = ['examples', 'types', 'internal', 'utils'] as const;
+export const META_DIRECTORY_NAMES = ['examples', 'types', 'internal'] as const;
 
 // =============================================================================
 // Validation Functions

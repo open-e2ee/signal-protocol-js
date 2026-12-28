@@ -97,7 +97,7 @@ The `messageId` of the `processed` outcome
 
 ### createGroupSenderKey()
 
-> **createGroupSenderKey**(`groupId`): `Promise`\<\{ `distributionMessage`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `senderKeyId`: `string`; \}\>
+> **createGroupSenderKey**(`groupId`): `Promise`\<\{ `distributionMessage`: `SenderKeyDistributionMessage`; `senderKeyId`: `string`; \}\>
 
 Create a new sender key for group messaging
 
@@ -111,7 +111,7 @@ Group identifier
 
 #### Returns
 
-`Promise`\<\{ `distributionMessage`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `senderKeyId`: `string`; \}\>
+`Promise`\<\{ `distributionMessage`: `SenderKeyDistributionMessage`; `senderKeyId`: `string`; \}\>
 
 Sender key ID and distribution message to share with group members
 
@@ -258,11 +258,11 @@ app-owned local message rows and local media caches.
 
 ##### attachment
 
-[`MediaAttachmentPointer`](MediaAttachmentPointer.md)
+`MediaAttachmentPointer`
 
 ##### options?
 
-`Pick`\<[`AttachmentTransferOptions`](AttachmentTransferOptions.md), `"signal"` \| `"onProgress"`\>
+`Pick`\<[`AttachmentTransferOptions`](AttachmentTransferOptions.md), `"onProgress"` \| `"signal"`\>
 
 #### Returns
 
@@ -374,7 +374,7 @@ Recipient user ID to distribute key to
 
 ### downloadAttachment()
 
-> **downloadAttachment**(`attachment`, `options?`): `Promise`\<[`ResolvedMediaAttachment`](ResolvedMediaAttachment.md)\>
+> **downloadAttachment**(`attachment`, `options?`): `Promise`\<`ResolvedMediaAttachment`\>
 
 Download, verify, and decrypt an uploaded attachment pointer.
 
@@ -385,7 +385,7 @@ and only returns plaintext after streaming AEAD authentication succeeds.
 
 ##### attachment
 
-[`MediaAttachmentPointer`](MediaAttachmentPointer.md)
+`MediaAttachmentPointer`
 
 ##### options?
 
@@ -393,7 +393,7 @@ and only returns plaintext after streaming AEAD authentication succeeds.
 
 #### Returns
 
-`Promise`\<[`ResolvedMediaAttachment`](ResolvedMediaAttachment.md)\>
+`Promise`\<`ResolvedMediaAttachment`\>
 
 ***
 
@@ -556,7 +556,7 @@ True when the client held content for the send
 
 ### getGroupSenderKeyDistribution()
 
-> **getGroupSenderKeyDistribution**(`groupId`): `Promise`\<[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md) \| `null`\>
+> **getGroupSenderKeyDistribution**(`groupId`): `Promise`\<`SenderKeyDistributionMessage` \| `null`\>
 
 Get the current sender key distribution message for a group
 
@@ -570,7 +570,7 @@ Group identifier
 
 #### Returns
 
-`Promise`\<[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md) \| `null`\>
+`Promise`\<`SenderKeyDistributionMessage` \| `null`\>
 
 Distribution message or null if no key exists
 
@@ -630,7 +630,7 @@ SessionHealthResult with status and detailed diagnostics
 
 ### handleGroupMembershipChange()
 
-> **handleGroupMembershipChange**(`groupId`, `change`): `Promise`\<\{ `distributionMessage?`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `rotated`: `boolean`; \}\>
+> **handleGroupMembershipChange**(`groupId`, `change`): `Promise`\<\{ `distributionMessage?`: `SenderKeyDistributionMessage`; `rotated`: `boolean`; \}\>
 
 Handle group membership change with appropriate sender key actions
 
@@ -650,7 +650,7 @@ Type of membership change
 
 #### Returns
 
-`Promise`\<\{ `distributionMessage?`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `rotated`: `boolean`; \}\>
+`Promise`\<\{ `distributionMessage?`: `SenderKeyDistributionMessage`; `rotated`: `boolean`; \}\>
 
 Distribution message if rotation occurred
 
@@ -767,7 +767,7 @@ Sender's device ID
 
 ##### message
 
-[`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md)
+`SenderKeyDistributionMessage`
 
 Distribution message containing the sender key
 
@@ -1071,7 +1071,7 @@ Explicitly rotate the account-level relay identity with compare-and-swap.
 
 ### rotateGroupSenderKey()
 
-> **rotateGroupSenderKey**(`groupId`): `Promise`\<\{ `distributionMessage`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `senderKeyId`: `string`; \}\>
+> **rotateGroupSenderKey**(`groupId`): `Promise`\<\{ `distributionMessage`: `SenderKeyDistributionMessage`; `senderKeyId`: `string`; \}\>
 
 Rotate sender key for a group (forward secrecy on membership changes)
 
@@ -1085,7 +1085,7 @@ Group identifier
 
 #### Returns
 
-`Promise`\<\{ `distributionMessage`: [`SenderKeyDistributionMessage`](SenderKeyDistributionMessage.md); `senderKeyId`: `string`; \}\>
+`Promise`\<\{ `distributionMessage`: `SenderKeyDistributionMessage`; `senderKeyId`: `string`; \}\>
 
 New sender key ID and distribution message
 
@@ -1152,7 +1152,7 @@ SendResult with messageId, timestamp, recipientDeviceCount
 #### Example
 
 ```typescript
-import { createGroupId } from '@open-e2ee/signal-protocol-sdk';
+import { createGroupId } from '@open-e2ee/signal-protocol-sdk/groups';
 
 // Send to group (use createGroupId helper)
 await signal.send(createGroupId(groupId), content);
@@ -1440,7 +1440,7 @@ so a send or another sync can use the same time.
 
 ##### entry
 
-[`MediaAttachmentDeleteSyncInput`](MediaAttachmentDeleteSyncInput.md)
+`MediaAttachmentDeleteSyncInput`
 
 #### Returns
 
@@ -1595,7 +1595,7 @@ This is account-local device state, not a sender-facing receipt.
 
 ### uploadAttachment()
 
-> **uploadAttachment**(`data`, `options`): `Promise`\<[`MediaAttachmentPointer`](MediaAttachmentPointer.md)\>
+> **uploadAttachment**(`data`, `options`): `Promise`\<`MediaAttachmentPointer`\>
 
 Encrypt and upload an attachment without sending a standalone message.
 
@@ -1614,4 +1614,4 @@ atomically inside another message payload.
 
 #### Returns
 
-`Promise`\<[`MediaAttachmentPointer`](MediaAttachmentPointer.md)\>
+`Promise`\<`MediaAttachmentPointer`\>

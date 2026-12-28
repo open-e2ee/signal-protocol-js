@@ -74,10 +74,7 @@ export {
   NoActiveSessionError,
   DecryptionFailedError,
   StaleDeviceListError,
-  SessionExpiredError,
   SesameDeviceNotFoundError,
-  SesameSessionNotFoundError,
-  SesameDecryptionError,
 } from './types';
 
 // Configuration validation

@@ -89,7 +89,7 @@ its own group key sync encoding, with a 32-byte master key.
 
 ### type
 
-> **type**: `"blocked"` \| `"configuration"` \| `"read"` \| `"sent"` \| `"viewOnceOpen"` \| `"mediaAttachmentDelete"` \| `"usernameState"` \| `"recipientUsername"` \| `"verificationState"` \| `"taskNotificationAck"` \| `"groupKeySync"` \| `"firstSync"`
+> **type**: `"blocked"` \| `"configuration"` \| `"sent"` \| `"read"` \| `"viewOnceOpen"` \| `"mediaAttachmentDelete"` \| `"usernameState"` \| `"recipientUsername"` \| `"verificationState"` \| `"taskNotificationAck"` \| `"groupKeySync"` \| `"firstSync"`
 
 ***
 

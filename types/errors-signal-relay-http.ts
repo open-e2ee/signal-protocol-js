@@ -39,7 +39,7 @@ export class HostedSignalProtocolRelayHttpError extends Error {
     },
   ) {
     super(message);
-    this.name = "HostedSignalProtocolRelayHttpError";
+    this.name = 'RelayHttpError';
     this.status = status;
     this.code = code;
     this.data = options?.data;

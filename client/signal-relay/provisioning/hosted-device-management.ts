@@ -19,7 +19,7 @@ import { SignalProtocolGroupStateStore } from "../../../internal/groups/sdk-stor
 import { deriveGroupId } from "../../../internal/protocol/zk/groups";
 import type { IdentityKeyPair } from "../../../keys/types";
 import type { Logger } from "../../../logger";
-import { estimateServerTimestamp } from "../../../server-clock";
+import { estimateServerTimestamp } from "../../../internal/server-clock";
 import type { SignalProtocolLocalStore } from "../../../types";
 import type { Base64 } from "../../../types/utils";
 import type { DefaultSignalProtocolClient } from "../../client";

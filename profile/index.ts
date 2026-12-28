@@ -1,7 +1,9 @@
 /**
- * Encrypted Profile Module
+ * Encrypted Profile Module (`@open-e2ee/signal-protocol-sdk/profile`)
  *
- * Profile-key management and encrypted profile-field handling.
+ * Platform-neutral profile-key management and encrypted profile-field handling.
+ * Convex-backed rotation and upload helpers live on
+ * `@open-e2ee/signal-protocol-sdk/profile/convex`.
  *
  * Key Distribution:
  * - Profile keys travel inside DataMessage (field 6) with regular messages
@@ -11,14 +13,10 @@
  * ```
  * [nonce (12 bytes) || ciphertext || auth_tag (16 bytes)]
  * ```
- *
  */
 
-// Profile key generation
-export { generateProfileKey } from './profile-key';
-
-// Profile data encryption/decryption
-export { encryptProfileData, decryptProfileData } from './profile-key';
+// Profile key generation & encryption/decryption
+export { generateProfileKey, encryptProfileData, decryptProfileData } from './crypto';
 
 // Own profile-key management
 export {
@@ -27,7 +25,6 @@ export {
   getOrCreateOwnProfileKey,
   getOwnProfileKeyBase64,
 } from './own-profile-key';
-export { rotateOwnProfileKey } from './profile-key';
 
 // SDK-managed contact profile state contracts
 export {
@@ -37,7 +34,6 @@ export {
   type MutableContactProfileStateStore,
   storeReceivedProfileKey,
 } from './contact-state';
-export { verifyUnidentifiedAccessMode } from './unidentified-access';
 
 // Profile cipher (padded field encryption/decryption)
 export {
@@ -57,19 +53,3 @@ export {
   PROFILE_APP_DATA_PADDED_LENGTHS,
   type ApplicationProfileData,
 } from './cipher';
-
-// Profile upload orchestration
-export {
-  updateEncryptedProfile,
-  type UpdateEncryptedProfileApi,
-  type UpdateEncryptedProfileParams,
-} from './update-service';
-
-// Advanced profile orchestration types
-export type {
-  ProfileKeyApi,
-  OwnEncryptedProfileSnapshot,
-  OwnEncryptedProfileStateStore,
-  ProfileKeyRotationStage,
-} from './profile-key';
-export { ProfileKeyRotationError } from './profile-key';

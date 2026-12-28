@@ -50,17 +50,15 @@ implementations run separately.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { createRelayClient } from '@open-e2ee/signal-protocol-sdk/relay';
 import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: {
-    // Expo storage owns this device's private keys and session state.
-    storage: await expoStore(),
-  },
-  hosted: {
+const signal = await createRelayClient({
+  // Expo storage owns this device's private keys and session state.
+  storage: await expoStore(),
+  relay: {
     // The environment-scoped connection URL from the OpenE2EE console.
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // Returns a short-lived signed assertion for the signed-in user.
     getIdentityAssertion,
   },
@@ -93,7 +91,7 @@ client of the store, and call `resetRemovedHostedSignalProtocolRelayDevice`.
 It deletes the local account state only when the Relay refuses the device as
 revoked. Then call `joinHostedSignalProtocolRelayAccount` with the same
 store. See
-[`resetRemovedHostedSignalProtocolRelayDevice`](../docs/api/functions/resetRemovedHostedSignalProtocolRelayDevice.md).
+`resetRemovedDevice` from `@open-e2ee/signal-protocol-sdk/relay`.
 
 ### Member identity
 
@@ -101,12 +99,9 @@ In an application-bound Relay environment (custom-token, Clerk, or Firebase), `h
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { hostedSignalProtocolRelayMemberIdentity } from '@open-e2ee/signal-protocol-sdk';
-
-const identity = hostedSignalProtocolRelayMemberIdentity(signal);
-const me = await identity.currentMember();
-const recipient = await identity.findMember('user_bob'); // requires open member lookup enabled
-const statement = await identity.memberStatement({ assertion }); // short-lived, cached in-process
+const me = await signal.members.currentMember();
+const recipient = await signal.members.findMember('user_bob'); // requires open member lookup enabled
+const statement = await signal.members.memberStatement({ assertion }); // short-lived, cached in-process
 ```
 
 - `identity.signalRelayScopeId` exposes the connected environment's canonical Relay scope ID for offline statement verification.
@@ -314,13 +309,10 @@ socket fails with `NOT_CONNECTED`, and the SDK does not send it over HTTP.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { hostedSignalProtocolRelayPresence } from '@open-e2ee/signal-protocol-sdk';
+const policy = await client.presence.policy(); // show or disable the toggle
+await client.presence.setVisibility('hidden');
 
-const presence = hostedSignalProtocolRelayPresence(client);
-const policy = await presence.policy(); // show or disable the toggle
-await presence.setVisibility('hidden');
-
-const stop = presence.watch(contactAccount, (status) => {
+const stop = client.presence.watch(contactAccount, (status) => {
   // null, or { online, lastSeen }
 });
 ```
@@ -330,12 +322,14 @@ A contact's presence needs the contact's presence key. Give the hosted client
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
+import { createRelayClient } from '@open-e2ee/signal-protocol-sdk/relay';
+
 const signalRelayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL!;
-const client = await createHostedSignalProtocolClient({
-  adapters,
-  hosted: {
+const client = await createRelayClient({
+  storage,
+  relay: {
     getIdentityAssertion,
-    relayUrl: signalRelayUrl,
+    url: signalRelayUrl,
     profileKeys: {
       getOwnProfileKey: async () => profileKey, // 32 bytes, or null
       contacts, // a MutableContactProfileStateStore
@@ -413,7 +407,7 @@ the same application-owned storage and relay boundaries:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { rotateKeysHeadless } from '@open-e2ee/signal-protocol-sdk/client/headless';
+import { rotateKeysHeadless } from '@open-e2ee/signal-protocol-sdk/client';
 
 const result = await rotateKeysHeadless(relay, userId, deviceId, { storage });
 ```

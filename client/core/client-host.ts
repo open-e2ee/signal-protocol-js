@@ -127,9 +127,7 @@ import type {
 import type {
   BoundedFanOut,
 } from '../../internal/concurrency/bounded-fan-out';
-import {
-  type MediaAttachmentPointer,
-} from '../../media';
+import { type MediaAttachmentPointer } from '../../attachments/types';
 import {
   GroupManager,
 } from '../../internal/groups';

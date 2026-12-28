@@ -1,6 +1,4 @@
-/**
- * @deprecated Internal server-clock helper subpath. This subpath is removed in v16.0.0.
- */
+/** Internal server-clock offset estimation helper. */
 
 let serverOffsetMs = 0;
 let hasServerOffset = false;

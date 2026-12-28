@@ -11,7 +11,7 @@ bundle ID, and the creation time on device 1.
 
 ## Extends
 
-- [`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md)
+- `HostedSignalProtocolRelayFirstSyncBundle`
 
 ## Properties
 
@@ -23,7 +23,7 @@ Opaque to the SDK.
 
 #### Inherited from
 
-[`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md).[`applicationData`](HostedSignalProtocolRelayFirstSyncBundle.md#applicationdata)
+`HostedSignalProtocolRelayFirstSyncBundle.applicationData`
 
 ***
 
@@ -33,7 +33,7 @@ Opaque to the SDK.
 
 #### Inherited from
 
-[`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md).[`blocked`](HostedSignalProtocolRelayFirstSyncBundle.md#blocked)
+`HostedSignalProtocolRelayFirstSyncBundle.blocked`
 
 ***
 
@@ -47,11 +47,11 @@ Opaque to the SDK.
 
 ### contacts?
 
-> `readonly` `optional` **contacts?**: readonly [`HostedSignalProtocolRelayFirstSyncContact`](HostedSignalProtocolRelayFirstSyncContact.md)[]
+> `readonly` `optional` **contacts?**: readonly `HostedSignalProtocolRelayFirstSyncContact`[]
 
 #### Inherited from
 
-[`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md).[`contacts`](HostedSignalProtocolRelayFirstSyncBundle.md#contacts)
+`HostedSignalProtocolRelayFirstSyncBundle.contacts`
 
 ***
 
@@ -71,7 +71,7 @@ The own profile key. 32 bytes.
 
 #### Inherited from
 
-[`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md).[`profileKey`](HostedSignalProtocolRelayFirstSyncBundle.md#profilekey)
+`HostedSignalProtocolRelayFirstSyncBundle.profileKey`
 
 ***
 
@@ -89,7 +89,7 @@ The own profile key. 32 bytes.
 
 #### Inherited from
 
-[`HostedSignalProtocolRelayFirstSyncBundle`](HostedSignalProtocolRelayFirstSyncBundle.md).[`settings`](HostedSignalProtocolRelayFirstSyncBundle.md#settings)
+`HostedSignalProtocolRelayFirstSyncBundle.settings`
 
 ***
 

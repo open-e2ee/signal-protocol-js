@@ -61,19 +61,20 @@ with `--force` or `--legacy-peer-deps`.
 
 <!-- doc-snippet:skip requires-application-storage -->
 ```typescript
-import { DefaultSignalProtocolClient, type SignalProtocolClientConfig } from '@open-e2ee/signal-protocol-sdk';
-
-// Compile-only negative example. This function is never called.
-function compileOnlyRejectsDirectConstruction(): void {
-  // @ts-expect-error Initialize the client through its asynchronous factory.
-  new DefaultSignalProtocolClient();
-}
+import {
+  createSignalProtocolClient,
+  type SignalProtocolClient,
+  type SignalProtocolClientConfig,
+} from '@open-e2ee/signal-protocol-sdk';
 
 export function initializeSignal(
   userId: string,
   storage: SignalProtocolClientConfig['storage'],
-): Promise<DefaultSignalProtocolClient> {
-  return DefaultSignalProtocolClient.create(userId, { storage });
+): Promise<SignalProtocolClient> {
+  return createSignalProtocolClient({
+    identity: { userId },
+    adapters: { storage },
+  });
 }
 ```
 
@@ -85,11 +86,11 @@ Make sure the prekey bundle is fresh and valid:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```typescript
-import { ProtocolAddress, type DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { ProtocolAddress, type SignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 import type { SignalProtocolRelayServer } from '@open-e2ee/signal-protocol-sdk/remote/signal-relay';
 
 export async function establishBobSession(
-  signal: DefaultSignalProtocolClient,
+  signal: SignalProtocolClient,
   relay: SignalProtocolRelayServer,
   bobId: string,
 ): Promise<void> {
@@ -111,15 +112,15 @@ The serialized address form is `userId:deviceId`. Direct client methods take a
 
 <!-- doc-snippet:skip requires-external-context -->
 ```typescript
-import { ProtocolAddress, type DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { ProtocolAddress, type SignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 
 // Compile-only negative example. This function is never called.
-async function compileOnlyRejectsSerializedAddress(signal: DefaultSignalProtocolClient): Promise<void> {
+async function compileOnlyRejectsSerializedAddress(signal: SignalProtocolClient): Promise<void> {
   // @ts-expect-error encryptMessage requires a ProtocolAddress object.
   await signal.encryptMessage('bob', 'Hello');
 }
 
-export async function encryptToBobDevices(signal: DefaultSignalProtocolClient): Promise<void> {
+export async function encryptToBobDevices(signal: SignalProtocolClient): Promise<void> {
   await signal.encryptMessage(ProtocolAddress.create('bob', 1), 'Hello');
   await signal.encryptMessage(ProtocolAddress.create('bob', 2), 'Hello');
 }
@@ -164,9 +165,9 @@ console.log('OneTime prekeys remaining:', stats.oneTimePreKeysCount);
 
 <!-- doc-snippet:skip requires-external-context -->
 ```typescript
-import { ProtocolAddress, type DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { ProtocolAddress, type SignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 
-export async function checkBobSession(signal: DefaultSignalProtocolClient): Promise<void> {
+export async function checkBobSession(signal: SignalProtocolClient): Promise<void> {
   const address = ProtocolAddress.create('bob', 1);
   const hasSession = await signal.hasSession(address);
   console.log('Has session with bob:1:', hasSession);
@@ -177,14 +178,14 @@ export async function checkBobSession(signal: DefaultSignalProtocolClient): Prom
 
 <!-- doc-snippet:skip requires-external-context -->
 ```typescript
-import { DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 import { inMemoryStore } from '@open-e2ee/signal-protocol-sdk/local/store/memory';
 
-const signal = await DefaultSignalProtocolClient.create('alice', {
-  storage: inMemoryStore(),
+const signal = await createSignalProtocolClient({
+  identity: { userId: 'alice' },
+  adapters: { storage: inMemoryStore() },
   enableDebugLogging: true,
 });
-// The in-memory adapter is for this local example. Select a protected platform store in an application.
 ```
 
 ### Verify Identity Keys

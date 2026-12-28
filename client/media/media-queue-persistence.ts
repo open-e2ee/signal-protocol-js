@@ -1,5 +1,5 @@
 import type { SignalProtocolLocalStore } from "../../types/api";
-import type { MediaAttachmentBackgroundJob } from "../../media";
+import type { MediaAttachmentBackgroundJob } from "../../attachments/types";
 import { assertQueuedUploadCapacity } from "./media-upload-budget";
 
 interface QueueDocument {

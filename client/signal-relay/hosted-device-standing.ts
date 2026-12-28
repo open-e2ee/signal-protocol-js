@@ -42,7 +42,7 @@ export class HostedSignalProtocolRelayDeviceUnknownError extends Error {
 
   public constructor(status: number, message: string) {
     super(message);
-    this.name = "HostedSignalProtocolRelayDeviceUnknownError";
+    this.name = 'DeviceUnknownError';
     this.status = status;
   }
 }
@@ -64,7 +64,7 @@ export class HostedSignalProtocolRelayDeviceRevokedError extends Error {
 
   public constructor(status: number, message = DEVICE_REVOKED_MESSAGE) {
     super(message);
-    this.name = "HostedSignalProtocolRelayDeviceRevokedError";
+    this.name = 'DeviceRevokedError';
     this.status = status;
   }
 }

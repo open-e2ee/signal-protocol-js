@@ -42,15 +42,15 @@ channel. Pass its original confirmation token only after that comparison succeed
 
 <!-- doc-snippet:skip requires-authenticated-comparison -->
 ```ts
-import type { DefaultSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import type { SignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
 
 type ComparisonDisplay = Pick<
-  Awaited<ReturnType<DefaultSignalProtocolClient["verify"]>>,
+  Awaited<ReturnType<SignalProtocolClient["verify"]>>,
   "numeric" | "fingerprint"
 >;
 
 export async function verifyContact(
-  signal: DefaultSignalProtocolClient,
+  signal: SignalProtocolClient,
   remoteUserId: string,
   compareAuthenticated: (display: ComparisonDisplay) => Promise<boolean>,
 ): Promise<void> {

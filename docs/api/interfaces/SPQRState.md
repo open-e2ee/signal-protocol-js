@@ -27,7 +27,7 @@ State Structure:
 
 ### braidState?
 
-> `optional` **braidState?**: [`MLKEMBraidAgentState`](MLKEMBraidAgentState.md)
+> `optional` **braidState?**: `MLKEMBraidAgentState`
 
 ML-KEM Braid agent state.
 
@@ -53,7 +53,7 @@ Current epoch number (synchronized with DH ratchet)
 
 ### infoStrings?
 
-> `optional` **infoStrings?**: [`ResolvedSPQRInfoStrings`](ResolvedSPQRInfoStrings.md)
+> `optional` **infoStrings?**: `ResolvedSPQRInfoStrings`
 
 Resolved HKDF info strings for SPQR key derivation.
 
@@ -141,7 +141,7 @@ do not trigger the exchange separately.
 
 ### pendingOutgoingChunks?
 
-> `optional` **pendingOutgoingChunks?**: [`MLKEMBraidMessage`](MLKEMBraidMessage.md)[]
+> `optional` **pendingOutgoingChunks?**: `MLKEMBraidMessage`[]
 
 Pending outgoing Braid chunks.
 
@@ -179,7 +179,7 @@ chains needed for in-flight messages.
 
 ### versionNegotiation?
 
-> `optional` **versionNegotiation?**: [`VersionNegotiationState`](VersionNegotiationState.md)
+> `optional` **versionNegotiation?**: `VersionNegotiationState`
 
 Version negotiation state for this session.
 

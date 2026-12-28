@@ -7,7 +7,7 @@
  * @example
  * ```typescript
  * // In background task (no React)
- * import { rotateKeysHeadless } from '@open-e2ee/signal-protocol-sdk/client/headless';
+ * import { rotateKeysHeadless } from '@open-e2ee/signal-protocol-sdk/client';
  * import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
  *
  * // Any SignalProtocolRelayServer the app composes, authenticated for this user.

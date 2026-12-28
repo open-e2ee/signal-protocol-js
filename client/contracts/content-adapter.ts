@@ -13,9 +13,9 @@ import {
   MediaAttachmentCleanupReason,
   MediaAttachmentMessageType,
   type MediaAttachmentDeleteSyncInput,
-} from '../../media';
+} from '../../attachments/types';
 
-export type { MediaAttachmentDeleteSyncInput } from '../../media';
+export type { MediaAttachmentDeleteSyncInput } from '../../attachments/types';
 
 export interface ParsedReceiptContent {
   type: string;

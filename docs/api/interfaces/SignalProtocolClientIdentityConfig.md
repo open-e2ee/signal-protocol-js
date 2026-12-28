@@ -14,7 +14,7 @@ A client represents one app install for one account and one device.
 
 ### aci?
 
-> `optional` **aci?**: [`ServiceId`](ServiceId.md)
+> `optional` **aci?**: `ServiceId`
 
 Account ACI used by the Group System.
 
@@ -38,7 +38,7 @@ Generate and sync both ACI and PNI key material when true.
 
 ### pni?
 
-> `optional` **pni?**: [`ServiceId`](ServiceId.md)
+> `optional` **pni?**: `ServiceId`
 
 Optional account PNI used by the Group System.
 

@@ -20,7 +20,7 @@ import type { SqliteDriver, SqliteExecutor, SqliteRow, SqliteValue } from './dri
 import { SqliteSchemaTooNewError, SqliteStoreInUseError, classifySqliteError } from './errors';
 import { createSqliteExecutor, type SqliteRootExecutor } from './executor';
 import { SQLITE_STORE_MIGRATIONS } from './migrations';
-import { SQLITE_STORE_TABLES } from './schema';
+import { SQLITE_LEGACY_STORE_TABLES, SQLITE_STORE_TABLES } from './schema';
 export { SQLITE_CONVERT_SUFFIX, sqliteConvertTempName } from './file-name';
 
 /** The rows that one read of the copy returns. */
@@ -120,7 +120,7 @@ async function assertConvertible(db: SqliteExecutor, file: string): Promise<void
   const last = SQLITE_STORE_MIGRATIONS.at(-1)?.version ?? 0;
   if (version > last) throw new SqliteSchemaTooNewError(version, last);
 
-  const known = new Set<string>(SQLITE_STORE_TABLES);
+  const known = new Set<string>([...SQLITE_STORE_TABLES, ...SQLITE_LEGACY_STORE_TABLES]);
   const tables = await readTables(db);
   const foreign = tables.filter((table) => !known.has(table));
   if (foreign.length > 0) {

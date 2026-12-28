@@ -1,8 +1,8 @@
 # Member Identity (`@open-e2ee/signal-protocol-sdk/identity/server`)
 
 Stateless server-side helpers for OpenE2EE Signal Protocol Relay member
-identity, paired with the client-side `hostedSignalProtocolRelayMemberIdentity(client)`
-handle exported from the package root.
+identity, paired with the `client.members` facet on `RelayClient` from
+`@open-e2ee/signal-protocol-sdk/relay`.
 
 ## Server-side helpers
 
@@ -14,7 +14,7 @@ Import from `@open-e2ee/signal-protocol-sdk/identity/server`:
   account addresses directly from a custom-token backend
   (`POST /signal/v1/backend/members/resolve`). Accepts `relayUrl`, `profile` +
   `publishableKey`, or `origin` + `publishableKey`. Throws
-  `HostedSignalProtocolRelayHttpError` on non-OK HTTP responses.
+  `RelayHttpError` on non-OK HTTP responses.
 - `verifyMemberStatement()` / `verifyAndBind()` — verify short-lived
   Relay-signed Ed25519 own-account member statements offline against pinned
   trust roots (`relayUrl`, `profile`, or explicit `trustRoots`). Throws
@@ -62,16 +62,14 @@ await verifyAndBind(
 
 ## Client-side handle
 
-Import `hostedSignalProtocolRelayMemberIdentity` from `@open-e2ee/signal-protocol-sdk`:
+Use `client.members` on a `RelayClient` created with `createRelayClient` from
+`@open-e2ee/signal-protocol-sdk/relay`:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { hostedSignalProtocolRelayMemberIdentity } from '@open-e2ee/signal-protocol-sdk';
-
-const members = hostedSignalProtocolRelayMemberIdentity(client);
-const me = await members.currentMember();
-const peer = await members.findMember('user_bob');
-const statement = await members.memberStatement({ getIdentityAssertion });
+const me = await client.members.currentMember();
+const peer = await client.members.findMember('user_bob');
+const statement = await client.members.memberStatement({ getIdentityAssertion });
 ```
 
 See the runnable [Node member-identity walkthrough](../examples/node-signal-relay-quickstart/src/member-identity.ts)

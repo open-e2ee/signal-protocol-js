@@ -47,4 +47,4 @@ Bucket names, credentials, and unrestricted SDK clients must not cross into the
 application client.
 
 See the [object-store guide](../README.md) and
-[media guide](../../../media/README.md).
+[attachments guide](../../../attachments/README.md).

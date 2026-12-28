@@ -5,7 +5,10 @@
  * normalized jobs and permanent 4xx abandonment failures do not retry forever.
  */
 
-import type { MediaAttachmentBackgroundJob, MediaAttachmentPointer } from "../../media";
+import type {
+  MediaAttachmentBackgroundJob,
+  MediaAttachmentPointer,
+} from "../../attachments/types";
 
 /**
  * Remove any upload or pointer sidecar entries whose jobId is no longer

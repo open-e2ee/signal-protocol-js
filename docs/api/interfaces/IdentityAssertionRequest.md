@@ -30,7 +30,7 @@ The environment kind of the Relay connection in `relayUrl`.
 
 #### action
 
-> `readonly` **action**: [`HostedSignalProtocolRelayIdentityMigrationAction`](../type-aliases/HostedSignalProtocolRelayIdentityMigrationAction.md)
+> `readonly` **action**: `HostedSignalProtocolRelayIdentityMigrationAction`
 
 #### providerRole
 

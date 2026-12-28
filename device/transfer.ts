@@ -38,7 +38,6 @@ import { asBase64 } from '../types/utils';
 import type {
   TransferKeyPair,
   TransferQRCode,
-  TransferProtocolOptions,
   TransferKeyDerivationContext,
   TransferPacket,
   DeviceBackup,
@@ -49,7 +48,6 @@ import type {
 import {
   QR_CODE_MAX_AGE,
   BACKUP_MAX_AGE,
-  LEGACY_TRANSFER_PROTOCOL_VERSION,
   TRANSFER_PROTOCOL_VERSION,
   BACKUP_FORMAT_VERSION,
 } from './types';
@@ -65,8 +63,7 @@ function isDerivationContext(value: unknown): value is TransferKeyDerivationCont
     'secret' in value ||
     'senderPublicKey' in value ||
     'receiverPublicKey' in value ||
-    'protocolVersion' in value ||
-    'allowInsecureLegacyV1' in value
+    'protocolVersion' in value
   );
 }
 
@@ -230,19 +227,15 @@ export function wipeTransferKeys(keyPair: TransferKeyPair, providedLogger?: Logg
 export async function generateTransferQRCode(
   keyPair: TransferKeyPair,
   device: TransferDeviceInfo,
-  providedLogger?: Logger,
-  options?: TransferProtocolOptions
+  providedLogger?: Logger
 ): Promise<string> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   decodeCanonicalBase64(keyPair.publicKey, 'Transfer public key', 32);
-  const useLegacyV1 = options?.allowInsecureLegacyV1 === true;
-  if (!useLegacyV1) {
-    decodeCanonicalBase64(keyPair.secret, 'Transfer pairing secret', 32);
-  }
+  decodeCanonicalBase64(keyPair.secret, 'Transfer pairing secret', 32);
   const qrData: TransferQRCode = {
     publicKey: keyPair.publicKey,
-    version: useLegacyV1 ? LEGACY_TRANSFER_PROTOCOL_VERSION : TRANSFER_PROTOCOL_VERSION,
-    ...(useLegacyV1 ? {} : { secret: keyPair.secret }),
+    version: TRANSFER_PROTOCOL_VERSION,
+    secret: keyPair.secret,
     ...(device.platform ? { deviceType: device.platform } : {}),
     timestamp: Date.now(),
   };
@@ -272,23 +265,16 @@ export async function generateTransferQRCode(
  */
 export async function verifyTransferQRCode(
   qrCodeData: string,
-  providedLogger?: Logger,
-  options?: TransferProtocolOptions
+  providedLogger?: Logger
 ): Promise<TransferQRCode> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   const qrCode = JSON.parse(qrCodeData) as TransferQRCode;
 
-  // Check version compatibility (no silent legacy downgrade)
-  if (qrCode.version === TRANSFER_PROTOCOL_VERSION) {
-    // v2 requires out-of-band 32-byte secret in QR payload
-  } else if (qrCode.version === LEGACY_TRANSFER_PROTOCOL_VERSION) {
-    if (options?.allowInsecureLegacyV1 !== true) {
-      throw new Error(
-        `Unsupported protocol version: ${qrCode.version}. Legacy unauthenticated v1 transfers are disabled by default; upgrade the other device first or opt in with allowInsecureLegacyV1: true.`
-      );
-    }
-  } else {
-    throw new Error(`Unsupported protocol version: ${qrCode.version}`);
+  // Transfer Protocol v2 only; legacy unauthenticated v1 was removed in v16.0.0.
+  if (qrCode.version !== TRANSFER_PROTOCOL_VERSION) {
+    throw new Error(
+      `Unsupported protocol version: ${qrCode.version}. Upgrade required: Transfer Protocol v2 is required and legacy v1 transfers were removed in v16.0.0.`
+    );
   }
 
   if (!Number.isFinite(qrCode.timestamp) || !Number.isInteger(qrCode.timestamp)) {
@@ -345,11 +331,9 @@ export async function verifyTransferQRCode(
 /**
  * Derive shared encryption and authentication keys from ECDH key agreement.
  *
- * Transfer Protocol v2 (default) binds the out-of-band QR `secret`, both
- * ephemeral public keys (`senderPublicKey || receiverPublicKey`), and
- * `protocolVersion = 2` into HKDF so an active relay MITM cannot substitute
- * `senderPublicKey`. Legacy v1 derivation is available only with explicit
- * `{ protocolVersion: 1, allowInsecureLegacyV1: true }`.
+ * Transfer Protocol v2 binds the out-of-band QR `secret`, both ephemeral public
+ * keys (`senderPublicKey || receiverPublicKey`), and `protocolVersion = 2` into
+ * HKDF so an active relay MITM cannot substitute `senderPublicKey`.
  */
 export async function deriveTransferKeys(
   myPrivateKey: string,
@@ -367,46 +351,35 @@ export async function deriveTransferKeys(
 
   if (!context) {
     throw new Error(
-      'Transfer protocol v2 requires derivation context ({ secret, senderPublicKey, receiverPublicKey }); for legacy v1 interop pass { protocolVersion: 1, allowInsecureLegacyV1: true }.'
+      'Transfer protocol v2 requires derivation context ({ secret, senderPublicKey, receiverPublicKey }); upgrade required for legacy v1 peers.'
     );
   }
 
   const protocolVersion = context.protocolVersion ?? TRANSFER_PROTOCOL_VERSION;
-  let salt: Uint8Array;
-  let info: Uint8Array;
-  let secretBytes: Uint8Array | undefined;
-
-  if (protocolVersion === LEGACY_TRANSFER_PROTOCOL_VERSION) {
-    if (context.allowInsecureLegacyV1 !== true) {
-      throw new Error(
-        'Legacy transfer protocol v1 key derivation requires explicit allowInsecureLegacyV1: true.'
-      );
-    }
-    salt = new Uint8Array(32);
-    info = stringToBytes('SignalProtocol-DeviceTransfer-v1');
-  } else if (protocolVersion === TRANSFER_PROTOCOL_VERSION) {
-    secretBytes = decodeCanonicalBase64(context.secret, 'Transfer pairing secret', 32);
-    const senderPubBytes = decodeCanonicalBase64(
-      context.senderPublicKey,
-      'Transfer sender public key',
-      32
+  if (protocolVersion !== TRANSFER_PROTOCOL_VERSION) {
+    throw new Error(
+      `Unsupported transfer protocol version: ${protocolVersion}. Upgrade required: Transfer Protocol v2 is required and legacy v1 transfers were removed in v16.0.0.`
     );
-    const receiverPubBytes = decodeCanonicalBase64(
-      context.receiverPublicKey,
-      'Transfer receiver public key',
-      32
-    );
-    salt = secretBytes;
-    info = concatBytes(
-      stringToBytes(TRANSFER_V2_KDF_DOMAIN),
-      senderPubBytes,
-      receiverPubBytes,
-      secretBytes,
-      new Uint8Array([TRANSFER_PROTOCOL_VERSION])
-    );
-  } else {
-    throw new Error(`Unsupported transfer protocol version: ${protocolVersion}`);
   }
+  const secretBytes = decodeCanonicalBase64(context.secret, 'Transfer pairing secret', 32);
+  const senderPubBytes = decodeCanonicalBase64(
+    context.senderPublicKey,
+    'Transfer sender public key',
+    32
+  );
+  const receiverPubBytes = decodeCanonicalBase64(
+    context.receiverPublicKey,
+    'Transfer receiver public key',
+    32
+  );
+  const salt = secretBytes;
+  const info = concatBytes(
+    stringToBytes(TRANSFER_V2_KDF_DOMAIN),
+    senderPubBytes,
+    receiverPubBytes,
+    secretBytes,
+    new Uint8Array([TRANSFER_PROTOCOL_VERSION])
+  );
 
   // Compute shared secret via ECDH
   const sharedSecret = await computeSharedSecret(asBase64(myPrivateKey), asBase64(theirPublicKey));
@@ -466,8 +439,7 @@ export function authenticateTransferPacket(
 export function verifyTransferPacket(
   packet: TransferPacket,
   receiverPublicKey: string,
-  authenticationKey: Uint8Array,
-  options?: TransferProtocolOptions
+  authenticationKey: Uint8Array
 ): void {
   const version = packet.protocolVersion;
   if (version === TRANSFER_PROTOCOL_VERSION) {
@@ -486,16 +458,9 @@ export function verifyTransferPacket(
     return;
   }
 
-  if (version === undefined || version === LEGACY_TRANSFER_PROTOCOL_VERSION) {
-    if (options?.allowInsecureLegacyV1 === true) {
-      return;
-    }
-    throw new Error(
-      'Unauthenticated legacy v1 transfer packet rejected; upgrade the sending device first or pass allowInsecureLegacyV1: true.'
-    );
-  }
-
-  throw new Error(`Unsupported transfer packet protocol version: ${version}`);
+  throw new Error(
+    `Unsupported transfer packet protocol version: ${version}. Upgrade required: Transfer Protocol v2 is required and legacy v1 packets were removed in v16.0.0.`
+  );
 }
 
 // ============================================================================
@@ -584,23 +549,14 @@ export async function encryptBackup(
   backup: DeviceBackup,
   encryptionKey: Uint8Array,
   providedLogger?: Logger,
-  options?: TransferProtocolOptions & { protocolVersion?: number }
+  options?: { protocolVersion?: number }
 ): Promise<EncryptedBackup> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   const protocolVersion = options?.protocolVersion ?? TRANSFER_PROTOCOL_VERSION;
-  if (
-    protocolVersion === LEGACY_TRANSFER_PROTOCOL_VERSION &&
-    options?.allowInsecureLegacyV1 !== true
-  ) {
+  if (protocolVersion !== TRANSFER_PROTOCOL_VERSION) {
     throw new Error(
-      'Legacy transfer protocol v1 backup encryption requires explicit allowInsecureLegacyV1: true.'
+      `Unsupported transfer protocol version: ${protocolVersion}. Upgrade required: Transfer Protocol v2 is required and legacy v1 backup encryption was removed in v16.0.0.`
     );
-  }
-  if (
-    protocolVersion !== TRANSFER_PROTOCOL_VERSION &&
-    protocolVersion !== LEGACY_TRANSFER_PROTOCOL_VERSION
-  ) {
-    throw new Error(`Unsupported transfer protocol version: ${protocolVersion}`);
   }
 
   // Serialize backup to JSON
@@ -611,8 +567,7 @@ export async function encryptBackup(
     timestamp: backup.timestamp,
     sizeBytes: backupBytes.length,
   };
-  const aad =
-    protocolVersion === TRANSFER_PROTOCOL_VERSION ? buildBackupMetadataAad(metadata) : undefined;
+  const aad = buildBackupMetadataAad(metadata);
 
   // Encrypt with AES-256-GCM (binding metadata via AAD in v2)
   const encrypted = await aesGcmEncrypt(encryptionKey, backupBytes, aad);
@@ -644,29 +599,17 @@ export async function decryptBackup(
   encryptedBackup: EncryptedBackup,
   encryptionKey: Uint8Array,
   providedLogger?: Logger,
-  options?: TransferProtocolOptions & { protocolVersion?: number }
+  options?: { protocolVersion?: number }
 ): Promise<DeviceBackup> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   const protocolVersion = options?.protocolVersion ?? TRANSFER_PROTOCOL_VERSION;
-  if (
-    protocolVersion === LEGACY_TRANSFER_PROTOCOL_VERSION &&
-    options?.allowInsecureLegacyV1 !== true
-  ) {
+  if (protocolVersion !== TRANSFER_PROTOCOL_VERSION) {
     throw new Error(
-      'Legacy transfer protocol v1 backup decryption requires explicit allowInsecureLegacyV1: true.'
+      `Unsupported transfer protocol version: ${protocolVersion}. Upgrade required: Transfer Protocol v2 is required and legacy v1 backup decryption was removed in v16.0.0.`
     );
   }
-  if (
-    protocolVersion !== TRANSFER_PROTOCOL_VERSION &&
-    protocolVersion !== LEGACY_TRANSFER_PROTOCOL_VERSION
-  ) {
-    throw new Error(`Unsupported transfer protocol version: ${protocolVersion}`);
-  }
 
-  const aad =
-    protocolVersion === TRANSFER_PROTOCOL_VERSION
-      ? buildBackupMetadataAad(encryptedBackup.metadata)
-      : undefined;
+  const aad = buildBackupMetadataAad(encryptedBackup.metadata);
 
   // Decrypt with AES-256-GCM (automatically verifies auth tag and v2 metadata AAD)
   const decryptedBytes = await aesGcmDecrypt(
@@ -751,15 +694,14 @@ export async function prepareOldDeviceTransfer(providedLogger?: Logger): Promise
  */
 export async function prepareNewDeviceTransfer(
   device: TransferDeviceInfo,
-  providedLogger?: Logger,
-  options?: TransferProtocolOptions
+  providedLogger?: Logger
 ): Promise<{
   keyPair: TransferKeyPair;
   qrCode: string;
 }> {
   const logger = resolveSignalProtocolLogger(providedLogger);
   const keyPair = await generateTransferKeyPair(logger);
-  const qrCode = await generateTransferQRCode(keyPair, device, logger, options);
+  const qrCode = await generateTransferQRCode(keyPair, device, logger);
 
   logger.info('Device Transfer: New device prepared for transfer', {
     category: 'Device',

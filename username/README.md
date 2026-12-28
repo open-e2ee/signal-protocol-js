@@ -14,14 +14,12 @@ helps applications avoid treating display text as a stable account identifier.
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
 import {
+  createUsernameLink,
+  decryptUsernameLink,
   formatUsername,
   hashUsername,
   parseUsername,
 } from "@open-e2ee/signal-protocol-sdk/username";
-import {
-  createUsernameLink,
-  decryptUsernameLink,
-} from "@open-e2ee/signal-protocol-sdk/username/link";
 
 const parsed = parseUsername("alice.42");
 const canonical = formatUsername(parsed.nickname, parsed.discriminator);

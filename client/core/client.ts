@@ -144,7 +144,7 @@ import type {
   HostedSignalProtocolRelayFirstSyncCallback,
 } from './first-sync-bundle';
 import type { BoundedFanOut } from '../../internal/concurrency/bounded-fan-out';
-import { type MediaAttachmentPointer } from '../../media';
+import { type MediaAttachmentPointer } from '../../attachments/types';
 import {
   StorageBackedSignalProtocolClientMedia,
   type SignalProtocolClientMedia,

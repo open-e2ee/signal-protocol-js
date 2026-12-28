@@ -251,11 +251,15 @@ and reset.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { DefaultSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
+import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
 
-const signal = await DefaultSignalProtocolClient.create(userId, {
-  storage: await expoStore(),
+const signal = await createSignalProtocolClient({
+  identity: { userId },
+  adapters: {
+    storage: await expoStore(),
+    relay,
+  },
 });
 ```
 

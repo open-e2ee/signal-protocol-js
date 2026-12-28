@@ -792,7 +792,7 @@ export class SecureRandomUnavailableError extends EncryptionError {
  * ```
  */
 export class SignalProtocolRelayNameConflictError extends EncryptionError {
-  override readonly name = 'SignalProtocolRelayNameConflictError';
+  override readonly name = 'RelayNameConflictError';
 
   /** The `signalProtocolRelay*` name, such as `signalProtocolRelayOwnsReceipt`. */
   public readonly newName: string;
@@ -1056,7 +1056,7 @@ export function isSendAcceptanceUnknownError(error: unknown): error is SendAccep
  * ```
  */
 export class SendNeverAcceptedBySignalProtocolRelayError extends EncryptionError {
-  override readonly name = 'SendNeverAcceptedBySignalProtocolRelayError';
+  override readonly name = 'RelaySendUnacceptedError';
 
   /** The logical-send identifier of the send. */
   public readonly clientMessageId: string;

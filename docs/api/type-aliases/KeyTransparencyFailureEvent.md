@@ -6,7 +6,7 @@
 
 # Type Alias: KeyTransparencyFailureEvent
 
-> **KeyTransparencyFailureEvent** = \{ `detectedAt`: `number`; `error`: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md); `subject`: `"contact"`; `userId`: `string`; \} \| \{ `detectedAt`: `number`; `error`: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md); `subject`: `"self"`; \}
+> **KeyTransparencyFailureEvent** = \{ `detectedAt`: `number`; `error`: `KeyTransparencyVerificationError`; `subject`: `"contact"`; `userId`: `string`; \} \| \{ `detectedAt`: `number`; `error`: `KeyTransparencyVerificationError`; `subject`: `"self"`; \}
 
 A key transparency check that failed.
 
@@ -28,7 +28,7 @@ such as a network error, raises no event.
 
 ### Type Literal
 
-\{ `detectedAt`: `number`; `error`: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md); `subject`: `"contact"`; `userId`: `string`; \}
+\{ `detectedAt`: `number`; `error`: `KeyTransparencyVerificationError`; `subject`: `"contact"`; `userId`: `string`; \}
 
 #### detectedAt
 
@@ -38,7 +38,7 @@ The local time of the failure, Unix milliseconds.
 
 #### error
 
-> `readonly` **error**: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md)
+> `readonly` **error**: `KeyTransparencyVerificationError`
 
 The failure. `error.code` names the step that failed.
 
@@ -56,7 +56,7 @@ The contact whose identity failed the check.
 
 ### Type Literal
 
-\{ `detectedAt`: `number`; `error`: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md); `subject`: `"self"`; \}
+\{ `detectedAt`: `number`; `error`: `KeyTransparencyVerificationError`; `subject`: `"self"`; \}
 
 #### detectedAt
 
@@ -66,7 +66,7 @@ The local time of the failure, Unix milliseconds.
 
 #### error
 
-> `readonly` **error**: [`KeyTransparencyVerificationError`](../classes/KeyTransparencyVerificationError.md)
+> `readonly` **error**: `KeyTransparencyVerificationError`
 
 The failure. `error.code` names the step that failed.
 

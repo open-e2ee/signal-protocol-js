@@ -24,7 +24,7 @@ that assertion. Keep provider credentials and signing keys on the backend.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import type { GetIdentityAssertion } from "@open-e2ee/signal-protocol-sdk";
+import type { GetIdentityAssertion } from "@open-e2ee/signal-protocol-sdk/relay";
 
 const getIdentityAssertion: GetIdentityAssertion = async (request) => {
   const response = await fetch("https://application.example/api/signal-relay-identity", {
@@ -121,7 +121,7 @@ session claims fails verification.
 import type {
   GetIdentityAssertion,
   IdentityAssertionRequest,
-} from "@open-e2ee/signal-protocol-sdk";
+} from "@open-e2ee/signal-protocol-sdk/relay";
 
 // The part of a loaded Clerk instance that the callback reads.
 interface ClerkSessionSource {
@@ -201,7 +201,7 @@ not to a tenant.
 import type {
   GetIdentityAssertion,
   IdentityAssertionRequest,
-} from "@open-e2ee/signal-protocol-sdk";
+} from "@open-e2ee/signal-protocol-sdk/relay";
 
 // The part of a Firebase Auth instance that the callback reads.
 interface FirebaseUserSource {
@@ -264,16 +264,16 @@ Open one device store for each provider user, and stop the client at sign-out:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 import { webSqliteStore } from "@open-e2ee/signal-protocol-sdk/local/store/web-sqlite";
 
 // An application-chosen name for this provider user, within the store name rules.
 const storage = await webSqliteStore({ name: storeName });
 const signalRelayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL!;
-const signal = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl: signalRelayUrl,
+const signal = await createRelayClient({
+  storage,
+  relay: {
+    url: signalRelayUrl,
     getIdentityAssertion: firebaseIdentityAssertion(auth, uid),
   },
 });
@@ -295,7 +295,7 @@ These rules apply to Clerk and Firebase profiles:
 - **Reinstall or lost store.** A new store has no identity and a new device
   key. On an account that has a device, `createHostedSignalProtocolClient`
   throws
-  [`HostedSignalProtocolRelayDeviceLinkRequiredError`](./api/classes/HostedSignalProtocolRelayDeviceLinkRequiredError.md).
+  `DeviceLinkRequiredError` (from `@open-e2ee/signal-protocol-sdk/relay`).
   Its `code` is `DEVICE_LINK_REQUIRED`, its `status` is 409, and `retryable`
   is false. The Relay registers no device for that store. Link the new device,
   or recover the account.
@@ -334,17 +334,15 @@ These rules apply to Clerk and Firebase profiles:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 import { expoStore } from "@open-e2ee/signal-protocol-sdk/local/store/expo";
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: {
-    // Expo storage owns this device's private keys and session state.
-    storage: await expoStore(),
-  },
-  hosted: {
+const signal = await createRelayClient({
+  // Expo storage owns this device's private keys and session state.
+  storage: await expoStore(),
+  relay: {
     // The environment-scoped connection URL from the OpenE2EE console.
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // The native app callback: https://docs.open-e2ee.dev/signal-relay/custom-token#native-apps-react-native-and-expo
     getIdentityAssertion,
   },
@@ -521,7 +519,7 @@ const version = computeProfileKeyVersion(profileKeyBytes, userIdBytes);
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { media } from "@open-e2ee/signal-protocol-sdk";
+import * as attachments from "@open-e2ee/signal-protocol-sdk/attachments";
 
 await signal.send(recipientUserId, photoBytes, {
   isBinary: true,
@@ -530,10 +528,10 @@ await signal.send(recipientUserId, photoBytes, {
   height: 800,
   thumbnail: thumbnailBase64,
   attachment: {
-    transfer: media.createTusMediaAttachmentTransfer({
+    transfer: attachments.createTusAttachmentTransfer({
       chunkSizeBytes: 1024 * 1024,
     }),
-    policy: media.MEDIA_ATTACHMENT_POLICY_PRESETS.Image,
+    policy: attachments.ATTACHMENT_POLICY_PRESETS.Image,
     onProgress: (event) => {
       console.log(
         event.operation,
@@ -552,14 +550,14 @@ const attachment = await signal.uploadAttachment(photoBytes, {
   height: 800,
   thumbnail: thumbnailBase64,
   attachment: {
-    transfer: media.createTusMediaAttachmentTransfer({
+    transfer: attachments.createTusAttachmentTransfer({
       chunkSizeBytes: 1024 * 1024,
     }),
-    policy: media.MEDIA_ATTACHMENT_POLICY_PRESETS.Image,
+    policy: attachments.ATTACHMENT_POLICY_PRESETS.Image,
   },
 });
 
-const mediaWork = media.planMediaAttachmentProcessing({
+const mediaWork = attachments.planAttachmentProcessing({
   attachment,
   senderUserId,
   timestamp: messageTimestamp,
@@ -587,7 +585,7 @@ if (mediaWork.downloadJob) {
 }
 
 const downloaded = await signal.downloadAttachment(attachment, {
-  transfer: media.createByteRangeMediaAttachmentTransfer({
+  transfer: attachments.createByteRangeAttachmentTransfer({
     chunkSizeBytes: 1024 * 1024,
     partialStore: appMediaTransfers.partialStore(),
   }),
@@ -595,7 +593,7 @@ const downloaded = await signal.downloadAttachment(attachment, {
   onCheckpoint: (checkpoint) => appMediaTransfers.save(checkpoint),
 });
 
-const opened = media.planMediaAttachmentOpen({
+const opened = attachments.planAttachmentOpen({
   attachment,
   senderUserId,
   timestamp: messageTimestamp,
@@ -609,9 +607,9 @@ if (opened.cleanup?.deleteLocalCache) {
   await appMediaCache.delete(opened.cleanup.storageId);
 }
 
-const deleteSync = media.planMediaAttachmentDeleteSync({
+const deleteSync = attachments.planAttachmentDeleteSync({
   attachment,
-  reason: media.MediaAttachmentCleanupReason.MessageDeleted,
+  reason: attachments.AttachmentCleanupReason.MessageDeleted,
   deletedAt: Date.now(),
 });
 
@@ -620,9 +618,9 @@ await signal.syncMediaAttachmentDeleteToLinkedDevices(deleteSync);
 
 await signal.media.cleanup(
   {
-    cleanup: media.planMediaAttachmentCleanup(
+    cleanup: attachments.planAttachmentCleanup(
       attachment,
-      media.MediaAttachmentCleanupReason.MessageExpired,
+      attachments.AttachmentCleanupReason.MessageExpired,
     ),
     includeLocal: true,
     includeRemote: true,
@@ -634,6 +632,6 @@ await signal.media.cleanup(
 );
 ```
 
-See the [encrypted media guide](../media/README.md) and
+See the [encrypted attachments guide](../attachments/README.md) and
 [remote object store](../remote/README.md) for the transfer and object-store
 contracts these examples compose.

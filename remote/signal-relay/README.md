@@ -17,13 +17,13 @@ Use the OpenE2EE Signal Protocol Relay through the hosted client factory:
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 
 const signalRelayUrl = process.env.OPEN_E2EE_SIGNAL_RELAY_URL!;
-const signal = await createHostedSignalProtocolClient({
-  adapters: { storage },
-  hosted: {
-    relayUrl: signalRelayUrl,
+const signal = await createRelayClient({
+  storage,
+  relay: {
+    url: signalRelayUrl,
     getIdentityAssertion,
   },
 });
@@ -47,8 +47,8 @@ metadata.
 The published package contains client transports and contracts. It does not
 include a relay server implementation.
 
-The module entry is `@open-e2ee/signal-protocol-sdk/remote/signal-relay`, and
-its types are at `@open-e2ee/signal-protocol-sdk/remote/signal-relay/types`.
+The module entry and its types are at
+`@open-e2ee/signal-protocol-sdk/remote/signal-relay`.
 
 See the [remote guide](../README.md), [interface guide](../../docs/INTERFACES.md),
 and [API reference](../../docs/api/README.md).

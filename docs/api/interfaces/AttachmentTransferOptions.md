@@ -10,31 +10,31 @@
 
 ### onCheckpoint?
 
-> `optional` **onCheckpoint?**: [`MediaAttachmentCheckpointCallback`](../type-aliases/MediaAttachmentCheckpointCallback.md)
+> `optional` **onCheckpoint?**: `MediaAttachmentCheckpointCallback`
 
 ***
 
 ### onProgress?
 
-> `optional` **onProgress?**: [`MediaAttachmentProgressCallback`](../type-aliases/MediaAttachmentProgressCallback.md)
+> `optional` **onProgress?**: `MediaAttachmentProgressCallback`
 
 ***
 
 ### policy?
 
-> `optional` **policy?**: [`MediaAttachmentPolicy`](MediaAttachmentPolicy.md)
+> `optional` **policy?**: `MediaAttachmentPolicy`
 
 ***
 
 ### resume?
 
-> `optional` **resume?**: [`MediaAttachmentResumeState`](MediaAttachmentResumeState.md)
+> `optional` **resume?**: `MediaAttachmentResumeState`
 
 ***
 
 ### retry?
 
-> `optional` **retry?**: [`MediaAttachmentRetryOptions`](MediaAttachmentRetryOptions.md)
+> `optional` **retry?**: `MediaAttachmentRetryOptions`
 
 ***
 
@@ -46,4 +46,4 @@
 
 ### transfer?
 
-> `optional` **transfer?**: [`MediaAttachmentTransfer`](MediaAttachmentTransfer.md)
+> `optional` **transfer?**: `MediaAttachmentTransfer`

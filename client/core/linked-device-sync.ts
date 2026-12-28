@@ -94,8 +94,8 @@ import type {
 import {
   deleteMediaAttachment,
   resolveMediaAttachment,
-  type MediaAttachmentPointer,
-} from '../../media';
+} from '../../attachments/lifecycle';
+import { type MediaAttachmentPointer } from '../../attachments/types';
 
 function isDataMessage(
   content: DataMessageInput | string | Uint8Array
@@ -150,7 +150,7 @@ function isDataMessage(
  *
  * @example
  * ```typescript
- * import { createGroupId } from '@open-e2ee/signal-protocol-sdk';
+ * import { createGroupId } from '@open-e2ee/signal-protocol-sdk/groups';
  *
  * // Send text message
  * await signal.send('bob', 'Hello!');

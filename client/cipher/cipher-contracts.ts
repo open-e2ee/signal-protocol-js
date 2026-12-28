@@ -74,7 +74,9 @@ import { type SyncCopyRebuild } from '../groups/outbox';
 
 import { type SealedSenderProvider as SealedSenderProviderContract } from './sealed-sender';
 
-import { type MediaAttachmentPointer, parseMediaAttachmentMessage } from '../../media';
+import { type MediaAttachmentPointer } from '../../attachments/types';
+import { parseMediaAttachmentMessage } from '../../attachments/pointer';
+
 
 
 

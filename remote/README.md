@@ -17,7 +17,7 @@ replaceable and prevent them from owning private keys or plaintext.
 
 ### Relay
 
-- the OpenE2EE Signal Protocol Relay through `createHostedSignalProtocolClient()` from the package root
+- the OpenE2EE Signal Protocol Relay through `createRelayClient()` from `@open-e2ee/signal-protocol-sdk/relay`
 - custom client transports via `SignalProtocolRelayServer`
 
 ### Remote object store
@@ -30,17 +30,15 @@ replaceable and prevent them from owning private keys or plaintext.
 
 <!-- doc-snippet:skip requires-production-adapters -->
 ```ts
-import { createHostedSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createRelayClient } from "@open-e2ee/signal-protocol-sdk/relay";
 import { expoStore } from "@open-e2ee/signal-protocol-sdk/local/store/expo";
 
-const signal = await createHostedSignalProtocolClient({
-  adapters: {
-    // Expo storage owns this device's private keys and session state.
-    storage: await expoStore(),
-  },
-  hosted: {
+const signal = await createRelayClient({
+  // Expo storage owns this device's private keys and session state.
+  storage: await expoStore(),
+  relay: {
     // The environment-scoped connection URL from the OpenE2EE console.
-    relayUrl: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
+    url: process.env.EXPO_PUBLIC_OPEN_E2EE_SIGNAL_RELAY_URL!,
     // Returns a short-lived signed assertion for the signed-in user.
     getIdentityAssertion,
   },
@@ -95,17 +93,20 @@ create, download, completion, and deletion.
 
 <!-- doc-snippet:skip requires-external-context -->
 ```ts
-import { DefaultSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
+import { createSignalProtocolClient } from "@open-e2ee/signal-protocol-sdk";
 import { convexR2ObjectStore } from "@open-e2ee/signal-protocol-sdk/remote/object-store/convex-r2";
 import { api } from "../convex/_generated/api";
 
-const signal = await DefaultSignalProtocolClient.create(userId, {
-  storage,
-  relay,
-  remoteObjectStore: convexR2ObjectStore({
-    convex,
-    api: api.signalObjectStore,
-  }),
+const signal = await createSignalProtocolClient({
+  identity: { userId },
+  adapters: {
+    storage,
+    relay,
+    remoteObjectStore: convexR2ObjectStore({
+      convex,
+      api: api.signalObjectStore,
+    }),
+  },
 });
 ```
 

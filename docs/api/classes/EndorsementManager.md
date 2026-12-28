@@ -20,7 +20,7 @@
 
 ##### endorsementRootPublicKey
 
-[`ServerRootPublicKey`](ServerRootPublicKey.md)
+`ServerRootPublicKey`
 
 ##### logger?
 
@@ -42,7 +42,7 @@ Require this verifier to use the endorsement root pinned by group config.
 
 ##### expected
 
-[`ServerRootPublicKey`](ServerRootPublicKey.md)
+`ServerRootPublicKey`
 
 #### Returns
 
@@ -263,7 +263,7 @@ Serialized GroupSendEndorsementsResponse from server
 
 ##### memberServiceIds
 
-[`ServiceId`](../interfaces/ServiceId.md)[]
+`ServiceId`[]
 
 ServiceIds of all group members (must match server order)
 

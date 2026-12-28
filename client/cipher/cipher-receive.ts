@@ -15,7 +15,7 @@ import type { SesameManager, SesameMessage } from '../../internal/sesame/types';
 import { isSignalProtocolRelayOrigin } from '../../local/store/receive-work';
 import type { Logger } from '../../logger';
 import type { Envelope } from '../../remote/signal-relay/types';
-import { recordServerClockSample } from '../../server-clock';
+import { recordServerClockSample } from '../../internal/server-clock';
 import {
   EncryptionError,
   EncryptionErrorCode,

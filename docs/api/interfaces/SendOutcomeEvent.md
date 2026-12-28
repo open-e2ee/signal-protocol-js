@@ -49,7 +49,7 @@ the original send.
 
 ### outcome
 
-> `readonly` **outcome**: `"failed"` \| `"completed"` \| `"acceptance-unknown"` \| `"content-required"`
+> `readonly` **outcome**: `"failed"` \| `"acceptance-unknown"` \| `"completed"` \| `"content-required"`
 
 `completed`: the Relay accepted the send, and `result` holds its result.
 `failed` and `acceptance-unknown`: the send ended at its posting
